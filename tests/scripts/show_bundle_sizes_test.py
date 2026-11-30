@@ -41,7 +41,9 @@ def inventory(tmp_path):
 
 
 def test_inventory_and_plain_cli(inventory):
-    rows, deferred = sizes.vite_bundles(inventory)
+    vite = inventory / "src/cast/static/cast/vite"
+    rows, deferred, unresolved = sizes.vite_bundles(vite, sizes.load_manifest(vite / "manifest.json"))
+    assert not unresolved
     assert deferred == []
     assert [(row.label, row.kind, row.path.name) for row in rows] == [
         ("a.ts", "js", "a.js"),
@@ -67,7 +69,8 @@ def test_inventory_and_plain_cli(inventory):
 
 
 def test_unique_totals_keep_attribution(inventory):
-    initial, _ = sizes.vite_bundles(inventory)
+    vite = inventory / "src/cast/static/cast/vite"
+    initial, _, _ = sizes.vite_bundles(vite, sizes.load_manifest(vite / "manifest.json"))
     rows = [sizes.measure(row) for row in initial]
     assert len([row for row in rows if row.path.name == "shared.css"]) == 2
     contents = [b"aaa", b"bbbb", b"synthetic css" * 128, b""]
@@ -219,6 +222,31 @@ def test_static_and_dynamic_imports_count_shared_chunks_once(inventory, monkeypa
     assert "Unique Vite deferred CSS total: 0.0 KiB raw" in output
     assert "Unique built JS total: 4.0 KiB raw" in output
     assert measured.count("chunk.js") == measured.count("shared.css") == measured.count("helper.js") == 1
+
+
+def test_report_flags_dangling_manifest_imports(inventory):
+    vite = inventory / "src/cast/static/cast/vite"
+    manifest_path = vite / "manifest.json"
+    manifest = {"a.ts": {"isEntry": True, "file": "a.js", "imports": ["shared"], "dynamicImports": ["lazy"]}}
+    command = [sys.executable, str(SCRIPT), "--repo-root", str(inventory), "--plain"]
+    manifest_path.write_text(json.dumps(manifest))
+    incomplete = subprocess.run(command, capture_output=True, text=True)
+    assert incomplete.returncode == 2
+    assert "Incomplete Vite measurement" in incomplete.stderr
+    assert "initial import 'shared' referenced by 'a.ts'" in incomplete.stderr
+    assert "deferred import 'lazy' referenced by 'a.ts'" in incomplete.stderr
+    assert "Unique Vite initial JS total: 0.0 KiB raw" in incomplete.stdout
+    assert "Vite totals are incomplete" in incomplete.stdout
+
+    manifest.update({"shared": {"file": "chunk.js"}, "lazy": {"file": "lazy.js", "imports": ["shared"]}})
+    manifest_path.write_text(json.dumps(manifest))
+    (vite / "chunk.js").write_bytes(b"S" * 1024)
+    (vite / "lazy.js").write_bytes(b"L" * 2048)
+    complete = subprocess.run(command, capture_output=True, text=True)
+    assert complete.returncode == 0
+    assert complete.stderr == ""
+    assert "Unique Vite initial JS total: 1.0 KiB raw" in complete.stdout
+    assert "Unique Vite deferred JS total: 2.0 KiB raw" in complete.stdout
 
 
 def test_measure_limits_reads_to_initial_size_plus_probe(tmp_path, monkeypatch):

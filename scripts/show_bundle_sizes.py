@@ -128,10 +128,8 @@ def load_manifest(manifest_path: Path) -> dict[str, Any]:
     return data
 
 
-def vite_bundles(repo_root: Path) -> tuple[list[Bundle], list[Bundle]]:
-    """Return the initial and deferred JS/CSS inventories rooted at Vite entries."""
-    vite_dir = repo_root / "src" / "cast" / "static" / "cast" / "vite"
-    manifest = load_manifest(vite_dir / "manifest.json")
+def vite_bundles(vite_dir: Path, manifest: dict[str, Any]) -> tuple[list[Bundle], list[Bundle], set[str]]:
+    """Return initial and deferred inventories and their unresolved references."""
     initial_keys = deque(
         key for key, entry in sorted(manifest.items()) if isinstance(entry, dict) and entry.get("isEntry")
     )
@@ -139,6 +137,7 @@ def vite_bundles(repo_root: Path) -> tuple[list[Bundle], list[Bundle]]:
     initial: list[Bundle] = []
     deferred: list[Bundle] = []
     seen: set[str] = set()
+    unresolved: set[str] = set()
 
     # Exhaust static imports first so any shared dependency is initial.
     while initial_keys or deferred_keys:
@@ -148,9 +147,7 @@ def vite_bundles(repo_root: Path) -> tuple[list[Bundle], list[Bundle]]:
         if source in seen:
             continue
         seen.add(source)
-        entry = manifest.get(source)
-        if not isinstance(entry, dict):
-            continue
+        entry = manifest[source]
 
         file_name = entry.get("file")
         if isinstance(file_name, str):
@@ -165,11 +162,19 @@ def vite_bundles(repo_root: Path) -> tuple[list[Bundle], list[Bundle]]:
 
         for field, queue in (("imports", pending), ("dynamicImports", deferred_keys)):
             references = entry.get(field, [])
-            if isinstance(references, list):
-                queue.extend(reference for reference in references if isinstance(reference, str))
+            if not isinstance(references, list):
+                continue
+            for reference in references:
+                if not isinstance(reference, str):
+                    continue
+                if isinstance(manifest.get(reference), dict):
+                    queue.append(reference)
+                else:
+                    context = "initial" if queue is initial_keys else "deferred"
+                    unresolved.add(f"{context} import {reference!r} referenced by {source!r}")
 
     initial_paths = {bundle.path.resolve() for bundle in initial}
-    return initial, [bundle for bundle in deferred if bundle.path.resolve() not in initial_paths]
+    return initial, [bundle for bundle in deferred if bundle.path.resolve() not in initial_paths], unresolved
 
 
 def comments_bundles(repo_root: Path) -> list[Bundle]:
@@ -353,7 +358,9 @@ def main() -> None:
 
     measurements: dict[Path, tuple[int | None, int | None]] = {}
     try:
-        initial_bundles, deferred_bundles = vite_bundles(repo_root)
+        vite_dir = repo_root / "src" / "cast" / "static" / "cast" / "vite"
+        manifest = load_manifest(vite_dir / "manifest.json")
+        initial_bundles, deferred_bundles, unresolved = vite_bundles(vite_dir, manifest)
         initial = [measure(bundle, measurements=measurements) for bundle in initial_bundles]
         deferred = [measure(bundle, measurements=measurements) for bundle in deferred_bundles]
         comments = [measure(bundle, measurements=measurements) for bundle in comments_bundles(repo_root)]
@@ -392,6 +399,12 @@ def main() -> None:
         "Note: gzip KiB is a local compression estimate; actual transfer depends on server/CDN settings and cache."
     )
     renderer.note("Rows attribute files to manifest records. Totals count each measured path once.")
+    if unresolved:
+        renderer.note("Vite totals are incomplete because the manifest has unresolved imports.")
+        print("Incomplete Vite measurement (unresolved manifest imports):", file=sys.stderr)
+        for reference in sorted(unresolved):
+            print(f"  {reference}", file=sys.stderr)
+        sys.exit(2)
     renderer.note("Initial and deferred totals cover all entries. A specific page may load a subset.")
 
 

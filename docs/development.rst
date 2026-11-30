@@ -347,7 +347,10 @@ shipped Vite JS and CSS, the separate comments build, and optional additional
 static JS. Initial totals include entries and their recursive static imports.
 Deferred totals cover dynamic imports and their dependencies that do not
 already appear in the initial inventory. The built JS total includes both
-groups and the comments build.
+groups and the comments build. An unresolved manifest import makes the
+reported totals incomplete. The command prints the referring manifest key,
+the unresolved key and its initial or deferred context to standard error,
+then exits with status 2.
 
 Rows retain attribution to manifest records, including shared stylesheets.
 Each total counts a normalized output path once. Missing files remain visible

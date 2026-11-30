@@ -438,3 +438,5 @@ Internal
   tracing state when a run completes or fails.
 - Count static and dynamic Vite imports in initial and deferred bundle totals.
   Bound asset reads and reject files edited during measurement.
+- Mark bundle sizes incomplete and exit with status 2 when an initial or
+  deferred Vite import cannot be resolved in the manifest.
