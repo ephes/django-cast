@@ -159,6 +159,13 @@ def main() -> None:
     seed.seed(list(ARCHIVE_SIZES))
     DjangoSite.objects.update_or_create(pk=1, defaults={"domain": "localhost", "name": "benchmark"})
     candidate_index = configure_candidate_index(args.candidate_index)
+    # The settings override hides SETTINGS_MODULE, which the seed preflight checks,
+    # so it covers only the measurements.
+    with override_settings(ALLOWED_HOSTS=["localhost"]):
+        measure_archives(args.selection_only, candidate_index)
+
+
+def measure_archives(selection_only: bool, candidate_index: bool) -> None:
     client = Client()
     for size in ARCHIVE_SIZES:
         blog = seed.Blog.objects.get(slug=f"{seed.BENCHMARK_SLUG_PREFIX}{size}")
@@ -182,7 +189,7 @@ def main() -> None:
                 ),
                 flush=True,
             )
-        if args.selection_only:
+        if selection_only:
             continue
         for repository in ["default", "django"]:
             appsettings.CAST_REPOSITORY = repository
@@ -245,5 +252,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    with override_settings(ALLOWED_HOSTS=["localhost"]):
-        main()
+    main()

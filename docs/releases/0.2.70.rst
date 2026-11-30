@@ -393,7 +393,10 @@ Internal
   measurements within a single bundle-size report.
 
 - Verify the ordered IDs of both deep feed selections before timing them, and
-  report the candidate index state verified in the disposable database.
+  report the candidate index state verified in the disposable database. The
+  ``python -m scripts.benchmark_feeds`` command applies its ``ALLOWED_HOSTS``
+  override only after seeding, so the seed preflight sees the benchmark
+  settings module again instead of refusing every run.
 
 - Stage and validate Vite assets before replacing the shipped manifest. Report
   missing expected artifacts when auto-detecting theme build layouts.
