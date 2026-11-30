@@ -429,3 +429,6 @@ Internal
 - Merge transcript-wide correction decisions in one pass for group actions.
 - Read only stored file names when scanning django-cast rows for ``media_stale``.
 - Request storage sizes only for ``media_stale`` candidates.
+
+- Vite publication reports pending obsolete-file cleanup after installing the
+  manifest and refuses publication when build inputs change during the build.

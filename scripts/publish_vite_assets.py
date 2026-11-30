@@ -7,13 +7,40 @@ import filecmp
 import os
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
+from stat import S_ISREG
 from tempfile import TemporaryDirectory
 
 from scripts.check_asset_freshness import validate_manifest
 
 
-def publish(dist: Path, destination: Path) -> None:
+class CleanupPending(RuntimeError):
+    """The inventory is live and obsolete files still need removal."""
+
+
+def build_inputs(javascript: Path) -> dict[Path, tuple[int, int, int, int, int]]:
+    paths = [
+        javascript / name
+        for name in ("package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "index.html")
+    ]
+    paths.extend(javascript.glob(".env*"))
+    for directory in ("src", "public"):
+        paths.extend((javascript / directory).rglob("*"))
+
+    inputs = {}
+    for path in paths:
+        try:
+            stat = path.stat()
+        except (FileNotFoundError, NotADirectoryError):
+            # An editor can remove or replace a file during the scan.
+            continue
+        if S_ISREG(stat.st_mode):
+            inputs[path] = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+    return inputs
+
+
+def publish(dist: Path, destination: Path, *, verify_inputs: Callable[[], None] | None = None) -> None:
     with TemporaryDirectory(prefix=".vite-stage-", dir=destination) as temp:
         stage = Path(temp)
         for asset in dist.iterdir():
@@ -32,11 +59,21 @@ def publish(dist: Path, destination: Path) -> None:
             if not filecmp.cmp(stage / name, destination / name, shallow=False):
                 raise ValueError(f"Vite asset {name} changed without a new filename; use a content-hashed filename")
 
+        if verify_inputs is not None:
+            verify_inputs()
         for name in sorted(new_assets - old_assets):
             (stage / name).replace(destination / name)
         manifest.replace(destination / manifest.name)
+        failures = []
         for name in sorted(old_assets - new_assets - {manifest.name}):
-            (destination / name).unlink()
+            try:
+                (destination / name).unlink(missing_ok=True)
+            except OSError as exc:
+                failures.append(f"{name}: {exc}")
+        if failures:
+            raise CleanupPending(
+                f"Vite inventory published; cleanup pending for {', '.join(failures)}. Fix the error and rerun the build."
+            )
 
 
 def main() -> None:
@@ -49,8 +86,17 @@ def main() -> None:
     lock_fd = os.open(destination, os.O_RDONLY)
     try:
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        inputs = build_inputs(javascript)
+
+        def verify_inputs() -> None:
+            if build_inputs(javascript) != inputs:
+                raise SystemExit("Vite inputs changed during the build. Rerun the build.")
+
         subprocess.run(["npm", "run", "build"], cwd=javascript, check=True)
-        publish(javascript / "dist", destination)
+        try:
+            publish(javascript / "dist", destination, verify_inputs=verify_inputs)
+        except CleanupPending as exc:
+            raise SystemExit(str(exc)) from exc
     finally:
         os.close(lock_fd)
 

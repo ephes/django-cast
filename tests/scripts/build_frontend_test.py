@@ -65,3 +65,41 @@ def test_changed_same_name_asset_cannot_replace_published_file(build_tree):
     assert result.returncode != 0
     assert (built / "old.js").read_bytes() == b"old JS"
     assert json.loads((built / "manifest.json").read_text())["entry"]["css"] == ["old.css"]
+
+
+def test_published_inventory_survives_cleanup_failure_and_retry(build_tree, monkeypatch):
+    from scripts.publish_vite_assets import publish
+
+    _, built, dist = build_tree
+    unlink = Path.unlink
+
+    def fail_first(path, *args, **kwargs):
+        if path == built / "old.css":
+            raise PermissionError("injected cleanup failure")
+        return unlink(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", fail_first)
+        with pytest.raises(RuntimeError, match="published.*cleanup pending.*old.css.*rerun"):
+            publish(dist, built)
+    assert json.loads((built / "manifest.json").read_text()) == {"entry": {"file": "new.js"}}
+    assert (built / "new.js").read_bytes() == b"new JS"
+    assert (built / "old.css").exists()
+    assert not (built / "old.js").exists()
+    publish(dist, built)
+    assert {path.name for path in built.iterdir()} == {"manifest.json", "new.js"}
+
+
+def test_source_edit_during_build_preserves_published_inventory(build_tree):
+    script, built, dist = build_tree
+    source = dist.parent / "src"
+    source.mkdir()
+    (source / "entry.ts").write_text("original")
+    npm = script.parents[1] / "bin/npm"
+    npm.write_text("#!/bin/sh\ncat src/entry.ts > dist/new.js\nprintf changed > src/entry.ts\n")
+
+    original = {file.name: file.read_bytes() for file in built.iterdir()}
+    result = run_build(script)
+    assert result.returncode != 0
+    assert "inputs changed during the build" in result.stderr
+    assert {file.name: file.read_bytes() for file in built.iterdir()} == original

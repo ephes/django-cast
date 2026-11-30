@@ -932,7 +932,11 @@ Frontend build maintenance
 ``just js-build-vite`` and the manual workflow both use
 ``scripts/build_frontend.sh`` for Vite build and publication. The publisher
 stages and validates the flat inventory, installs assets before atomically
-replacing the manifest, then removes obsolete files. Changed assets must use
+replacing the manifest, then attempts all obsolete-file removals. A cleanup
+error reports that the manifest is live and lists the files still pending.
+Fix the filesystem error and rerun the build to remove them. The publisher
+checks Vite inputs before the build and again before publishing. If they
+changed, rerun the build to publish the new sources. Changed assets must use
 content-hashed filenames so an existing manifest can still serve its files
 during publication. ``just js-build-all`` also builds the comments bundle.
 
