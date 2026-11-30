@@ -389,6 +389,9 @@ Posts with images from several databases are grouped by alias. The low-level
 inventory accepts one database at a time (or an explicit ``using`` alias), because
 numeric image IDs alone cannot represent identities across databases. Direct
 generation bypasses Wagtail's shared rendition cache, whose keys lack an alias.
+If another writer inserts the same image, filter and focal-point key first,
+generation reuses that row when its stored file exists. It removes its own
+unused file when storage confirms the generated name, then continues the job.
 
 Publication consistency
 ~~~~~~~~~~~~~~~~~~~~~~~

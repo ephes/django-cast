@@ -55,6 +55,8 @@ Fixes
   status and reporting any cleanup failure.
 - Open the quickstart browser only when the launched development server
   reports readiness and is still running.
+- Reuse the usable rendition from a concurrent insert and discard the losing
+  attempt’s owned file.
 
 - RSS enclosure and player size lookups repair malformed cached audio sizes
   and file-name metadata on the first successful storage lookup. The Django

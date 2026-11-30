@@ -4,11 +4,12 @@ from collections.abc import Iterable, Iterator
 from contextlib import suppress
 from functools import partial
 from pathlib import Path
+from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
 from typing import TYPE_CHECKING, TypeAlias, cast
 from uuid import uuid4
 
 from django.core.files.storage import Storage
-from django.db import router, transaction
+from django.db import IntegrityError, connections, router, transaction
 from django.db.models import FileField, Prefetch, Q
 from wagtail.images.models import AbstractRendition, Filter, Image, Rendition
 
@@ -219,21 +220,56 @@ def _save_rendition_file(
         raise OSError("Required rendition file was not saved.")
 
 
+RENDITION_KEY_FIELDS = ("image", "filter_spec", "focal_point_key")
+
+
+def _is_rendition_key_conflict(error: IntegrityError, rendition: AbstractRendition, using: str) -> bool:
+    connection = connections[using]
+    table = rendition._meta.db_table
+    columns = [rendition._meta.get_field(field).column for field in RENDITION_KEY_FIELDS]
+    cause = error.__cause__
+    if connection.vendor == "sqlite":
+        key = ", ".join(f"{table}.{column}" for column in columns)
+        return (
+            getattr(cause, "sqlite_errorcode", None) == SQLITE_CONSTRAINT_UNIQUE
+            and str(cause) == f"UNIQUE constraint failed: {key}"
+        )
+    if connection.vendor == "postgresql":
+        diagnostic = getattr(cause, "diag", None)
+        if diagnostic is None or diagnostic.sqlstate != "23505" or diagnostic.table_name != table:
+            return False
+        with connection.cursor() as cursor:
+            constraints = connection.introspection.get_constraints(cursor, table)
+        constraint = constraints.get(diagnostic.constraint_name)
+        return bool(constraint and constraint["unique"] and set(constraint["columns"]) == set(columns))
+    return False
+
+
 def create_rendition_with_receipt(
     image: Image, filter: Filter, written: list[tuple[Storage, str]]
 ) -> AbstractRendition:
-    """Use Wagtail's generator with a receipt before saving the rendition row.
-
-    A concurrent unique-key conflict fails this attempt safely; retry reuses the
-    winner. Avoid bulk creation and shared caches inside the writer transaction.
-    """
+    """Use Wagtail's generator and reuse a usable concurrent insert winner."""
+    using = image._state.db or router.db_for_write(Image, instance=image)
     focal_point_key = filter.get_cache_key(image)
-    existing = image.renditions.filter(filter_spec=filter.spec, focal_point_key=focal_point_key).first()
+    matching = image.renditions.using(using).filter(filter_spec=filter.spec, focal_point_key=focal_point_key)
+    existing = matching.first()
     if existing is not None:
         return existing
     rendition = image.get_rendition_model()(image=image, filter_spec=filter.spec, focal_point_key=focal_point_key)
+    receipt_start = len(written)
     _save_rendition_file(image, rendition, filter, written)
-    rendition.save(using=image._state.db, force_insert=True)
+    try:
+        with transaction.atomic(using=using):
+            rendition.save(using=using, force_insert=True)
+    except IntegrityError as error:
+        if not _is_rendition_key_conflict(error, rendition, using):
+            raise
+        winner = matching.first()
+        if winner is None or not winner.file.name or not winner.file.storage.exists(winner.file.name):
+            raise
+        discard_unreferenced_rendition_files(written[receipt_start:], using=using)
+        del written[receipt_start:]
+        return winner
     return rendition
 
 

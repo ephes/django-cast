@@ -333,3 +333,134 @@ def test_sync_revalidates_first_replacement_after_another_image(disk_image, post
         assert Rendition.objects.filter(pk=old.pk).exists()
     assert second.renditions.filter(filter_spec="width-1").exists()
     assert old.file.storage.exists(old.file.name)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_rendition_writers_share_the_insert_winner(disk_image, mocker):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from django.db import connections
+
+    from cast.models.image_renditions import create_rendition_with_receipt
+
+    alias = disk_image._state.db
+    image_id = disk_image.pk
+    spec = "width-1"
+    before_insert = Barrier(2)
+    save = Rendition.save
+
+    def synchronize_insert(self, *args, **kwargs):
+        if self.filter_spec == spec:
+            before_insert.wait(timeout=10)
+        return save(self, *args, **kwargs)
+
+    mocker.patch.object(Rendition, "save", synchronize_insert)
+    storage = Rendition._meta.get_field("file").storage
+    write = mocker.spy(storage, "save")
+
+    def generate(_):
+        try:
+            image = Image.objects.using(alias).get(pk=image_id)
+            written = []
+            row = create_rendition_with_receipt(image, Filter(spec), written)
+            # A different pending spec still runs after resolving the conflict.
+            if not written:
+                create_rendition_with_receipt(image, Filter("height-1"), written)
+            return row.pk, row.file.name, written
+        finally:
+            connections[alias].close()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = list(pool.map(generate, range(2)))
+    assert first[:2] == second[:2]
+    winning_pk, winning_name = first[:2]
+    assert disk_image.renditions.get(filter_spec=spec).pk == winning_pk
+    assert disk_image.renditions.filter(filter_spec="height-1").count() == 1
+    assert len(write.spy_return_list) == 3
+    remaining = {name for name in write.spy_return_list if storage.exists(name)}
+    assert remaining == {winning_name, disk_image.renditions.get(filter_spec="height-1").file.name}
+    assert {name for result in (first, second) for _, name in result[2]} == remaining
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("winner_file", [None, "", "images/missing-rendition.png"])
+def test_unusable_rendition_insert_winner_preserves_failure(disk_image, mocker, winner_file):
+    from django.db import IntegrityError
+
+    from cast.models import image_renditions
+
+    winner = Rendition(image=disk_image, file=winner_file, width=1, height=1) if winner_file is not None else None
+    mocker.patch.object(type(Rendition.objects.all()), "first", side_effect=[None, winner])
+    mocker.patch.object(image_renditions, "_is_rendition_key_conflict", return_value=True)
+    conflict = IntegrityError("synthetic duplicate")
+    mocker.patch.object(Rendition, "save", side_effect=conflict)
+
+    written = []
+    with pytest.raises(IntegrityError) as error:
+        image_renditions.create_rendition_with_receipt(disk_image, Filter("width-1"), written)
+    assert error.value is conflict
+    assert len(written) == 1
+    image_renditions.discard_unreferenced_rendition_files(written, using=disk_image._state.db)
+
+
+@pytest.mark.django_db
+def test_other_rendition_integrity_errors_still_roll_back(disk_image, mocker):
+    from django.db import IntegrityError
+
+    from cast.models.image_renditions import create_missing_renditions_for_images
+
+    save = Rendition.save
+
+    def invalid_width(rendition, *args, **kwargs):
+        rendition.width = None
+        return save(rendition, *args, **kwargs)
+
+    mocker.patch.object(Rendition, "save", invalid_width)
+    storage = Rendition._meta.get_field("file").storage
+    write = mocker.spy(storage, "save")
+    with pytest.raises(IntegrityError):
+        create_missing_renditions_for_images({disk_image.pk: {"width-1"}})
+    assert not storage.exists(write.spy_return)
+
+
+@pytest.mark.parametrize(
+    "vendor,sqlstate,table_matches,constraint,expected",
+    [
+        ("other", "23505", True, "key", False),
+        ("postgresql", None, True, "key", False),
+        ("postgresql", "23503", True, "key", False),
+        ("postgresql", "23505", False, "key", False),
+        ("postgresql", "23505", True, "unknown", False),
+        ("postgresql", "23505", True, "non_unique", False),
+        ("postgresql", "23505", True, "other_unique", False),
+        ("postgresql", "23505", True, "key", True),
+        ("sqlite", "23505", True, "other_unique", False),
+    ],
+)
+def test_rendition_conflict_checks_the_key_constraint(mocker, vendor, sqlstate, table_matches, constraint, expected):
+    from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
+    from types import SimpleNamespace
+
+    from django.db import IntegrityError
+
+    from cast.models import image_renditions
+
+    table = Rendition._meta.db_table
+    cause = ValueError(f"UNIQUE constraint failed: {table}.id")
+    cause.sqlite_errorcode = SQLITE_CONSTRAINT_UNIQUE
+    if sqlstate is not None:
+        cause.diag = SimpleNamespace(
+            sqlstate=sqlstate, table_name=table if table_matches else "different_table", constraint_name=constraint
+        )
+    error = IntegrityError()
+    error.__cause__ = cause
+    columns = ["image_id", "filter_spec", "focal_point_key"]
+    connection = mocker.MagicMock(vendor=vendor)
+    connection.introspection.get_constraints.return_value = {
+        "key": {"unique": True, "columns": columns},
+        "non_unique": {"unique": False, "columns": columns},
+        "other_unique": {"unique": True, "columns": ["id"]},
+    }
+    mocker.patch.object(image_renditions, "connections", {"test_writer": connection})
+    assert image_renditions._is_rendition_key_conflict(error, Rendition(), "test_writer") is expected
