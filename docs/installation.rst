@@ -156,7 +156,9 @@ existing modules are refused. Quickstart reads its templates and writes the
 generated Python and HTML files as UTF-8 regardless of the locale's text encoding.
 Console messages from quickstart and its non-interactive ``manage.py`` steps
 (``migrate``, ``collectstatic``, default superuser creation and ``runserver``)
-escape characters the terminal encoding cannot show instead of failing.
+escape characters the terminal encoding cannot show instead of failing. When
+called in an existing Python process, quickstart restores the original stdout
+and stderr error handlers when it exits.
 
 Quickstart's ``manage.py`` steps explicitly use the generated settings and
 import from the generated project and the active Python installation.

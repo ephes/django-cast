@@ -212,11 +212,11 @@ def test_escape_unencodable_console_output_only_reconfigures_text_wrappers(monke
     monkeypatch.setattr(sys, "stdout", plain)
     monkeypatch.setattr(sys, "stderr", wrapped)
 
-    quickstart.escape_unencodable_console_output()
-    print("caf\u00e9", file=sys.stderr)
-    wrapped.flush()
+    with quickstart.escape_unencodable_console_output():
+        print("caf\u00e9", file=sys.stderr)
+        assert wrapped.errors == "backslashreplace"
 
-    assert wrapped.errors == "backslashreplace"
+    assert wrapped.errors == "strict"
     assert wrapped.buffer.getvalue() == b"caf\\xe9\n"
     assert plain.getvalue() == ""
 
@@ -396,6 +396,27 @@ def test_main_orders_setup_and_server(quickstart_main_environment, monkeypatch, 
     assert Path.cwd() == target
     assert (project / "synthetic_site" / "urls.py").is_file()
     assert project.parent == target
+
+
+@pytest.mark.parametrize("invalid_arguments", [False, True])
+def test_main_restores_console_error_handlers(quickstart_main_environment, monkeypatch, invalid_arguments):
+    with (
+        io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="strict") as stdout,
+        io.TextIOWrapper(io.BytesIO(), encoding="ascii", errors="replace") as stderr,
+        monkeypatch.context() as console,
+    ):
+        console.setattr(sys, "stdout", stdout)
+        console.setattr(sys, "stderr", stderr)
+        if invalid_arguments:
+            console.setattr(sys, "argv", ["django-cast-quickstart"])
+            with pytest.raises(SystemExit) as error:
+                quickstart.main()
+            assert error.value.code == 2
+        else:
+            quickstart.main()
+
+        assert sys.stdout is stdout and stdout.errors == "strict"
+        assert sys.stderr is stderr and stderr.errors == "replace"
 
 
 @pytest.mark.parametrize("failure", ["run_migrations", "collect_static_files", "create_superuser"])

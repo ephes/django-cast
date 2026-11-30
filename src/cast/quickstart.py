@@ -17,6 +17,8 @@ import sys
 import threading
 import time
 import webbrowser
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from importlib.resources import files
 from pathlib import Path
 from string import Template
@@ -194,15 +196,16 @@ else:
         )
 
 
-def escape_unencodable_console_output() -> None:
-    """Escape console characters the terminal encoding cannot represent.
-
-    Unicode project names and status symbols must not crash quickstart (and
-    leave a partial project behind) when stdout/stderr use e.g. ASCII.
-    """
-    for stream in (sys.stdout, sys.stderr):
-        if isinstance(stream, io.TextIOWrapper):
-            stream.reconfigure(errors="backslashreplace")
+@contextmanager
+def escape_unencodable_console_output() -> Iterator[None]:
+    """Temporarily escape characters that the console encoding cannot represent."""
+    with ExitStack() as restore:
+        for stream in (sys.stdout, sys.stderr):
+            if isinstance(stream, io.TextIOWrapper):
+                original_errors = stream.errors
+                stream.reconfigure(errors="backslashreplace")
+                restore.callback(stream.reconfigure, errors=original_errors)
+        yield
 
 
 def manage_py_environment(project_dir: Path, *, interactive: bool = False) -> dict[str, str]:
@@ -220,7 +223,11 @@ def manage_py_environment(project_dir: Path, *, interactive: bool = False) -> di
 
 def main() -> None:
     """Main entry point for the quickstart command."""
-    escape_unencodable_console_output()
+    with escape_unencodable_console_output():
+        _run_quickstart()
+
+
+def _run_quickstart() -> None:
     parser = argparse.ArgumentParser(
         description="Create a new Django project with django-cast pre-configured.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
