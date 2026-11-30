@@ -117,15 +117,21 @@ def measure(
     return MeasuredBundle(bundle.label, bundle.kind, bundle.path, raw_size, gzip_size)
 
 
-def load_manifest(manifest_path: Path) -> dict[str, Any]:
-    """Load the Vite manifest or fail with a clear error."""
+def manifest_generation(metadata: os.stat_result) -> tuple[int, int, int, int, int]:
+    """Identify a manifest version without including its access time."""
+    return metadata.st_dev, metadata.st_ino, metadata.st_size, metadata.st_mtime_ns, metadata.st_ctime_ns
+
+
+def load_manifest(manifest_path: Path) -> tuple[dict[str, Any], tuple[int, int, int, int, int]]:
+    """Load the Vite manifest and identify the opened version."""
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Vite manifest not found: {manifest_path}")
     with manifest_path.open() as manifest_file:
+        generation = manifest_generation(os.fstat(manifest_file.fileno()))
         data = json.load(manifest_file)
     if not isinstance(data, dict):
         raise ValueError(f"Vite manifest must be a JSON object: {manifest_path}")
-    return data
+    return data, generation
 
 
 def vite_bundles(vite_dir: Path, manifest: dict[str, Any]) -> tuple[list[Bundle], list[Bundle], set[str]]:
@@ -359,7 +365,8 @@ def main() -> None:
     measurements: dict[Path, tuple[int | None, int | None]] = {}
     try:
         vite_dir = repo_root / "src" / "cast" / "static" / "cast" / "vite"
-        manifest = load_manifest(vite_dir / "manifest.json")
+        manifest_path = vite_dir / "manifest.json"
+        manifest, generation = load_manifest(manifest_path)
         initial_bundles, deferred_bundles, unresolved = vite_bundles(vite_dir, manifest)
         initial = [measure(bundle, measurements=measurements) for bundle in initial_bundles]
         deferred = [measure(bundle, measurements=measurements) for bundle in deferred_bundles]
@@ -370,6 +377,15 @@ def main() -> None:
             static_js = [
                 measure(bundle, measurements=measurements) for bundle in static_js_bundles(repo_root, known_paths)
             ]
+
+        try:
+            current_generation = manifest_generation(manifest_path.stat())
+        except (FileNotFoundError, NotADirectoryError):
+            current_generation = None
+        if current_generation != generation:
+            raise ValueError(
+                f"Vite manifest changed during measurement: {manifest_path}. Rerun after the build finishes."
+            )
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(2)

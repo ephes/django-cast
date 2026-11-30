@@ -358,7 +358,10 @@ as rows and contribute no bytes. Empty files still have a gzip header. Each
 report measures raw and fixed-mtime gzip sizes from one open file per normalized
 path. It reads up to the original file size plus a one-byte probe and aborts
 if the file grows, shrinks, or its modification or change time differs after
-reading. Gzip is a local estimate of transfer size.
+reading. The command also rechecks the shipped manifest after measuring the
+assets. If the manifest changed or disappeared, it exits with status 2 before
+printing any rows or totals. Rerun the report after the build finishes.
+Gzip is a local estimate of transfer size.
 
 Podlove Performance Data
 ------------------------

@@ -440,3 +440,5 @@ Internal
   Bound asset reads and reject files edited during measurement.
 - Mark bundle sizes incomplete and exit with status 2 when an initial or
   deferred Vite import cannot be resolved in the manifest.
+- Abort the bundle-size report before printing totals if the Vite manifest
+  changes during measurement.

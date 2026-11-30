@@ -42,7 +42,8 @@ def inventory(tmp_path):
 
 def test_inventory_and_plain_cli(inventory):
     vite = inventory / "src/cast/static/cast/vite"
-    rows, deferred, unresolved = sizes.vite_bundles(vite, sizes.load_manifest(vite / "manifest.json"))
+    manifest, _ = sizes.load_manifest(vite / "manifest.json")
+    rows, deferred, unresolved = sizes.vite_bundles(vite, manifest)
     assert not unresolved
     assert deferred == []
     assert [(row.label, row.kind, row.path.name) for row in rows] == [
@@ -70,7 +71,8 @@ def test_inventory_and_plain_cli(inventory):
 
 def test_unique_totals_keep_attribution(inventory):
     vite = inventory / "src/cast/static/cast/vite"
-    initial, _, _ = sizes.vite_bundles(vite, sizes.load_manifest(vite / "manifest.json"))
+    manifest, _ = sizes.load_manifest(vite / "manifest.json")
+    initial, _, _ = sizes.vite_bundles(vite, manifest)
     rows = [sizes.measure(row) for row in initial]
     assert len([row for row in rows if row.path.name == "shared.css"]) == 2
     contents = [b"aaa", b"bbbb", b"synthetic css" * 128, b""]
@@ -247,6 +249,50 @@ def test_report_flags_dangling_manifest_imports(inventory):
     assert complete.stderr == ""
     assert "Unique Vite initial JS total: 1.0 KiB raw" in complete.stdout
     assert "Unique Vite deferred JS total: 2.0 KiB raw" in complete.stdout
+
+
+@pytest.mark.parametrize("manifest_change", ["replace", "rewrite", "remove"])
+def test_report_rejects_manifest_change_during_measurement(inventory, monkeypatch, capsys, manifest_change):
+    vite = inventory / "src/cast/static/cast/vite"
+    manifest_path = vite / "manifest.json"
+    replacement = vite / "replacement.json"
+    next_manifest = json.dumps({"c.ts": {"isEntry": True, "file": "c.js"}})
+    replacement.write_text(next_manifest)
+    (vite / "c.js").write_bytes(b"C" * 2048)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--repo-root", str(inventory), "--plain"])
+    measure_file = sizes.measure_file
+    measured = []
+
+    def change_manifest_after_first_asset(path):
+        result = measure_file(path)
+        measured.append(path.name)
+        if len(measured) == 1:
+            if manifest_change == "replace":
+                replacement.replace(manifest_path)
+            elif manifest_change == "rewrite":
+                manifest_path.write_text(next_manifest)
+            else:
+                manifest_path.unlink()
+            (vite / "b.js").unlink()
+        return result
+
+    monkeypatch.setattr(sizes, "measure_file", change_manifest_after_first_asset)
+    with pytest.raises(SystemExit) as error:
+        sizes.main()
+    assert measured[0] == "a.js"
+    assert error.value.code == 2
+    report = capsys.readouterr()
+    assert report.out == ""
+    assert "Vite manifest changed during measurement" in report.err
+
+    if manifest_change == "remove":
+        replacement.replace(manifest_path)
+    sizes.main()
+    report = capsys.readouterr()
+    assert report.err == ""
+    assert "Unique Vite initial JS total: 2.0 KiB raw" in report.out
+    assert "c.js" in report.out
+    assert "a.js" not in report.out and "b.js" not in report.out
 
 
 def test_measure_limits_reads_to_initial_size_plus_probe(tmp_path, monkeypatch):
