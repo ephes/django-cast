@@ -364,8 +364,10 @@ To create local podcast data that exercises the Podlove player:
 
 This creates a podcast at ``/show/`` with multiple episodes and transcript
 payloads to profile list and detail pages. Increase ``--transcripts`` to mimic
-heavier payloads. If the slug already exists, delete the data or pick a
-different ``--slug`` value.
+heavier payloads. If a child of the selected site root already uses the slug,
+delete that fixture or pick a different ``--slug`` value. A failed run rolls
+back its pages and media records and removes the files it uploaded, so the
+same command can be retried.
 
 When using ``cast.devdata.generate_blog_with_media`` directly, pass nonnegative
 integer counts for posts and media. Podcast seeds with episodes require at

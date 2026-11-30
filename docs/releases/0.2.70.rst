@@ -386,6 +386,9 @@ Fixes
 Internal
 ~~~~~~~~
 
+- Roll back failed Podlove performance fixtures and remove their new uploads.
+  Check podcast slug collisions among the selected site root's children.
+
 - Make example bootstrap seed writes transactional and require the configured
   example SQLite database for explicit reset.
 

@@ -4,7 +4,17 @@ import argparse
 import json
 import os
 import sys
-from typing import Any
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+from uuid import uuid4
+
+if TYPE_CHECKING:
+    from django.core.files.base import File
+    from django.db.models.fields.files import FieldFile
+
+
+class FixtureRefused(RuntimeError):
+    """The selected site cannot accept the requested fixture."""
 
 
 def format_timestamp_ms(milliseconds: int) -> str:
@@ -51,34 +61,47 @@ def get_root_page():
 
     site = Site.objects.first()
     if site is None:
-        raise RuntimeError("No Wagtail Site found. Run migrations and create the default site first.")
+        raise FixtureRefused("No Wagtail Site found. Run migrations and create the default site first.")
     return site.root_page
 
 
 def create_podcast(slug: str, title: str):
-    from wagtail.models import Page
-
     from cast.models import Podcast
 
-    if Page.objects.filter(slug=slug).exists():
-        raise RuntimeError(f"A page with slug '{slug}' already exists.")
+    root = get_root_page()
+    if root.get_children().filter(slug=slug).exists():
+        raise FixtureRefused(f"A page with slug '{slug}' already exists.")
 
     owner = get_owner()
-    root = get_root_page()
     podcast = Podcast(title=title, slug=slug, owner=owner)
     root.add_child(instance=podcast)
     podcast.save_revision().publish()
     return podcast
 
 
-def create_episode(*, podcast, index: int, transcript_entries: int):
-    from cast.devdata import add_audio_to_body, create_audio, create_python_body, create_transcript
-    from cast.models import Episode
+def save_fixture_file(field: FieldFile, file: File, written_files: list[FieldFile]) -> None:
+    field.save(file.name, file, save=False)
+    written_files.append(field)
+
+
+def create_episode(*, podcast, index: int, transcript_entries: int, written_files: list[FieldFile]):
+    from django.core.files.base import ContentFile
+
+    from cast.devdata import add_audio_to_body, create_m4a_file, create_mp3_file, create_python_body
+    from cast.media_derivation import save_transcript_with_derivations
+    from cast.models import Audio, Episode, Transcript
     from cast.post_media import prepare_post_media
 
     owner = podcast.owner
-    audio = create_audio(user=owner)
-    create_transcript(audio=audio, podlove=build_podlove_transcript(transcript_entries))
+    audio = Audio(user=owner, title="Test Audio")
+    save_fixture_file(audio.mp3, create_mp3_file(unique_name=True), written_files)
+    save_fixture_file(audio.m4a, create_m4a_file(unique_name=True), written_files)
+    audio.save()
+
+    transcript = Transcript(audio=audio)
+    payload = json.dumps(build_podlove_transcript(transcript_entries), indent=2)
+    save_fixture_file(transcript.podlove, ContentFile(payload, name=f"podlove-{uuid4().hex}.json"), written_files)
+    save_transcript_with_derivations(transcript)
 
     body = add_audio_to_body(body=create_python_body(), audio=audio)
     episode = Episode(
@@ -107,21 +130,36 @@ def main() -> int:
     parser.add_argument("--title", default="Performance Podcast", help="Podcast title.")
     args = parser.parse_args()
 
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "example_site.settings.dev")
 
     import django
 
     django.setup()
 
+    from django.db import transaction
+
+    written_files: list[FieldFile] = []
+    episodes = []
     try:
-        podcast = create_podcast(args.slug, args.title)
-    except RuntimeError as exc:
+        with transaction.atomic():
+            podcast = create_podcast(args.slug, args.title)
+            for index in range(1, args.episodes + 1):
+                episodes.append(
+                    create_episode(
+                        podcast=podcast, index=index, transcript_entries=args.transcripts, written_files=written_files
+                    )
+                )
+    except FixtureRefused as exc:
         print(str(exc), file=sys.stderr)
         return 1
-
-    episodes = []
-    for index in range(1, args.episodes + 1):
-        episodes.append(create_episode(podcast=podcast, index=index, transcript_entries=args.transcripts))
+    except BaseException:
+        for field in reversed(written_files):
+            try:
+                field.storage.delete(field.name)
+            except Exception as exc:
+                print(f"Could not remove fixture file {field.name}: {exc}", file=sys.stderr)
+        raise
 
     print("Created podcast and episodes for Podlove performance testing.")
     print(f"List page: {podcast.url}")
