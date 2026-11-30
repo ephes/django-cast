@@ -406,7 +406,9 @@ outside that relationship write boundary.
 Canonical gallery creation locks existing effective image rows in primary-key
 order and rechecks the signature within the same transaction. Body inspection
 resolves all gallery sets as a batch, locking their complete union in order
-before creating any gallery. Code resolving several sets inside one outer
+before creating any gallery. Repeated galleries and requests that reduce to
+the same existing images share one signature lookup in that body. Each block
+still receives its own result in body order. Code resolving several sets inside one outer
 transaction should use ``cast.models.gallery.get_or_create_galleries`` once,
 rather than accumulating locks through separate calls. PostgreSQL uses no-key
 update locks so unrelated rendition/relation FK inserts can proceed. Gallery
@@ -418,6 +420,9 @@ row-level ``select_for_update`` serialization. Gallery membership stays mutable;
 there is no blanket unique constraint on its signature. Signature refreshes and
 forward/reverse image add, remove, clear and deletion signals use the mutation
 database explicitly, including when another database has the same primary keys.
+Reverse add, remove, and clear operations read the affected galleries' memberships
+together and batch their signature writes, including an empty signature for
+galleries left without images.
 
 Raster GPS inspection is limited to 100 frames and 50 million decoded pixels
 in total across frames. Every permitted frame is inspected, including when an

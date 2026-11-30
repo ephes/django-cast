@@ -268,3 +268,22 @@ def test_serve_preview_keeps_media_relationships_unchanged(rf, post_with_image):
     response.render()
     assert image not in post_with_image.images.all()
     assert image.pk in response.context_data["repository"].image_by_id
+
+
+@pytest.mark.django_db
+def test_gallery_resolution_reuses_each_effective_set_in_one_body(image):
+    from cast.models.gallery import get_or_create_galleries
+
+    other = create_image()
+    existing = get_or_create_gallery([image.pk, other.pk])
+    missing = 999999
+    requested = [[missing], [image.pk, other.pk], [other.pk], [other.pk, missing, image.pk], [missing, other.pk]]
+    with CaptureQueriesContext(connection) as queries:
+        empty, pair, single, *repeats = get_or_create_galleries(requested + requested[1:] * 10)
+
+    assert empty is None
+    assert pair == existing
+    assert single.image_ids == {other.pk}
+    assert all(gallery is expected for gallery, expected in zip(repeats, [pair, single] * 21, strict=True))
+    lookups = [query["sql"] for query in queries if 'WHERE "cast_gallery"."signature" =' in query["sql"]]
+    assert len(lookups) == 2

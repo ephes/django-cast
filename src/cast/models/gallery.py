@@ -72,16 +72,20 @@ def get_or_create_galleries(image_sets: Iterable[Iterable[int]], *, using: str |
             .values_list("id", flat=True)
         )
         galleries: list[Gallery | None] = []
+        resolved: dict[frozenset[int], Gallery] = {}
         for requested_ids in requested_sets:
-            effective_ids = requested_ids & existing_ids
+            effective_ids = frozenset(requested_ids & existing_ids)
             if not effective_ids:
                 galleries.append(None)
                 continue
-            signature = Gallery.build_signature(effective_ids)
-            gallery = Gallery.objects.using(using).filter(signature=signature).order_by("pk").first()
+            gallery = resolved.get(effective_ids)
             if gallery is None:
-                gallery = Gallery.objects.using(using).create(signature=signature)
-                gallery.images.add(*sorted(effective_ids))
+                signature = Gallery.build_signature(effective_ids)
+                gallery = Gallery.objects.using(using).filter(signature=signature).order_by("pk").first()
+                if gallery is None:
+                    gallery = Gallery.objects.using(using).create(signature=signature)
+                    gallery.images.add(*sorted(effective_ids))
+                resolved[effective_ids] = gallery
             galleries.append(gallery)
         return galleries
 
@@ -116,8 +120,20 @@ def refresh_gallery_signature_on_image_change(
         delattr(instance, "gallery_ids_to_refresh")
     else:
         gallery_ids = pk_set or []
-    for gallery in Gallery.objects.using(using).filter(pk__in=gallery_ids):
-        gallery.refresh_signature(using=using)
+    galleries = Gallery.objects.using(using)
+    rows = galleries.filter(pk__in=gallery_ids).values_list("pk", "images__pk")
+    memberships: dict[int, list[int]] = {}
+    for gallery_id, image_id in rows.iterator():
+        image_ids = memberships.setdefault(gallery_id, [])
+        if image_id is not None:
+            image_ids.append(image_id)
+    galleries.bulk_update(
+        [
+            Gallery(pk=gallery_id, signature=Gallery.build_signature(image_ids))
+            for gallery_id, image_ids in memberships.items()
+        ],
+        ["signature"],
+    )
 
 
 @receiver(pre_delete, sender=Image)

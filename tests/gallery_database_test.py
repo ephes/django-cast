@@ -50,3 +50,52 @@ def test_gallery_mutation_uses_its_database(reverse, action):
     gallery.refresh_from_db(using=alias)
     assert gallery.signature == Gallery.build_signature(gallery.images.using(alias).values_list("pk", flat=True))
     assert Gallery.objects.get(pk=90001).signature == original_default
+
+
+@pytest.mark.django_db(databases={"default", "migration_other"})
+@pytest.mark.parametrize("gallery_count", [2, 20])
+def test_reverse_gallery_edits_batch_signatures_on_writer(disk_image, gallery_count):
+    alias = "migration_other"
+    collection = Collection.objects.using(alias).create(pk=90001, name="Synthetic", path="9999", depth=1)
+    edited, keeper = Image.objects.using(alias).bulk_create(
+        Image(
+            title=title,
+            file=disk_image.file.name,
+            width=disk_image.width,
+            height=disk_image.height,
+            collection=collection,
+        )
+        for title in ("Edited", "Keeper")
+    )
+    galleries = Gallery.objects.using(alias)
+    gallery_ids = list(range(90001, 90001 + gallery_count))
+    galleries.bulk_create(Gallery(pk=pk) for pk in gallery_ids)
+    keeper.gallery_set.add(*gallery_ids[1:])
+    Gallery.objects.create(pk=gallery_ids[0], signature="original")
+
+    def assert_batch(queries):
+        statements = [q["sql"] for q in queries]
+        assert sum(sql.startswith('UPDATE "cast_gallery"') for sql in statements) == 1
+        membership_reads = [sql for sql in statements if sql.startswith("SELECT") and '"cast_gallery_images"' in sql]
+        assert len(membership_reads) <= 2
+
+    with CaptureQueriesContext(connections["default"]) as default_queries:
+        with CaptureQueriesContext(connections[alias]) as add_queries:
+            edited.gallery_set.add(*gallery_ids)
+        added_signatures = list(
+            galleries.filter(pk__in=gallery_ids).order_by("pk").values_list("signature", flat=True)
+        )
+        with CaptureQueriesContext(connections[alias]) as clear_queries:
+            edited.gallery_set.clear()
+        cleared_signatures = list(
+            galleries.filter(pk__in=gallery_ids).order_by("pk").values_list("signature", flat=True)
+        )
+
+    assert added_signatures == [Gallery.build_signature([edited.pk])] + [
+        Gallery.build_signature([edited.pk, keeper.pk])
+    ] * (gallery_count - 1)
+    assert cleared_signatures == [""] + [Gallery.build_signature([keeper.pk])] * (gallery_count - 1)
+    assert_batch(add_queries)
+    assert_batch(clear_queries)
+    assert not any('"cast_gallery' in q["sql"] for q in default_queries)
+    assert Gallery.objects.get(pk=gallery_ids[0]).signature == "original"
