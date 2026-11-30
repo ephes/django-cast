@@ -1,5 +1,7 @@
 import gzip
 import json
+import os
+import random
 import subprocess
 import sys
 from pathlib import Path
@@ -90,3 +92,96 @@ def test_invalid_manifest_cli(tmp_path, payload):
     )
     assert result.returncode == 2
     assert result.stderr
+
+
+def test_measure_streams_one_generation_after_path_replacement(tmp_path, monkeypatch):
+    contents = random.Random(4).randbytes(3 * 1024 * 1024)
+    asset = tmp_path / "entry.js"
+    asset.write_bytes(contents)
+    replacement = tmp_path / "replacement.js"
+    replacement.write_bytes(b"new generation")
+    open_path = Path.open
+    opens = []
+
+    class BoundedReader:
+        def __init__(self, source):
+            self.source = source
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.source.close()
+
+        def fileno(self):
+            return self.source.fileno()
+
+        def read(self, size=-1):
+            assert 0 < size < len(contents), "asset reads must be chunked"
+            return self.source.read(size)
+
+    def replacing_open(path, *args, **kwargs):
+        stream = open_path(path, *args, **kwargs)
+        if path != asset:
+            return stream
+        opens.append(path)
+        replacement.replace(asset)
+        return BoundedReader(stream)
+
+    monkeypatch.setattr(Path, "open", replacing_open)
+    measured = sizes.measure(sizes.Bundle("entry.ts", "js", asset))
+    assert opens == [asset]
+    assert measured.raw_bytes == len(contents)
+    assert measured.gzip_bytes == len(gzip.compress(contents, compresslevel=9, mtime=0))
+    assert asset.stat().st_size == len(b"new generation")
+
+
+def test_measure_rejects_changed_descriptor_metadata(tmp_path, monkeypatch):
+    asset = tmp_path / "entry.js"
+    asset.write_bytes(b"original")
+    fstat = os.fstat
+    calls = 0
+
+    def mutate_after_initial_stat(fd):
+        nonlocal calls
+        before = fstat(fd)
+        calls += 1
+        if calls == 1:
+            with asset.open("ab") as output:
+                output.write(b"modified")
+        return before
+
+    monkeypatch.setattr("os.fstat", mutate_after_initial_stat)
+    with pytest.raises(ValueError, match="changed while measuring"):
+        sizes.measure(sizes.Bundle("entry.ts", "js", asset))
+
+
+def test_report_measures_shared_sidecar_once_per_invocation(inventory, monkeypatch, capsys):
+    vite = inventory / "src/cast/static/cast/vite"
+    (vite / "nested").mkdir()
+    manifest = {
+        f"entry{i}.ts": {"isEntry": True, "file": "a.js", "css": ["nested/../shared.css" if i % 2 else "shared.css"]}
+        for i in range(10)
+    }
+    (vite / "manifest.json").write_text(json.dumps(manifest))
+    monkeypatch.setattr("sys.argv", [str(SCRIPT), "--repo-root", str(inventory), "--plain"])
+    original = sizes.measure_file
+    measured = []
+
+    def count_measurements(path):
+        measured.append(path.name)
+        return original(path)
+
+    monkeypatch.setattr(sizes, "measure_file", count_measurements)
+    for content in (b"synthetic css" * 128, b"b" * 4096):
+        (vite / "shared.css").write_bytes(content)
+        measured.clear()
+        sizes.main()
+        report = capsys.readouterr().out
+        assert measured.count("shared.css") == 1
+        assert sum("shared.css" in line for line in report.splitlines()) == 10
+        gzip_bytes = len(gzip.compress(content, compresslevel=9, mtime=0))
+        assert (
+            f"Unique Vite CSS sidecar total: {len(content) / 1024:.1f} KiB raw / {gzip_bytes / 1024:.1f} KiB gzip"
+            in report
+        )

@@ -350,7 +350,9 @@ excluded: this is an entry inventory, not a page dependency graph.
 Rows retain per-entry attribution, including shared stylesheets. Clearly labeled
 unique-file totals count each normalized output path once. Missing files remain
 visible as rows but contribute no measured bytes; zero-byte files still have a
-gzip header. Gzip uses fixed-mtime local compression, not measured transfer size.
+gzip header. Each report streams raw and fixed-mtime gzip sizes from one open
+file per normalized path. It aborts if a file's size or modification time
+changes during reading. Gzip is a local estimate of transfer size.
 
 Podlove Performance Data
 ------------------------

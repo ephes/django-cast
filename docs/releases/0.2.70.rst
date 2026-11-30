@@ -386,6 +386,9 @@ Fixes
 Internal
 ~~~~~~~~
 
+- Stream bundle byte counts from one open file and reuse shared asset
+  measurements within a single bundle-size report.
+
 - Verify the ordered IDs of both deep feed selections before timing them, and
   report the candidate index state verified in the disposable database.
 

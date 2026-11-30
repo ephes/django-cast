@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
+import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,16 +57,53 @@ def format_kib(size: int | None) -> str:
     return f"{size / 1024:,.1f}"
 
 
-def gzip_size(path: Path) -> int:
-    """Return the gzip-compressed size for a file's current bytes."""
-    return len(gzip.compress(path.read_bytes(), compresslevel=9, mtime=0))
+class ByteCounter:
+    """Count gzip output without retaining it."""
+
+    def __init__(self) -> None:
+        self.size = 0
+
+    def write(self, data: bytes) -> int:
+        self.size += len(data)
+        return len(data)
 
 
-def measure(bundle: Bundle) -> MeasuredBundle:
+def measure_file(path: Path) -> tuple[int | None, int | None]:
+    """Stream the raw and gzip counts from one open file."""
+    if not path.is_file():
+        return None, None
+    try:
+        source = path.open("rb")
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        return None, None
+
+    with source:
+        before = os.fstat(source.fileno())
+        if not stat.S_ISREG(before.st_mode):
+            return None, None
+        raw_size = 0
+        sink = ByteCounter()
+        with gzip.GzipFile(filename="", fileobj=sink, mode="wb", compresslevel=9, mtime=0) as compressed:
+            while chunk := source.read(1024 * 1024):
+                raw_size += len(chunk)
+                compressed.write(chunk)
+        after = os.fstat(source.fileno())
+        if raw_size != before.st_size or raw_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns:
+            raise ValueError(f"Asset changed while measuring: {path}")
+    return raw_size, sink.size
+
+
+def measure(
+    bundle: Bundle, *, measurements: dict[Path, tuple[int | None, int | None]] | None = None
+) -> MeasuredBundle:
     """Measure a bundle, preserving missing files as reportable rows."""
-    if not bundle.path.is_file():
-        return MeasuredBundle(bundle.label, bundle.kind, bundle.path, None, None)
-    return MeasuredBundle(bundle.label, bundle.kind, bundle.path, bundle.path.stat().st_size, gzip_size(bundle.path))
+    if measurements is None:
+        measurements = {}
+    key = bundle.path.resolve()
+    if key not in measurements:
+        measurements[key] = measure_file(key)
+    raw_size, gzip_size = measurements[key]
+    return MeasuredBundle(bundle.label, bundle.kind, bundle.path, raw_size, gzip_size)
 
 
 def load_manifest(manifest_path: Path) -> dict[str, Any]:
@@ -280,14 +319,19 @@ def main() -> None:
     args = parse_args()
     repo_root = args.repo_root.resolve()
 
+    measurements: dict[Path, tuple[int | None, int | None]] = {}
     try:
-        vite = [measure(bundle) for bundle in vite_bundles(repo_root)]
-    except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+        vite = [measure(bundle, measurements=measurements) for bundle in vite_bundles(repo_root)]
+        comments = [measure(bundle, measurements=measurements) for bundle in comments_bundles(repo_root)]
+        built = [*vite, *comments]
+        if args.include_static_js:
+            known_paths = {bundle.path for bundle in built}
+            static_js = [
+                measure(bundle, measurements=measurements) for bundle in static_js_bundles(repo_root, known_paths)
+            ]
+    except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(2)
-
-    comments = [measure(bundle) for bundle in comments_bundles(repo_root)]
-    built = [*vite, *comments]
 
     renderer: PlainRenderer | RichRenderer
     if args.plain or Console is None:
@@ -302,8 +346,6 @@ def main() -> None:
     renderer.summary("Unique built JS total", [*vite, *comments], kind="js")
 
     if args.include_static_js:
-        known_paths = {bundle.path for bundle in built}
-        static_js = [measure(bundle) for bundle in static_js_bundles(repo_root, known_paths)]
         renderer.blank()
         renderer.table("Additional shipped static JS (not built by js-build-all)", static_js)
         renderer.summary("Unique additional static JS total", static_js, kind="js")
