@@ -432,3 +432,5 @@ Internal
 
 - Vite publication reports pending obsolete-file cleanup after installing the
   manifest and refuses publication when build inputs change during the build.
+- Serialize typeahead benchmark seeding per database and fail the gate when
+  sampled result counts vary within a regime.

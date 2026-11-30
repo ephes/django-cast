@@ -12,7 +12,8 @@ The database must be isolated and disposable. The script runs migrations,
 points the default Site at the page tree root and creates a benchmark user plus
 deterministic benchmark Blogs and Posts.
 
-Before any of that, ``seed`` and ``all`` run a read-only preflight and refuse
+Before any of that, ``seed`` and ``all`` take a per-database seed lock,
+run a read-only preflight, and refuse
 to continue unless
 
 * Django runs with ``scripts.typeahead_benchmark_settings`` (an exported
@@ -32,17 +33,22 @@ A refused run has not migrated and has not written to the database.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import platform
 import statistics
 import sys
 import time
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import timedelta
-from threading import Barrier, BrokenBarrierError
+from pathlib import Path
+from threading import Barrier, BrokenBarrierError, Lock
 from typing import Any
+from urllib.parse import unquote, urlsplit
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "scripts.typeahead_benchmark_settings")
 
@@ -71,6 +77,9 @@ from cast.search_suggestions import get_search_suggestions  # noqa: E402
 BENCHMARK_SETTINGS_MODULE = "scripts.typeahead_benchmark_settings"
 BENCHMARK_SLUG_PREFIX = "typeahead-benchmark-"
 BENCHMARK_USERNAME = "typeahead-benchmark"
+# PostgreSQL advisory locks are scoped to the current database.
+BENCHMARK_LOCK_KEY = (0x43415354, 1)
+SQLITE_MEMORY_LOCK = Lock()
 WAGTAIL_DEFAULT_HOME_TITLE = "Welcome to your new Wagtail site!"
 # Wagtail's SQLite search migration creates an FTS5 table next to the index
 # model's table; SQLite adds these shadow tables. No model describes them.
@@ -122,12 +131,7 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def preflight_benchmark_database() -> None:
-    """Refuse a database that is not an isolated benchmark database, without changing it.
-
-    Runs before migrations and before any write. Only reads: the settings
-    module, the table list and, for tables that exist, Blogs, pages and users.
-    """
+def require_benchmark_settings() -> None:
     settings_module = settings.SETTINGS_MODULE
     if settings_module != BENCHMARK_SETTINGS_MODULE:
         raise RuntimeError(
@@ -135,6 +139,10 @@ def preflight_benchmark_database() -> None:
             f"only {BENCHMARK_SETTINGS_MODULE} selects an isolated benchmark database."
         )
 
+
+def preflight_benchmark_database() -> None:
+    """Check the database contents before migrations or writes."""
+    require_benchmark_settings()
     try:
         tables = set(connection.introspection.table_names())
         problems = non_benchmark_content(tables)
@@ -300,15 +308,43 @@ def add_facets(post_ids: list[int]) -> None:
     category_through.objects.bulk_create(categorized, batch_size=1_000)
 
 
+@contextmanager
+def benchmark_database_lock() -> Iterator[None]:
+    if connection.vendor == "postgresql":
+        # A dedicated session keeps the lock independent of migration and seed
+        # transactions, and closing it releases the lock even on failure.
+        lock_connection = connection.copy()
+        try:
+            with lock_connection.cursor() as cursor:
+                cursor.execute("SELECT pg_advisory_lock(%s, %s)", BENCHMARK_LOCK_KEY)
+            yield
+        finally:
+            lock_connection.close()
+        return
+
+    if connection.is_in_memory_db():
+        with SQLITE_MEMORY_LOCK:
+            yield
+        return
+
+    name = str(connection.settings_dict["NAME"])
+    database = Path(unquote(urlsplit(name).path) if name.startswith("file:") else name).resolve()
+    # Keep the sidecar inode in place so waiters and later seeds use the same lock.
+    with database.with_name(f"{database.name}.seed.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 def seed(sizes: list[int]) -> None:
-    # Read-only: must stay ahead of ensure_benchmark_database(), which migrates
-    # and rewrites the default Site.
-    preflight_benchmark_database()
-    site, user = ensure_benchmark_database()
-    # Second check after migrations, in case the first one could not see Blogs yet.
-    refuse_non_benchmark_blogs()
-    for size in sorted(set(sizes)):
-        create_blog(site, user, size)
+    require_benchmark_settings()
+    with benchmark_database_lock():
+        # Check after obtaining the lock, before migrations or Site writes.
+        preflight_benchmark_database()
+        site, user = ensure_benchmark_database()
+        # The schema may not have had Blogs until migrations ran.
+        refuse_non_benchmark_blogs()
+        for size in sorted(set(sizes)):
+            create_blog(site, user, size)
 
 
 def query_cases() -> list[QueryCase]:
@@ -364,6 +400,8 @@ def percentile(values: list[float], percent: int) -> float:
 
 def summarize(samples: list[Sample]) -> dict[str, Any]:
     elapsed = [sample.elapsed_ms for sample in samples]
+    counts = [sample.result_count for sample in samples]
+    count_min, count_max = min(counts), max(counts)
     return {
         "iterations": len(samples),
         "min_ms": min(elapsed),
@@ -376,7 +414,17 @@ def summarize(samples: list[Sample]) -> dict[str, Any]:
         "query_count_max": max(sample.query_count for sample in samples),
         "payload_bytes_max": max(sample.payload_bytes for sample in samples),
         "result_count": samples[-1].result_count,
+        "result_count_min": count_min,
+        "result_count_max": count_max,
+        "result_count_spread": count_max - count_min,
     }
+
+
+def check_result_counts(summary: dict[str, Any], label: str, failures: list[str]) -> None:
+    if summary["result_count_spread"]:
+        failures.append(
+            f"{label}: result count varied from {summary['result_count_min']} to {summary['result_count_max']}"
+        )
 
 
 def cold_measure(blog_id: int, site: Site, case: QueryCase) -> Sample:
@@ -459,6 +507,8 @@ def benchmark(sizes: list[int], iterations: int, cold_iterations: int, concurren
             cold = summarize(cold_samples)
             archive_cases[case.name] = {"case": asdict(case), "warm": warm, "application_cold": cold}
 
+            check_result_counts(warm, f"{size}/{case.name}/warm", failures)
+            check_result_counts(cold, f"{size}/{case.name}/application_cold", failures)
             if warm["query_count_max"] > MAX_QUERY_COUNT:
                 failures.append(f"{size}/{case.name}: {warm['query_count_max']} queries")
             if warm["payload_bytes_max"] >= MAX_RESPONSE_BYTES:
@@ -475,6 +525,7 @@ def benchmark(sizes: list[int], iterations: int, cold_iterations: int, concurren
         concurrent_measure(largest_blog.pk, site.pk, QueryCase("broad_two_character", "py"), concurrency)
     )
     report["concurrent_largest_archive"] = concurrent
+    check_result_counts(concurrent, f"{max(sizes)}/broad_two_character/concurrent", failures)
     if concurrent["p95_ms"] > MAX_CONCURRENT_P95_MS:
         failures.append(f"concurrent: p95 {concurrent['p95_ms']:.2f} ms")
 

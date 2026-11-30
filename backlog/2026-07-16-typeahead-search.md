@@ -294,7 +294,9 @@ more frontend complexity.
 
 The reproducible harness lives in `scripts/benchmark_typeahead.py`, with
 isolated database selection in `scripts/typeahead_benchmark_settings.py`.
-Before migrating or writing, `seed`/`all` run a read-only preflight that only
+Before migrating or writing, `seed`/`all` acquire a per-database seed lock
+(a `.seed.lock` sidecar next to the SQLite database, or a PostgreSQL session
+advisory lock), then run a read-only preflight that only
 accepts those settings and an empty, freshly migrated, or previously seeded
 benchmark database (see the module docstring). It
 creates deterministic Blogs with 100, 1,000, and 10,000 public posts plus one
@@ -304,6 +306,8 @@ Each archive is created in one transaction, so a retry after seeding fails
 can reuse completed sizes and rebuild the interrupted archive. Concurrent
 workers load their site using their own connections, then wait until every
 worker is ready before starting measurement. A setup failure cancels that batch.
+Each sampled regime reports minimum, maximum, and spread of the result counts.
+Any variation within a regime fails the gate alongside latency failures.
 
 Environment:
 

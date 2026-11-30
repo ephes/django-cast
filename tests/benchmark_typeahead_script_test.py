@@ -353,3 +353,116 @@ def test_concurrent_measure_waits_for_last_setup(script, monkeypatch, fail_setup
         assert not measurement_started.is_set()
     else:
         assert benchmark.concurrent_measure(1, 1, case, concurrency=3) == [sample] * 3
+
+
+@pytest.mark.slow
+def test_overlapping_seeds_reuse_one_complete_archive(tmp_path):
+    database = tmp_path / "benchmark.sqlite3"
+    environment = {key: value for key, value in os.environ.items() if not key.startswith(("DJANGO_", "CAST_"))}
+    environment["CAST_BENCHMARK_DB_NAME"] = str(database)
+    first_script = """
+from scripts import benchmark_typeahead as bench
+seed_posts = bench.seed_posts
+def pause_after_miss(blog, user, size):
+    print("missing blog", flush=True)
+    input()
+    seed_posts(blog, user, size)
+bench.seed_posts = pause_after_miss
+bench.seed([2])
+"""
+    second_script = """
+from scripts import benchmark_typeahead as bench
+preflight = bench.preflight_benchmark_database
+def announce_preflight():
+    print("preflight entered", flush=True)
+    preflight()
+bench.preflight_benchmark_database = announce_preflight
+print("starting", flush=True)
+bench.seed([2])
+"""
+    from select import select
+
+    def start(script):
+        return subprocess.Popen(
+            [sys.executable, "-c", script],
+            cwd=REPO_ROOT,
+            env=environment,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+        )
+
+    def expect(process, line):
+        assert select([process.stdout], [], [], 30)[0], f"timed out waiting for {line!r}"
+        assert process.stdout.readline() == line
+
+    with start(first_script) as first:
+        try:
+            expect(first, b"missing blog\n")
+            with start(second_script) as second:
+                try:
+                    expect(second, b"starting\n")
+                    assert not select([second.stdout], [], [], 0.5)[0], (
+                        "second seed entered preflight during first seed"
+                    )
+                    _, first_error = first.communicate(b"\n", timeout=30)
+                    second_output, second_error = second.communicate(timeout=30)
+                    assert first.returncode == 0, first_error
+                    assert second.returncode == 0, second_error
+                    assert b"preflight entered" in second_output
+                    assert b"already has 2 posts" in second_error
+                finally:
+                    if second.poll() is None:
+                        second.kill()
+        finally:
+            if first.poll() is None:
+                first.kill()
+
+    with sqlite3.connect(database) as raw:
+        [(blog_id, path, numchild)] = raw.execute(
+            "SELECT id, path, numchild FROM wagtailcore_page WHERE slug = 'typeahead-benchmark-2'"
+        )
+        assert numchild == 3
+        children = raw.execute(
+            "SELECT id FROM wagtailcore_page WHERE path LIKE ? AND length(path) = ? ORDER BY path",
+            (f"{path}%", len(path) + 4),
+        ).fetchall()
+        assert len(children) == 3
+        assert all(child_id != blog_id for (child_id,) in children)
+        assert raw.execute("SELECT page_id FROM wagtailcore_pageviewrestriction").fetchall() == [children[-1]]
+
+
+@pytest.mark.parametrize("regime", ["warm", "application_cold", "concurrent"])
+def test_result_count_variation_fails_gate(script, monkeypatch, regime):
+    benchmark, _migrate = script
+    sample = benchmark.Sample(1.0, 1, 200, 3)
+    empty = benchmark.Sample(1.0, 1, 30, 0)
+    samples = [sample, empty, sample]
+    case = benchmark.QueryCase("broad_two_character", "py")
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(benchmark.Site.objects, "get", lambda **kwargs: SimpleNamespace(pk=1))
+    monkeypatch.setattr(benchmark.Blog.objects, "get", lambda **kwargs: SimpleNamespace(pk=2))
+    monkeypatch.setattr(benchmark, "database_version", lambda: "test")
+    monkeypatch.setattr(benchmark, "get_search_backend", object)
+    monkeypatch.setattr(benchmark, "query_cases", lambda: [case])
+
+    warm = iter([sample, *(samples if regime == "warm" else [sample] * 3)])
+    cold = iter(samples if regime == "application_cold" else [sample] * 3)
+    monkeypatch.setattr(benchmark, "measure", lambda *args: next(warm))
+    monkeypatch.setattr(benchmark, "cold_measure", lambda *args: next(cold))
+    monkeypatch.setattr(
+        benchmark, "concurrent_measure", lambda *args: samples if regime == "concurrent" else [sample] * 3
+    )
+
+    report = benchmark.benchmark([2], iterations=3, cold_iterations=3, concurrency=3)
+    assert not report["gate"]["passed"]
+    assert any(regime in failure and "result count" in failure for failure in report["gate"]["failures"])
+    summary = (
+        report["concurrent_largest_archive"] if regime == "concurrent" else report["archives"]["2"][case.name][regime]
+    )
+    assert summary["result_count"] == 3
+    assert summary["result_count_min"] == 0
+    assert summary["result_count_max"] == 3
+    assert summary["result_count_spread"] == 3
