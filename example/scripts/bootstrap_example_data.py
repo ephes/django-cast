@@ -15,8 +15,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _reset_db(db_path: Path) -> None:
-    if db_path.exists():
-        db_path.unlink()
+    db_path.unlink(missing_ok=True)
 
 
 def _ensure_site():
@@ -87,12 +86,12 @@ def _bootstrap_content(*, blog_posts: int, podcast_episodes: int) -> tuple[objec
     return blog, podcast
 
 
-def _ensure_superuser() -> None:
+def _ensure_superuser() -> bool:
     from django.contrib.auth import get_user_model
 
     user_model = get_user_model()
     if user_model.objects.filter(is_superuser=True).exists():
-        return
+        return False
     username = "admin"
     if user_model.objects.filter(username=username).exists():
         user = user_model.objects.get(username=username)
@@ -102,7 +101,7 @@ def _ensure_superuser() -> None:
         user.save()
     else:
         user_model.objects.create_superuser(username, "admin@example.com", "admin")
-    print("Created superuser: admin / admin")
+    return True
 
 
 def _maybe_collectstatic() -> None:
@@ -130,36 +129,52 @@ def main() -> int:
     example_root = Path(__file__).resolve().parents[1]
     db_path = example_root / "db.sqlite3"
 
-    if args.reset_db:
-        _reset_db(db_path)
-
     sys.path.insert(0, str(example_root))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "example_site.settings.dev")
     import django
 
     django.setup()
 
+    from django.conf import settings
+    from django.contrib.auth import get_user_model
+    from django.db import connection, transaction
+    from wagtail.models import Page
+
     if args.reset_db:
         from django.core.management import call_command
 
+        database = settings.DATABASES["default"]
+        name = str(database["NAME"])
+        if (
+            database["ENGINE"] != "django.db.backends.sqlite3"
+            or not name
+            or name == ":memory:"
+            or name.startswith("file:")
+            or db_path.is_symlink()
+            or Path(name).resolve() != db_path
+        ):
+            print(
+                f"--reset-db requires the default database to be the example SQLite file: {db_path}", file=sys.stderr
+            )
+            return 1
+        connection.close()
+        _reset_db(db_path)
         call_command("migrate", interactive=False)
-
-    from django.contrib.auth import get_user_model
-    from wagtail.models import Page
 
     # Wagtail creates a root page and a default home page; more than two pages implies user content exists.
     if not args.reset_db and (get_user_model().objects.exists() or Page.objects.count() > 2):
         print("Existing data detected. Use --reset-db to rebuild the example database.", file=sys.stderr)
         return 1
 
-    _ensure_superuser()
     _maybe_collectstatic()
+    with transaction.atomic():
+        created_superuser = _ensure_superuser()
+        site = _ensure_site()
+        theme = _set_theme(site)
+        blog, podcast = _bootstrap_content(blog_posts=args.blog_posts, podcast_episodes=args.podcast_episodes)
 
-    site = _ensure_site()
-    theme = _set_theme(site)
-
-    blog, podcast = _bootstrap_content(blog_posts=args.blog_posts, podcast_episodes=args.podcast_episodes)
-
+    if created_superuser:
+        print("Created superuser: admin / admin")
     print(f"Theme: {theme}")
     print(f"Blog: {blog.url}")
     print(f"Podcast: {podcast.url}")

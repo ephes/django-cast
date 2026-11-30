@@ -115,6 +115,11 @@ Bootstrap demo content (recommended after a clean DB rebuild):
 
    $ uv run python scripts/bootstrap_example_data.py --reset-db
 
+Reset is explicit and only works when the configured default database points
+to the example project's ``db.sqlite3`` on SQLite. Static collection runs before
+demo content is seeded. If collection or database seeding fails, retry without
+``--reset-db`` once the database has been migrated.
+
 .. note::
 
    This repository contains two ``manage.py`` entry points:

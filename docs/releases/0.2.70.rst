@@ -386,6 +386,9 @@ Fixes
 Internal
 ~~~~~~~~
 
+- Make example bootstrap seed writes transactional and require the configured
+  example SQLite database for explicit reset.
+
 - Build the phrase pattern for a transcript-wide approval once per correction
   rebuild and reuse it across segments.
 
