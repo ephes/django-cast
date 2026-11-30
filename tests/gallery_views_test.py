@@ -3,11 +3,13 @@ from urllib.parse import urlencode
 import pytest
 from bs4 import BeautifulSoup
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.http import Http404
 from django.template import TemplateDoesNotExist
 from django.test import RequestFactory
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
-from wagtail.images.models import Image
+from wagtail.images.models import Image, Rendition
 
 from cast.gallery_tokens import sign_gallery_image_pks
 from cast.views.gallery import (
@@ -172,6 +174,33 @@ def test_gallery_modal_skips_deleted_image_in_both_directions(client, gallery_du
     assert response.context["current_image"].pk == first.pk
     assert response.context["gallery_token"] == data["gallery_token"]
     assert client.get(base_url, {**data, "current_image_index": "1"}).status_code == 404
+
+
+@pytest.mark.django_db
+def test_gallery_modal_prefetches_only_regular_renditions(client, settings, gallery_duplicate_images):
+    settings.CAST_IMAGE_FORMATS = ["jpeg", "png", "avif"]
+    image, _ = gallery_duplicate_images
+    modal_rendition = image.get_rendition("format-jpeg")
+    unrelated_specs = ("fill-1x1", "max-2x2", "format-webp")
+    for spec in unrelated_specs:
+        image.get_rendition(spec)
+    base_url = reverse("cast:gallery-modal", kwargs={"template_base_dir": "plain"})
+
+    with CaptureQueriesContext(connection) as queries:
+        response = client.get(base_url, _gallery_modal_data([image.pk]))
+
+    assert response.status_code == 200
+    picture = BeautifulSoup(response.content, "html.parser")
+    assert picture.select_one(".cast-gallery-modal-image")["src"] == modal_rendition.url
+    assert picture.select_one(".cast-gallery-modal-image")["srcset"] == f"{modal_rendition.url} 1w"
+    assert response.context["current_image"].modal.src["png"] == image.file.url
+    assert picture.select_one(".cast-gallery-modal-source")["srcset"] == ""
+    table = connection.ops.quote_name(Rendition._meta.db_table)
+    [rendition_query] = [query["sql"] for query in queries if f"FROM {table}" in query["sql"]]
+    assert f"{connection.ops.quote_name('filter_spec')} IN (" in rendition_query
+    assert "'format-jpeg'" in rendition_query
+    assert "'format-avif'" in rendition_query
+    assert all(spec not in rendition_query for spec in unrelated_specs)
 
 
 @pytest.mark.django_db

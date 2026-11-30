@@ -461,6 +461,10 @@ navigation retain the original signed image positions. Previous and next skip
 images deleted after the gallery was rendered. An explicitly requested deleted
 image returns HTTP 404.
 
+For the current image and its surviving neighbours, the modal prefetches only
+stored renditions for the regular image slot. It uses the original image as a
+fallback where the slot supports the original format.
+
 Post media source authority
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

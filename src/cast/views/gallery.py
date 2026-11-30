@@ -2,13 +2,14 @@ from dataclasses import dataclass
 from typing import Any
 
 from django import forms
+from django.db.models import Prefetch, prefetch_related_objects
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.template import TemplateDoesNotExist
 from django.template.loader import get_template
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_GET
-from wagtail.images.models import Image
+from wagtail.images.models import Image, Rendition
 
 from ..blocks import get_srcset_images_for_slots
 from ..gallery_tokens import (
@@ -19,6 +20,7 @@ from ..gallery_tokens import (
     gallery_image_pks_match_token,
 )
 from ..models.theme import get_template_base_dir_choices
+from ..renditions import RenditionFilters
 from .htmx_helpers import HtmxHttpRequest
 
 
@@ -119,7 +121,7 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
     next_pk = image_pks[next_index] if next_index is not None else None
 
     images_to_fetch = {pk for pk in (prev_pk, current_image_pk, next_pk) if pk is not None}
-    images = list(Image.objects.filter(pk__in=images_to_fetch).prefetch_renditions())
+    images = list(Image.objects.filter(pk__in=images_to_fetch))
 
     pk_to_image = {image.pk: image for image in images}
 
@@ -129,8 +131,22 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
         raise Http404("Current image not found")
     current_image.gallery_index = current_index
 
+    # Filter specs depend on each selected image's size and format.
+    filter_specs = {
+        spec
+        for image in images
+        for spec in RenditionFilters.from_wagtail_image_with_type(image, "regular").filter_strings
+    }
+    prefetch_related_objects(
+        images,
+        Prefetch(
+            "renditions",
+            queryset=Rendition.objects.filter(filter_spec__in=filter_specs),
+            to_attr="modal_renditions",
+        ),
+    )
     for image in images:
-        fetched_renditions = {r.filter_spec: r for r in image.renditions.all() if r.image_id == image.pk}
+        fetched_renditions = {r.filter_spec: r for r in image.modal_renditions}
         images_for_slots = get_srcset_images_for_slots(image, "regular", renditions=fetched_renditions)
         [image.modal] = images_for_slots.values()
 

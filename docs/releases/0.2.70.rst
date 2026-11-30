@@ -52,6 +52,7 @@ Fixes
 ~~~~~
 
 - Skip deleted images when navigating a signed gallery snapshot.
+- Limit gallery modal rendition prefetches to the regular image slot.
 - Restore the caller’s stdout and stderr error handlers when quickstart exits.
 - Clean up interrupted quickstart initialization, preserving the Ctrl+C exit
   status and reporting any cleanup failure.
