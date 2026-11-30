@@ -386,6 +386,9 @@ Fixes
 Internal
 ~~~~~~~~
 
+- Stage and validate Vite assets before replacing the shipped manifest. Report
+  missing expected artifacts when auto-detecting theme build layouts.
+
 - Roll back failed Podlove performance fixtures and remove their new uploads.
   Check podcast slug collisions among the selected site root's children.
 

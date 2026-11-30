@@ -111,29 +111,23 @@ def detect_pairs(repo_root: Path) -> list[tuple[Path, Path]]:
     """Auto-detect source/manifest pairs for the current repository."""
     pairs: list[tuple[Path, Path]] = []
 
-    # django-cast: javascript/src → src/cast/static/cast/vite/manifest.json
     js_src = repo_root / "javascript" / "src"
-    vite_manifest = repo_root / "src" / "cast" / "static" / "cast" / "vite" / "manifest.json"
-    if js_src.is_dir() and vite_manifest.is_file():
-        pairs.append((js_src, vite_manifest))
+    cast_package = repo_root / "src" / "cast"
+    bootstrap_package = repo_root / "cast_bootstrap5"
+    if js_src.is_dir() and cast_package.is_dir():
+        pairs.append((js_src, cast_package / "static/cast/vite/manifest.json"))
+    if js_src.is_dir() and bootstrap_package.is_dir():
+        pairs.append((js_src, bootstrap_package / "static/cast_bootstrap5/vite/manifest.json"))
 
-    # cast-bootstrap5 pattern
-    bs5_src = repo_root / "javascript" / "src"
-    bs5_manifest = repo_root / "cast_bootstrap5" / "static" / "cast_bootstrap5" / "vite" / "manifest.json"
-    if bs5_src.is_dir() and bs5_manifest.is_file():
-        pairs.append((bs5_src, bs5_manifest))
+    bootstrap_static = bootstrap_package / "static/cast_bootstrap5"
+    scss_src = bootstrap_static / "scss"
+    if scss_src.is_dir():
+        pairs.append((scss_src, bootstrap_static / "css/bootstrap5/cast.css"))
 
-    # cast-bootstrap5 SCSS
-    scss_src = repo_root / "cast_bootstrap5" / "static" / "cast_bootstrap5" / "scss"
-    css_built = repo_root / "cast_bootstrap5" / "static" / "cast_bootstrap5" / "css" / "bootstrap5" / "cast.css"
-    if scss_src.is_dir() and css_built.is_file():
-        pairs.append((scss_src, css_built))
-
-    # cast-vue pattern
-    vue_src = repo_root / "cast_vue" / "static" / "src"
-    vue_manifest = repo_root / "cast_vue" / "static" / "cast_vue" / "manifest.json"
-    if vue_src.is_dir() and vue_manifest.is_file():
-        pairs.append((vue_src, vue_manifest))
+    vue_static = repo_root / "cast_vue" / "static"
+    vue_src = vue_static / "src"
+    if vue_src.is_dir():
+        pairs.append((vue_src, vue_static / "cast_vue" / "manifest.json"))
 
     return pairs
 

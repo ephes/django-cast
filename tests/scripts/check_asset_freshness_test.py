@@ -120,3 +120,28 @@ def test_resolved_output_escape(asset_tree, tmp_path, monkeypatch):
     fresh, message = check_freshness(source, manifest)
     assert not fresh
     assert "escapes" in message
+
+
+@pytest.mark.parametrize("missing", ["manifest.json", "cast.css"])
+def test_autodetect_checks_both_bootstrap_outputs(tmp_path, missing):
+    theme = tmp_path / "cast_bootstrap5/static/cast_bootstrap5"
+    js_source = tmp_path / "javascript/src"
+    scss_source = theme / "scss"
+    js_source.mkdir(parents=True)
+    scss_source.mkdir(parents=True)
+    (js_source / "entry.ts").write_text("synthetic JavaScript source")
+    (scss_source / "cast.scss").write_text("synthetic SCSS source")
+    vite = theme / "vite"
+    vite.mkdir()
+    (vite / "entry.js").touch()
+    (vite / "manifest.json").write_text('{"entry":{"file":"entry.js"}}')
+    css = theme / "css/bootstrap5/cast.css"
+    css.parent.mkdir(parents=True)
+    css.touch()
+
+    assert run_cli(tmp_path).returncode == 0
+    (vite / missing if missing == "manifest.json" else css).unlink()
+    result = run_cli(tmp_path)
+    assert result.returncode == 1
+    assert "Manifest/built file not found" in result.stdout
+    assert missing in result.stdout

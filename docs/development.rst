@@ -928,8 +928,15 @@ Frontend build maintenance
 ==========================
 
 ``just js-build-vite`` and the manual workflow both use
-``scripts/build_frontend.sh`` for Vite build, manifest normalization and copying.
-``just js-build-all`` also builds the comments bundle. Test modules use the
+``scripts/build_frontend.sh`` for Vite build and publication. The publisher
+stages and validates the flat inventory, installs assets before atomically
+replacing the manifest, then removes obsolete files. Changed assets must use
+content-hashed filenames so an existing manifest can still serve its files
+during publication. ``just js-build-all`` also builds the comments bundle.
+
+``just verify-assets`` detects the relevant layout from the source directories
+and reports missing expected outputs, including either half of a Bootstrap 5
+JavaScript and SCSS build. Test modules use the
 ``*_test.py`` naming convention. The django-upgrade hook targets Django 5.2.
 
 The Django asset freshness check in DEBUG mode skips source files or manifests
