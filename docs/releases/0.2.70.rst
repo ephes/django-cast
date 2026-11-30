@@ -51,6 +51,9 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Clean up interrupted quickstart initialization, preserving the Ctrl+C exit
+  status and reporting any cleanup failure.
+
 - RSS enclosure and player size lookups repair malformed cached audio sizes
   and file-name metadata on the first successful storage lookup. The Django
   admin "cache file sizes" action also repairs null size maps instead of

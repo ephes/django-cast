@@ -291,16 +291,20 @@ def main() -> None:
         else:
             print("\nSkipping superuser creation.")
 
-    except Exception as e:
-        print(f"\nError: {e}")
-        # A competing creator/replacement never belongs to this invocation.
-        if (
-            project_path.exists()
-            and (current_root := project_path.stat(follow_symlinks=False)).st_dev == owned_root.st_dev
-            and current_root.st_ino == owned_root.st_ino
-        ):
-            shutil.rmtree(project_path)
-        sys.exit(1)
+    except (Exception, KeyboardInterrupt) as error:
+        interrupted = isinstance(error, KeyboardInterrupt)
+        print("\nInitialization interrupted." if interrupted else f"\nError: {error}")
+        try:
+            # A competing creator/replacement never belongs to this invocation.
+            if (
+                project_path.exists()
+                and (current_root := project_path.stat(follow_symlinks=False)).st_dev == owned_root.st_dev
+                and current_root.st_ino == owned_root.st_ino
+            ):
+                shutil.rmtree(project_path)
+        except OSError as cleanup_error:
+            print(f"Could not remove {project_path}: {cleanup_error}. Inspect the directory before retrying.")
+        sys.exit(130 if interrupted else 1)
 
     print(f"\nSuccess! Created Django-Cast project at {project_path}")
     if not args.no_superuser and not args.interactive_superuser:

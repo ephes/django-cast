@@ -84,7 +84,10 @@ one of the reserved package names ``django``, ``cast``, ``wagtail`` and
 root comes first on ``sys.path``). These names are refused before files or
 child commands are created. The project directory is reserved exclusively: an existing directory,
 file or symlink is never reused. Setup failure removes only the root created by
-that invocation, provided its filesystem identity has not changed.
+that invocation, provided its filesystem identity has not changed. Ctrl+C
+during initialization uses the same cleanup and exits with status 130. If
+cleanup fails, quickstart reports the path and filesystem error so you can
+inspect the directory before retrying.
 
 Once migrations, static collection and optional superuser creation succeed,
 the project is retained even if changing directory, opening the browser or

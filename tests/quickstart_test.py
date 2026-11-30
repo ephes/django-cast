@@ -609,3 +609,42 @@ def test_main_refuses_existing_symlink(quickstart_main_environment, alias):
         quickstart.main()
     assert project.is_symlink()
     assert events == []
+
+
+@pytest.mark.parametrize("replacement", ["none", "directory", "cleanup-error"])
+def test_main_settles_interrupted_initialization(quickstart_main_environment, monkeypatch, capsys, replacement):
+    target, project, _ = quickstart_main_environment
+    migrate = quickstart.run_migrations
+
+    def interrupt(path):
+        (path / "db.sqlite3").write_bytes(b"synthetic database")
+        if replacement == "directory":
+            path.rename(target / "original")
+            path.mkdir()
+            (path / "winner").write_text("other creator")
+        raise KeyboardInterrupt
+
+    def deny_cleanup(path):
+        raise PermissionError("cleanup denied")
+
+    monkeypatch.setattr(quickstart, "run_migrations", interrupt)
+    with monkeypatch.context() as cleanup:
+        if replacement == "cleanup-error":
+            cleanup.setattr(quickstart.shutil, "rmtree", deny_cleanup)
+        with pytest.raises((SystemExit, KeyboardInterrupt)) as error:
+            quickstart.main()
+    assert isinstance(error.value, SystemExit)
+    assert error.value.code == 130
+    guidance = capsys.readouterr().out
+    assert "Initialization interrupted" in guidance
+    if replacement == "directory":
+        assert (project / "winner").read_text() == "other creator"
+    elif replacement == "cleanup-error":
+        assert (project / "db.sqlite3").exists()
+        assert str(project) in guidance
+        assert "cleanup denied" in guidance
+    else:
+        assert not project.exists()
+        monkeypatch.setattr(quickstart, "run_migrations", migrate)
+        quickstart.main()
+        assert (project / "manage.py").is_file()
