@@ -457,7 +457,9 @@ validation error before rendition work. The modal accepts at most 10,500
 characters of comma-separated IDs and 16,000 characters of signed token.
 Oversized requests return HTTP 400 before integer conversion (ID limits) or
 signature decoding (token limit). Existing theme context keys, signed tokens and
-current/previous/next navigation remain compatible within these bounds.
+navigation retain the original signed image positions. Previous and next skip
+images deleted after the gallery was rendered. An explicitly requested deleted
+image returns HTTP 404.
 
 Post media source authority
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

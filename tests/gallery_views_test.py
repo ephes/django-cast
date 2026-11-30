@@ -1,6 +1,7 @@
 from urllib.parse import urlencode
 
 import pytest
+from bs4 import BeautifulSoup
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.http import Http404
 from django.template import TemplateDoesNotExist
@@ -142,6 +143,35 @@ def test_htmx_gallery_modal_happy(client, gallery):
     url = f"{base_url}?{urlencode(_gallery_modal_data(image_pks))}"
     response = client.get(url)
     assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_gallery_modal_skips_deleted_image_in_both_directions(client, gallery_duplicate_images, image):
+    first, deleted = gallery_duplicate_images
+    data = _gallery_modal_data([first.pk, deleted.pk, image.pk, first.pk])
+    deleted.delete()
+    base_url = reverse("cast:gallery-modal", kwargs={"template_base_dir": "plain"})
+
+    response = client.get(base_url, data)
+    assert response.status_code == 200
+    next_link = BeautifulSoup(response.content, "html.parser").select_one("a.cast-gallery-modal-next")
+    assert next_link is not None
+    response = client.get(next_link["data-hx-get"])
+    assert response.status_code == 200
+    assert response.context["current_image"].gallery_index == 2
+    assert response.context["current_image"].pk == image.pk
+    assert response.context["next_image"].gallery_index == 3
+    assert response.context["gallery_token"] == data["gallery_token"]
+    assert response.context["image_pks"] == data["image_pks"]
+
+    prev_link = BeautifulSoup(response.content, "html.parser").select_one("a.cast-gallery-modal-prev")
+    assert prev_link is not None
+    response = client.get(prev_link["data-hx-get"])
+    assert response.status_code == 200
+    assert response.context["current_image"].gallery_index == 0
+    assert response.context["current_image"].pk == first.pk
+    assert response.context["gallery_token"] == data["gallery_token"]
+    assert client.get(base_url, {**data, "current_image_index": "1"}).status_code == 404
 
 
 @pytest.mark.django_db

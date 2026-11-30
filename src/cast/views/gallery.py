@@ -66,15 +66,14 @@ class GalleryImageWithIndex:
         return getattr(self.image, name)
 
 
-def get_prev_next_indices(image_pks: list[int], current_index: int) -> tuple[int | None, int | None]:
-    """
-    Given a list of image pks and the current index, return the prev and next indices.
-    """
-    if len(image_pks) < 2:
-        return None, None
-
-    prev_index = current_index - 1 if current_index > 0 else None
-    next_index = current_index + 1 if current_index < len(image_pks) - 1 else None
+def get_prev_next_indices(
+    image_pks: list[int], current_index: int, *, live_pks: set[int] | None = None
+) -> tuple[int | None, int | None]:
+    """Return original indices of the nearest surviving gallery entries."""
+    if live_pks is None:
+        live_pks = set(image_pks)
+    prev_index = next((i for i in range(current_index - 1, -1, -1) if image_pks[i] in live_pks), None)
+    next_index = next((i for i in range(current_index + 1, len(image_pks)) if image_pks[i] in live_pks), None)
     return prev_index, next_index
 
 
@@ -111,7 +110,8 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
     current_index = form.cleaned_data["current_image_index"]
     block_id = form.cleaned_data["block_id"]
     gallery_token = form.cleaned_data["gallery_token"]
-    prev_index, next_index = get_prev_next_indices(image_pks, current_index)
+    live_pks = set(Image.objects.filter(pk__in=image_pks).values_list("pk", flat=True))
+    prev_index, next_index = get_prev_next_indices(image_pks, current_index, live_pks=live_pks)
 
     # Get PKs for the images we need to fetch
     current_image_pk = image_pks[current_index]
@@ -121,11 +121,6 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
     images_to_fetch = {pk for pk in (prev_pk, current_image_pk, next_pk) if pk is not None}
     images = list(Image.objects.filter(pk__in=images_to_fetch).prefetch_renditions())
 
-    for image in images:
-        fetched_renditions = {r.filter_spec: r for r in image.renditions.all() if r.image_id == image.pk}
-        images_for_slots = get_srcset_images_for_slots(image, "regular", renditions=fetched_renditions)
-        [image.modal] = images_for_slots.values()
-
     pk_to_image = {image.pk: image for image in images}
 
     # Add index information to images for template
@@ -133,6 +128,11 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
     if current_image is None:
         raise Http404("Current image not found")
     current_image.gallery_index = current_index
+
+    for image in images:
+        fetched_renditions = {r.filter_spec: r for r in image.renditions.all() if r.image_id == image.pk}
+        images_for_slots = get_srcset_images_for_slots(image, "regular", renditions=fetched_renditions)
+        [image.modal] = images_for_slots.values()
 
     prev_image = (
         GalleryImageWithIndex(image=pk_to_image[prev_pk], gallery_index=prev_index)
