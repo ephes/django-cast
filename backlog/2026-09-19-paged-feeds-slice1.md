@@ -160,7 +160,12 @@ socket in that mktemp directory, create only `cast_feed_spike`, then set
 `CAST_BENCHMARK_DB_HOST` to that directory and `CAST_BENCHMARK_DB_PORT` to its
 chosen port. Run `uv run --with 'psycopg[binary]' python -m scripts.benchmark_feeds`,
 then the selection-only/index variant. Stop that cluster afterwards. Never reuse
-a consumer cluster. Candidate index creation is opt-in and disposable only.
+a consumer cluster. The default baseline removes the benchmark's candidate
+index if present with the expected definition. Candidate mode installs it if
+needed. Both modes confirm the resulting catalog state and refuse an unexpected
+definition under the benchmark index name. Before timing each archive, the
+benchmark checks that both deep predicates return the same ordered post IDs as
+the reference slice, including ties on the boundary date.
 
 Local detailed logs: `/tmp/cast-feed-spike.3VOC5m/` (`sqlite-final.log`,
 `postgres-final.log`, `sqlite-plan.log`, `sqlite-index.log`, `pg-plan.log`,

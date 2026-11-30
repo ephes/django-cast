@@ -19,8 +19,8 @@ to continue unless
   ``DJANGO_SETTINGS_MODULE`` of a real project is not overridden, so it is
   rejected instead), and
 * the selected database is empty (no tables at all), freshly migrated, or
-  holds only data of an earlier benchmark run: the tables are exactly those
-  this project's migrations create, no Blog outside the
+  holds only data of an earlier benchmark run: the tables belong to this
+  project's schema or SQLite-generated statistics, no Blog outside the
   ``typeahead-benchmark-`` prefix, no page outside those Blogs other than the
   tree root and Wagtail's default home page exactly as the migrations create
   it (stock title, never edited, no SEO fields, no children), and no user
@@ -164,6 +164,9 @@ def non_benchmark_content(tables: set[str]) -> list[str]:
     if missing:
         return [f"tables without the benchmark schema (missing {', '.join(missing[:5])})"]
     known = set(connection.introspection.django_table_names()) | {"django_migrations"} | SEARCH_INDEX_TABLES
+    # The feed benchmark runs ANALYZE, which creates SQLite's own statistics tables.
+    if connection.vendor == "sqlite":
+        known.update({"sqlite_stat1", "sqlite_stat4"})
     unknown = sorted(tables - known)
     if unknown:
         return [f"tables that do not belong to the benchmark schema: {', '.join(unknown[:5])}"]

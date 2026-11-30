@@ -48,8 +48,9 @@ django.setup()
 
 from django.contrib.sites.models import Site as DjangoSite  # noqa: E402
 from django.core.cache import cache  # noqa: E402
-from django.db import connection  # noqa: E402
-from django.db.models import Q  # noqa: E402
+from django.db import connection, connections  # noqa: E402
+from django.db.backends.utils import CursorWrapper  # noqa: E402
+from django.db.models import Q, QuerySet  # noqa: E402
 from django.test import Client, RequestFactory, override_settings  # noqa: E402
 from django.test.utils import CaptureQueriesContext  # noqa: E402
 from django.urls import reverse  # noqa: E402
@@ -62,6 +63,92 @@ from cast.models.repository.builders import data_for_blog_cachable  # noqa: E402
 from scripts import benchmark_typeahead as seed  # noqa: E402
 
 
+def feed_selections(queryset: QuerySet[Post], boundary_offset: int) -> list[tuple[str, QuerySet[Post]]]:
+    boundary_date, boundary_pk = queryset.values_list("visible_date", "pk")[boundary_offset]
+    deep = queryset.filter(Q(visible_date__lt=boundary_date) | Q(visible_date=boundary_date, pk__lt=boundary_pk))
+    # Raw SQL bypasses Django's datetime preparation. SQLite stores naive UTC
+    # strings, so an aware boundary parameter would break equal-date comparisons.
+    date_field = queryset.model._meta.get_field("visible_date")
+    database_date = date_field.get_db_prep_value(boundary_date, connections[queryset.db])
+    tuple_deep = queryset.extra(
+        where=["(cast_post.visible_date, cast_post.page_ptr_id) < (%s, %s)"], params=(database_date, boundary_pk)
+    )
+    deep_page, tuple_page = deep[:101], tuple_deep[:101]
+    start = boundary_offset + 1
+    expected = list(queryset.values_list("pk", flat=True)[start : start + 101])
+    for label, page in [("deep", deep_page), ("tuple-deep", tuple_page)]:
+        if list(page.values_list("pk", flat=True)) != expected:
+            raise RuntimeError(f"{label} returned different ordered post IDs than the reference slice")
+
+    return [("head", queryset[:101]), ("deep", deep_page), ("tuple-deep", tuple_page)]
+
+
+ARCHIVE_SIZES = (1_000, 10_000)
+CANDIDATE_INDEX = "cast_feed_spike_visible_pk"
+CANDIDATE_COLUMNS = "(visible_date, page_ptr_id)"
+
+
+def find_candidate_index(cursor: CursorWrapper) -> str | None:
+    """Return the qualified name of the verified benchmark index, if present."""
+    if connection.vendor == "sqlite":
+        cursor.execute("SELECT sql FROM main.sqlite_schema WHERE name = %s COLLATE NOCASE", [CANDIDATE_INDEX])
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        (definition,) = row
+        expected = f"CREATE INDEX {CANDIDATE_INDEX} ON cast_post {CANDIDATE_COLUMNS}"
+        cursor.execute(
+            """SELECT "unique", partial FROM pragma_index_list('cast_post', 'main') WHERE name = %s COLLATE NOCASE""",
+            [CANDIDATE_INDEX],
+        )
+        flags = cursor.fetchone()
+        cursor.execute(
+            """SELECT name, "desc", coll FROM pragma_index_xinfo(%s, 'main') WHERE "key" ORDER BY seqno""",
+            [CANDIDATE_INDEX],
+        )
+        if flags == (0, 0) and cursor.fetchall() == [("visible_date", 0, "BINARY"), ("page_ptr_id", 0, "BINARY")]:
+            return f"main.{CANDIDATE_INDEX}"
+    else:
+        cursor.execute(
+            """
+            SELECT quote_ident(ns.nspname) || '.' || quote_ident(candidate.relname),
+                   pg_get_indexdef(candidate.oid),
+                   idx.indrelid = target.oid AND idx.indisvalid AND idx.indisready
+            FROM pg_class target
+            JOIN pg_namespace ns ON ns.oid = target.relnamespace
+            JOIN pg_class candidate ON candidate.relnamespace = ns.oid AND candidate.relname = %s
+            LEFT JOIN pg_index idx ON idx.indexrelid = candidate.oid
+            WHERE target.oid = 'cast_post'::regclass
+            """,
+            [CANDIDATE_INDEX],
+        )
+        row = cursor.fetchone()
+        if row is None:
+            return None
+        name, definition, usable = row
+        schema = name.rsplit(".", 1)[0]
+        expected = f"CREATE INDEX {CANDIDATE_INDEX} ON {schema}.cast_post USING btree {CANDIDATE_COLUMNS}"
+        unqualified = f"CREATE INDEX {CANDIDATE_INDEX} ON cast_post USING btree {CANDIDATE_COLUMNS}"
+        if usable and definition in (expected, unqualified):
+            return name
+
+    raise RuntimeError(f"Unexpected definition of {CANDIDATE_INDEX}: {definition!r}; expected {expected!r}")
+
+
+def configure_candidate_index(enabled: bool) -> bool:
+    with connection.cursor() as cursor:
+        installed = find_candidate_index(cursor)
+        if enabled and installed is None:
+            cursor.execute(f"CREATE INDEX {CANDIDATE_INDEX} ON cast_post {CANDIDATE_COLUMNS}")
+        elif not enabled and installed is not None:
+            cursor.execute(f"DROP INDEX {installed}")
+        cursor.execute("ANALYZE")
+        actual = find_candidate_index(cursor) is not None
+    if enabled != actual:
+        raise RuntimeError("Feed benchmark index state does not match the selected mode")
+    return actual
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--selection-only", action="store_true")
@@ -69,25 +156,15 @@ def main() -> None:
         "--candidate-index", action="store_true", help="Create an index only in this disposable database"
     )
     args = parser.parse_args()
-    seed.seed([1_000, 10_000])
+    seed.seed(list(ARCHIVE_SIZES))
     DjangoSite.objects.update_or_create(pk=1, defaults={"domain": "localhost", "name": "benchmark"})
-    with connection.cursor() as cursor:
-        if args.candidate_index:
-            cursor.execute(
-                "CREATE INDEX IF NOT EXISTS cast_feed_spike_visible_pk ON cast_post (visible_date, page_ptr_id)"
-            )
-        cursor.execute("ANALYZE")
+    candidate_index = configure_candidate_index(args.candidate_index)
     client = Client()
-    for size in [1_000, 10_000]:
+    for size in ARCHIVE_SIZES:
         blog = seed.Blog.objects.get(slug=f"{seed.BENCHMARK_SLUG_PREFIX}{size}")
         queryset = Post.objects.live().public().descendant_of(blog).order_by("-visible_date", "-pk")
         assert queryset.count() == size, "Unexpected public archive size"
-        boundary = queryset.values_list("visible_date", "pk")[size * 9 // 10]
-        deep = queryset.filter(Q(visible_date__lt=boundary[0]) | Q(visible_date=boundary[0], pk__lt=boundary[1]))
-        tuple_deep = queryset.extra(
-            where=["(cast_post.visible_date, cast_post.page_ptr_id) < (%s, %s)"], params=boundary
-        )
-        for label, selection in [("head", queryset[:101]), ("deep", deep[:101]), ("tuple-deep", tuple_deep[:101])]:
+        for label, selection in feed_selections(queryset, size * 9 // 10):
             started = time.perf_counter()
             selected = list(selection.values_list("pk", flat=True))
             selection_seconds = time.perf_counter() - started
@@ -97,7 +174,7 @@ def main() -> None:
                         "db": connection.vendor,
                         "size": size,
                         "selection": label,
-                        "candidate_index": args.candidate_index,
+                        "candidate_index": candidate_index,
                         "selected": len(selected),
                         "seconds": selection_seconds,
                         "plan": selection.values_list("pk", flat=True).explain(),
