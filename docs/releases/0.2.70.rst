@@ -53,6 +53,8 @@ Fixes
 
 - Clean up interrupted quickstart initialization, preserving the Ctrl+C exit
   status and reporting any cleanup failure.
+- Open the quickstart browser only when the launched development server
+  reports readiness and is still running.
 
 - RSS enclosure and player size lookups repair malformed cached audio sizes
   and file-name metadata on the first successful storage lookup. The Django

@@ -124,18 +124,37 @@ def collect_static_files(project_dir: Path) -> None:
     )
 
 
-def open_browser_delayed(url: str, delay: float = 5.0) -> None:
-    """Open browser after a delay to allow server to start."""
+def run_development_server(project_dir: Path) -> None:
+    """Relay runserver output and open the browser only after this child binds."""
+    url = "http://127.0.0.1:8000/"
+    # Supported Django versions emit one of these banners after binding.
+    ready_lines = {f"Starting development server at {url}", f"Starting WSGI development server at {url}"}
+    argv = [sys.executable, "-u", str(project_dir / "manage.py"), "runserver", "--noreload"]
+    environment = manage_py_environment(project_dir)
+    environment["PYTHONIOENCODING"] = "utf-8:backslashreplace"
+    deadline = time.monotonic() + 30
+    with subprocess.Popen(
+        argv, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace"
+    ) as server:
 
-    def _open() -> None:
-        time.sleep(delay)
-        print(f"\nOpening browser to {url}")
-        print("Login with username: user, password: password")
-        webbrowser.open(url)
+        def open_browser() -> None:
+            if server.poll() is None:
+                webbrowser.open(f"{url}cms/")
 
-    thread = threading.Thread(target=_open)
-    thread.daemon = True
-    thread.start()
+        awaiting_readiness = True
+        assert server.stdout is not None
+        try:
+            for line in server.stdout:
+                print(line, end="", flush=True)
+                if awaiting_readiness and line.rstrip() in ready_lines:
+                    awaiting_readiness = False
+                    if time.monotonic() < deadline:
+                        threading.Thread(target=open_browser, daemon=True).start()
+            if returncode := server.wait():
+                raise subprocess.CalledProcessError(returncode, argv)
+        finally:
+            if server.poll() is None:
+                server.terminate()
 
 
 def create_superuser(project_dir: Path, auto_create: bool = False) -> None:
@@ -316,13 +335,7 @@ def main() -> None:
         os.chdir(project_path)
         print(f"\nChanged to project directory: {project_path}")
         print("\nStarting development server...\nPress Ctrl+C to stop the server")
-        print("\nThe browser will open automatically in a few seconds...")
-        open_browser_delayed("http://localhost:8000/cms/", delay=5.0)
-        subprocess.run(
-            [sys.executable, str(project_path / "manage.py"), "runserver"],
-            check=True,
-            env=manage_py_environment(project_path),
-        )
+        run_development_server(project_path)
     except KeyboardInterrupt:
         print("\nDevelopment server stopped.")
     except Exception as e:

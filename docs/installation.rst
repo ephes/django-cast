@@ -91,7 +91,9 @@ inspect the directory before retrying.
 
 Once migrations, static collection and optional superuser creation succeed,
 the project is retained even if changing directory, opening the browser or
-starting the server fails. A nonzero server exit returns failure; Ctrl+C stops
+starting the server fails. Quickstart launches the server without the
+autoreloader and opens the CMS at ``http://127.0.0.1:8000/cms/`` if that child reports a successful
+bind within 30 seconds and is still running. A nonzero server exit returns failure; Ctrl+C stops
 the server normally. The command restores its original working directory.
 Retry a completed project with ``cd mysite`` then
 ``uv run python manage.py runserver``; rerunning quickstart refuses that directory.

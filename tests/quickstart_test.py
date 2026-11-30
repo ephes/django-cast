@@ -144,7 +144,7 @@ locale.setlocale(locale.LC_CTYPE, "C")
 assert codecs.lookup(locale.getpreferredencoding(False)).name == "ascii"
 project_name = "caf\u00e9"
 sys.argv = ["django-cast-quickstart", project_name, "--no-superuser"]
-with patch.multiple(quickstart, run_migrations=Mock(), collect_static_files=Mock(), open_browser_delayed=Mock()):
+with patch.multiple(quickstart, run_migrations=Mock(), collect_static_files=Mock(), run_development_server=Mock()):
     with patch.object(quickstart.subprocess, "run"):
         quickstart.main()
 
@@ -368,22 +368,15 @@ def quickstart_main_environment(tmp_path, monkeypatch):
     def superuser(path, *, auto_create):
         events.append(("superuser", path, auto_create))
 
-    def browser(url, *, delay):
+    def server(path):
+        assert path == project
         assert Path.cwd() == project
-        events.append(("browser", url, delay))
-
-    def server(argv, *, check, env):
-        assert check is True
-        assert env == quickstart.manage_py_environment(project)
-        assert Path.cwd() == project
-        events.append(("server", argv))
-        return subprocess.CompletedProcess(argv, 0)
+        events.append(("server", path))
 
     monkeypatch.setattr(quickstart, "run_migrations", migration)
     monkeypatch.setattr(quickstart, "collect_static_files", collect)
     monkeypatch.setattr(quickstart, "create_superuser", superuser)
-    monkeypatch.setattr(quickstart, "open_browser_delayed", browser)
-    monkeypatch.setattr(quickstart.subprocess, "run", server)
+    monkeypatch.setattr(quickstart, "run_development_server", server)
     return target, project, events
 
 
@@ -398,10 +391,7 @@ def test_main_orders_setup_and_server(quickstart_main_environment, monkeypatch, 
     expected = [("migrate", project), ("collect", project)]
     if automatic is not None:
         expected.append(("superuser", project, automatic))
-    expected += [
-        ("browser", "http://localhost:8000/cms/", 5.0),
-        ("server", [sys.executable, str(project / "manage.py"), "runserver"]),
-    ]
+    expected.append(("server", project))
     assert events == expected
     assert Path.cwd() == target
     assert (project / "synthetic_site" / "urls.py").is_file()
@@ -533,29 +523,25 @@ def test_main_cleanup_preserves_replaced_root(quickstart_main_environment, monke
         assert not project.exists()
 
 
-@pytest.mark.parametrize("failure", ["spawn", "exit", "browser", "chdir", "interrupt"])
+@pytest.mark.parametrize("failure", ["spawn", "exit", "chdir", "interrupt"])
 def test_main_preserves_completed_project_on_launch_failure(quickstart_main_environment, monkeypatch, failure):
     target, project, _ = quickstart_main_environment
 
     def initialized(path):
         (path / "db.sqlite3").write_bytes(b"synthetic database")
 
-    def server(argv, *, check=False, env=None):
+    def server(path):
         if failure == "interrupt":
             raise KeyboardInterrupt
         if failure == "spawn":
             raise OSError("spawn failed")
-        if check:
-            raise subprocess.CalledProcessError(7, argv)
-        return subprocess.CompletedProcess(argv, 7)
+        raise subprocess.CalledProcessError(7, ["runserver"])
 
     def fail(*args, **kwargs):
         raise OSError("launch failed")
 
     monkeypatch.setattr(quickstart, "run_migrations", initialized)
-    monkeypatch.setattr(quickstart.subprocess, "run", server)
-    if failure == "browser":
-        monkeypatch.setattr(quickstart, "open_browser_delayed", fail)
+    monkeypatch.setattr(quickstart, "run_development_server", server)
     if failure == "chdir":
         real_chdir = os.chdir
         monkeypatch.setattr(quickstart.os, "chdir", lambda path: fail() if path == project else real_chdir(path))
@@ -648,3 +634,79 @@ def test_main_settles_interrupted_initialization(quickstart_main_environment, mo
         monkeypatch.setattr(quickstart, "run_migrations", migrate)
         quickstart.main()
         assert (project / "manage.py").is_file()
+
+
+@pytest.mark.parametrize("outcome", ["ready", "legacy-banner", "bind-failure", "exited", "timeout", "interrupt"])
+def test_main_opens_browser_only_for_live_child_readiness(tmp_path, monkeypatch, capsys, outcome):
+    project = tmp_path / "synthetic_site"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["django-cast-quickstart", "synthetic_site", "--no-superuser"])
+    monkeypatch.setattr(quickstart, "run_migrations", lambda path: None)
+    monkeypatch.setattr(quickstart, "collect_static_files", lambda path: None)
+    opened = []
+    clock = iter([100, 131 if outcome == "timeout" else 106])
+    monkeypatch.setattr(quickstart, "time", type("Clock", (), {"monotonic": staticmethod(lambda: next(clock))}))
+
+    class InlineThread:
+        def __init__(self, *, target, daemon):
+            assert daemon
+            self.target = target
+
+        def start(self):
+            self.target()
+
+    class Server:
+        returncode = None
+
+        def __init__(self, argv, **kwargs):
+            assert argv == [sys.executable, "-u", str(project / "manage.py"), "runserver", "--noreload"]
+            assert kwargs["env"]["DJANGO_SETTINGS_MODULE"] == "synthetic_site.settings"
+            self.stdout = self.output()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def output(self):
+            yield "Performing system checks...\n"
+            assert not opened
+            if outcome == "bind-failure":
+                yield "Error: That port is already in use.\n"
+            elif outcome == "interrupt":
+                raise KeyboardInterrupt
+            else:
+                kind = "" if outcome == "legacy-banner" else "WSGI "
+                banner = f"Starting {kind}development server at http://127.0.0.1:8000/\n"
+                yield banner
+                yield banner
+
+        def poll(self):
+            return 0 if outcome == "exited" else self.returncode
+
+        def wait(self):
+            self.returncode = 1 if outcome == "bind-failure" else 0
+            return self.returncode
+
+        def terminate(self):
+            opened.append("terminated")
+
+    monkeypatch.setattr(quickstart.threading, "Thread", InlineThread)
+    monkeypatch.setattr(quickstart.subprocess, "Popen", Server)
+    monkeypatch.setattr(quickstart.webbrowser, "open", opened.append)
+
+    if outcome == "bind-failure":
+        with pytest.raises(SystemExit) as error:
+            quickstart.main()
+        assert error.value.code == 1
+        assert "already in use" in capsys.readouterr().out
+    else:
+        quickstart.main()
+    if outcome in {"ready", "legacy-banner"}:
+        assert opened == ["http://127.0.0.1:8000/cms/"]
+    elif outcome == "interrupt":
+        assert opened == ["terminated"]
+        assert "Development server stopped" in capsys.readouterr().out
+    else:
+        assert opened == []
