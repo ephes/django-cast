@@ -464,3 +464,33 @@ def test_rendition_conflict_checks_the_key_constraint(mocker, vendor, sqlstate, 
     }
     mocker.patch.object(image_renditions, "connections", {"test_writer": connection})
     assert image_renditions._is_rendition_key_conflict(error, Rendition(), "test_writer") is expected
+
+
+@pytest.mark.django_db
+def test_rendition_writer_loads_only_requested_specs(disk_image):
+    from django.db import connections
+    from django.test.utils import CaptureQueriesContext
+
+    from cast.models.image_renditions import create_missing_renditions_for_images
+
+    storage = Rendition._meta.get_field("file").storage
+    broken = disk_image.create_rendition(Filter("width-1"))
+    storage.delete(broken.file.name)
+    Rendition.objects.bulk_create(
+        Rendition(image=disk_image, filter_spec=f"width-{width}", file=disk_image.file.name, width=width, height=1)
+        for width in range(10, 42)
+    )
+    with CaptureQueriesContext(connections[disk_image._state.db]) as queries:
+        create_missing_renditions_for_images({disk_image.pk: {"width-1", "height-1"}})
+    table = Rendition._meta.db_table
+    rendition_reads = [
+        query["sql"].partition(" WHERE ")[2]
+        for query in queries
+        if query["sql"].startswith("SELECT") and f'FROM "{table}"' in query["sql"]
+    ]
+    assert rendition_reads
+    assert all(f'"{table}"."filter_spec"' in where for where in rendition_reads)
+    broken.refresh_from_db()
+    assert storage.exists(broken.file.name)
+    assert storage.exists(disk_image.renditions.get(filter_spec="height-1").file.name)
+    assert disk_image.renditions.count() == 34

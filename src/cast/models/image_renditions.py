@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from django.core.files.storage import Storage
 from django.db import IntegrityError, connections, router, transaction
-from django.db.models import FileField, Prefetch, Q
+from django.db.models import FileField, Q
 from wagtail.images.models import AbstractRendition, Filter, Image, Rendition
 
 from ..renditions import ImageType, RenditionFilters, get_srgb_counterpart_filter_spec
@@ -179,17 +179,18 @@ def repair_missing_rendition_files(
     instead, which also stops later commit callbacks on that connection.
     """
     present: set[str] = set()
-    for rendition in image.renditions.select_for_update().filter(filter_spec__in=filter_specs):
+    using = image._state.db or router.db_for_write(Image, instance=image)
+    for rendition in image.renditions.using(using).select_for_update().filter(filter_spec__in=filter_specs):
         present.add(rendition.filter_spec)
         if not rendition.file.name or not rendition.file.storage.exists(rendition.file.name):
             attempt: list[tuple[Storage, str]] = []
             try:
-                with transaction.atomic(using=image._state.db):
+                with transaction.atomic(using=using):
                     _save_rendition_file(image, rendition, Filter(rendition.filter_spec), attempt)
-                    rendition.save(using=image._state.db, update_fields=["file"])
+                    rendition.save(using=using, update_fields=["file"])
             except BaseException:
                 if written is None:
-                    discard_unreferenced_rendition_files(attempt, using=image._state.db or router.db_for_write(Image))
+                    discard_unreferenced_rendition_files(attempt, using=using)
                 raise
             finally:
                 if written is not None:
@@ -281,9 +282,7 @@ def create_missing_renditions_for_images(
 ) -> None:
     """Create required renditions on the source database without shared cache collisions."""
     using = using or router.db_for_write(Image)
-    images = Image.objects.using(using).prefetch_related(
-        Prefetch("renditions", queryset=Rendition.objects.using(using))
-    )
+    images = Image.objects.using(using)
     for image_id, filter_specs in missing_renditions.items():
         image = images.get(id=image_id)
         written: list[tuple[Storage, str]] = []

@@ -392,6 +392,8 @@ generation bypasses Wagtail's shared rendition cache, whose keys lack an alias.
 If another writer inserts the same image, filter and focal-point key first,
 generation reuses that row when its stored file exists. It removes its own
 unused file when storage confirms the generated name, then continues the job.
+The direct writer locks and loads only the requested rendition specs for repair,
+so unrelated rendition history stays out of the repair queries.
 
 Publication consistency
 ~~~~~~~~~~~~~~~~~~~~~~~
