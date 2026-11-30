@@ -22,7 +22,7 @@ export class AudioController extends EventTarget {
   private readonly chapters: Chapter[];
   private cueIndex = -1;
   private chapterIndex = -1;
-  private frameScheduled = false;
+  private pendingFrame?: { cancel?: () => void };
   private destroyed = false;
   // Transcript loading state (revision 4): the transcript is fetched lazily on
   // first open, never inlined into the page. `transcriptUrl` is set when the
@@ -217,6 +217,8 @@ export class AudioController extends EventTarget {
       return;
     }
     this.destroyed = true;
+    this.pendingFrame?.cancel?.();
+    this.pendingFrame = undefined;
     for (const [name, listener] of this.boundListeners) {
       this.audio.removeEventListener(name, listener);
     }
@@ -233,22 +235,28 @@ export class AudioController extends EventTarget {
   // ---- internals ------------------------------------------------------------
 
   private scheduleFrame(): void {
-    if (this.frameScheduled || this.destroyed) {
+    if (this.pendingFrame || this.destroyed) {
       return;
     }
-    this.frameScheduled = true;
-    const raf =
-      typeof requestAnimationFrame === "function"
-        ? requestAnimationFrame
-        : (cb: FrameRequestCallback) => setTimeout(() => cb(0), 16) as unknown as number;
-    raf(() => {
-      this.frameScheduled = false;
+    const frame: { cancel?: () => void } = {};
+    this.pendingFrame = frame;
+    const update = () => {
+      this.pendingFrame = undefined;
       if (this.destroyed) {
         return;
       }
       this.emitTimeUpdate();
       this.refreshIndices(true);
-    });
+    };
+    if (typeof requestAnimationFrame === "function" && typeof cancelAnimationFrame === "function") {
+      const cancel = cancelAnimationFrame.bind(globalThis);
+      const handle = requestAnimationFrame(update);
+      frame.cancel = () => cancel(handle);
+    } else {
+      const cancel = clearTimeout;
+      const handle = setTimeout(update, 16);
+      frame.cancel = () => cancel(handle);
+    }
   }
 
   private emitTimeUpdate(): void {

@@ -45,9 +45,15 @@ export function watchController(id: string, callback: (controller: AudioControll
       notify();
     }
   };
+  const dispose = () => document.removeEventListener(PLAYER_READY_EVENT, listener);
   document.addEventListener(PLAYER_READY_EVENT, listener);
-  notify();
-  return () => document.removeEventListener(PLAYER_READY_EVENT, listener);
+  try {
+    notify();
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  return dispose;
 }
 
 // Test-only helper to reset module state between cases.

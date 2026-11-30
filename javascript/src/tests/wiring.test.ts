@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import "@/audio/custom-player";
-import { _clearRegistry, getController } from "@/audio/player-registry";
+import { _clearRegistry, getController, watchController } from "@/audio/player-registry";
 import type { PlayerPayload } from "@/audio/types";
 import { installMediaMock, installSyncRaf } from "./media-mock";
 
@@ -40,6 +40,26 @@ beforeEach(() => {
 });
 
 describe("multi-instance wiring", () => {
+  it("detaches a watcher when its initial callback throws", () => {
+    const first = mount(10);
+    const failure = new Error("synthetic attachment failure");
+    const failed = vi.fn().mockImplementationOnce(() => { throw failure; });
+    expect(() => watchController(first.id, failed)).toThrow(failure);
+
+    const originalController = first.controller;
+    const healthy = vi.fn();
+    const dispose = watchController(first.id, healthy);
+    expect(healthy).toHaveBeenCalledExactlyOnceWith(originalController);
+    first.remove();
+    const replacement = mount(10);
+    expect(healthy.mock.calls.map(([controller]) => controller)).toEqual([originalController, replacement.controller]);
+    expect(failed).toHaveBeenCalledTimes(1);
+    dispose();
+    replacement.remove();
+    mount(10);
+    expect(healthy).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps two players independent and cleans up after one disconnects (htmx swap)", () => {
     const a = mount(1);
     const b = mount(2);

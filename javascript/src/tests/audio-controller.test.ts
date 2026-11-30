@@ -48,6 +48,7 @@ beforeEach(() => {
     cb(0);
     return 0;
   }) as typeof requestAnimationFrame;
+  globalThis.cancelAnimationFrame = () => {};
   // No reduced motion / matchMedia needed here.
 });
 
@@ -280,6 +281,49 @@ describe("AudioController events", () => {
     expect(events).toEqual(["req", "err"]);
     controller.requestTranscript(); // retry allowed
     expect(events).toEqual(["req", "err", "req"]);
+  });
+
+  it.each(["animation frame", "timer"])("cancels a queued %s when destroyed", (scheduler) => {
+    const callbacks: Array<() => void> = [];
+    const cancel = vi.fn();
+    const useFrame = scheduler === "animation frame";
+    const handle = useFrame ? 0 : { timer: true };
+    vi.stubGlobal("requestAnimationFrame", useFrame
+      ? (callback: FrameRequestCallback) => {
+          callbacks.push(() => callback(0));
+          return handle;
+        }
+      : undefined);
+    if (useFrame) {
+      vi.stubGlobal("cancelAnimationFrame", cancel);
+    } else {
+      vi.stubGlobal("setTimeout", (callback: () => void, delay: number) => {
+        expect(delay).toBe(16);
+        callbacks.push(callback);
+        return handle;
+      });
+      vi.stubGlobal("clearTimeout", cancel);
+    }
+    try {
+      const { audio, controller } = setup({ duration: 100, chapters, transcript: { cues } });
+      const notify = vi.fn();
+      controller.addEventListener("timeupdate", notify);
+      controller.addEventListener("cuechange", notify);
+      controller.addEventListener("chapterchange", notify);
+
+      tick(audio, 11);
+      expect(callbacks).toHaveLength(1);
+      controller.destroy();
+      controller.destroy();
+      callbacks[0](); // A callback already taken from the queue still has a retirement guard.
+      tick(audio, 12);
+
+      expect(cancel).toHaveBeenCalledExactlyOnceWith(handle);
+      expect(callbacks).toHaveLength(1);
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("removes listeners on destroy", () => {

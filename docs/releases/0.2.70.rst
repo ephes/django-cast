@@ -57,6 +57,8 @@ Fixes
   reports readiness and is still running.
 - Reuse the usable rendition from a concurrent insert and discard the losing
   attempt’s owned file.
+- Cancel queued playback updates when destroying a player controller.
+- Detach a player watcher if its initial attachment throws.
 
 - RSS enclosure and player size lookups repair malformed cached audio sizes
   and file-name metadata on the first successful storage lookup. The Django

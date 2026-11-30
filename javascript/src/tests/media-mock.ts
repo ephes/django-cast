@@ -63,4 +63,5 @@ export function installSyncRaf(): void {
     cb(0);
     return 0;
   }) as typeof requestAnimationFrame;
+  globalThis.cancelAnimationFrame = () => {};
 }

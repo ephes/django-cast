@@ -204,6 +204,9 @@ can relocate them anywhere on the detail page by moving the
 ``<cast-transcript for="...">`` / ``<cast-chapters for="...">`` elements while
 keeping the same ``for=`` id. Connected companions also follow a replacement
 player registered under that id, including during partial page swaps.
+When a player is removed or replaced, its controller cancels any queued
+playback update. A companion watcher whose initial attachment throws is
+detached immediately. Successfully attached companions still follow replacements.
 A reconnected chapter element rebuilds its display from the bound player and
 removes the previous display if the new player has no chapters. The player
 uses the stored duration until the browser reports a usable media duration,
