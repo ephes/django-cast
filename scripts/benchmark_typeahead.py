@@ -41,6 +41,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 from datetime import timedelta
+from threading import Barrier, BrokenBarrierError
 from typing import Any
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "scripts.typeahead_benchmark_settings")
@@ -54,7 +55,7 @@ from django.conf import settings  # noqa: E402
 from django.contrib.auth import get_user_model  # noqa: E402
 from django.core.cache import cache  # noqa: E402
 from django.core.management import call_command  # noqa: E402
-from django.db import DatabaseError, close_old_connections, connection, connections  # noqa: E402
+from django.db import DatabaseError, close_old_connections, connection, connections, transaction  # noqa: E402
 from django.db.models import Q  # noqa: E402
 from django.test.utils import CaptureQueriesContext  # noqa: E402
 from django.utils import timezone  # noqa: E402
@@ -247,8 +248,9 @@ def create_blog(site: Site, user: Any, size: int) -> Blog:
         return existing
 
     blog = Blog(owner=user, title=f"Typeahead benchmark {size}", slug=slug)
-    site.root_page.add_child(instance=blog)
-    seed_posts(blog, user, size)
+    with transaction.atomic():
+        site.root_page.add_child(instance=blog)
+        seed_posts(blog, user, size)
     return blog
 
 
@@ -385,16 +387,32 @@ def cold_measure(blog_id: int, site: Site, case: QueryCase) -> Sample:
 
 
 def concurrent_measure(blog_id: int, site_id: int, case: QueryCase, concurrency: int) -> list[Sample]:
-    def run_one() -> Sample:
-        close_old_connections()
+    ready = Barrier(concurrency)
+
+    def run_one() -> Sample | None:
         try:
-            thread_site = Site.objects.get(pk=site_id)
+            try:
+                close_old_connections()
+                thread_site = Site.objects.get(pk=site_id)
+            except BaseException:
+                ready.abort()
+                raise
+            try:
+                ready.wait()
+            except BrokenBarrierError:
+                # The worker that failed setup supplies the original exception.
+                return None
             return measure(blog_id, thread_site, case)
         finally:
-            close_old_connections()
+            connections.close_all()
 
     with ThreadPoolExecutor(max_workers=concurrency) as executor:
-        return list(executor.map(lambda _index: run_one(), range(concurrency)))
+        try:
+            results = list(executor.map(lambda _index: run_one(), range(concurrency)))
+        except BaseException:
+            ready.abort()
+            raise
+    return [sample for sample in results if sample is not None]
 
 
 def database_version() -> str:

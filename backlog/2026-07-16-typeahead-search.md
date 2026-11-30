@@ -300,6 +300,10 @@ benchmark database (see the module docstring). It
 creates deterministic Blogs with 100, 1,000, and 10,000 public posts plus one
 restricted control per archive, applies deterministic tags/categories/dates,
 and runs eight query shapes for 30 warm and five application-cold iterations.
+Each archive is created in one transaction, so a retry after seeding fails
+can reuse completed sizes and rebuild the interrupted archive. Concurrent
+workers load their site using their own connections, then wait until every
+worker is ready before starting measurement. A setup failure cancels that batch.
 
 Environment:
 

@@ -279,3 +279,77 @@ def test_command_line_seeds_a_fresh_database_and_refuses_a_foreign_one(tmp_path)
     assert wrong_settings.returncode != 0
     assert "Refusing to seed with DJANGO_SETTINGS_MODULE=tests.settings" in wrong_settings.stderr
     assert not other.exists()
+
+
+def test_failed_archive_seed_rolls_back_while_completed_size_is_reused(script, migrated_db, monkeypatch):
+    from wagtail.models import PageViewRestriction
+
+    benchmark, _migrate = script
+    benchmark.seed([2])
+    first_pk = Blog.objects.get(slug="typeahead-benchmark-2").pk
+    before = database_state()
+    add_facets = benchmark.add_facets
+
+    def fail_after_facets(post_ids):
+        add_facets(post_ids)
+        raise RuntimeError("fixture interrupted after adding facets")
+
+    with monkeypatch.context() as patcher:
+        patcher.setattr(benchmark, "add_facets", fail_after_facets)
+        with pytest.raises(RuntimeError, match="fixture interrupted"):
+            benchmark.seed([2, 3])
+
+    assert database_state() == before
+    benchmark.seed([2, 3])
+    first = Blog.objects.get(slug="typeahead-benchmark-2")
+    second = Blog.objects.get(slug="typeahead-benchmark-3")
+    assert first.pk == first_pk
+    for blog, size in ((first, 2), (second, 3)):
+        assert blog.unfiltered_published_posts.count() == size
+        assert Post.objects.child_of(blog).count() == size + 1
+        assert PageViewRestriction.objects.filter(page__in=blog.get_children(), restriction_type="login").count() == 1
+
+
+@pytest.mark.parametrize("fail_setup", [False, True])
+def test_concurrent_measure_waits_for_last_setup(script, monkeypatch, fail_setup):
+    from threading import Barrier, Event, Lock
+
+    benchmark, _migrate = script
+    # Bound teardown if a regression strands workers at the production barrier.
+    monkeypatch.setattr(benchmark, "Barrier", lambda parties: Barrier(parties, timeout=3), raising=False)
+    ready = Event()
+    measurement_started = Event()
+    overlapping = Barrier(3, timeout=3)
+    lock = Lock()
+    lookups = 0
+    site = object()
+    sample = benchmark.Sample(1.0, 1, 1, 1)
+
+    def get_site(*, pk):
+        nonlocal lookups
+        with lock:
+            lookups += 1
+            last = lookups == 3
+        if last:
+            measurement_started.wait(timeout=0.2)
+            if fail_setup:
+                raise RuntimeError("site lookup failed")
+            ready.set()
+        return site
+
+    def measure(blog_id, thread_site, case):
+        measurement_started.set()
+        assert ready.is_set()
+        assert thread_site is site
+        overlapping.wait()
+        return sample
+
+    monkeypatch.setattr(benchmark.Site.objects, "get", get_site)
+    monkeypatch.setattr(benchmark, "measure", measure)
+    case = benchmark.QueryCase("test", "py")
+    if fail_setup:
+        with pytest.raises(RuntimeError, match="site lookup failed"):
+            benchmark.concurrent_measure(1, 1, case, concurrency=3)
+        assert not measurement_started.is_set()
+    else:
+        assert benchmark.concurrent_measure(1, 1, case, concurrency=3) == [sample] * 3
