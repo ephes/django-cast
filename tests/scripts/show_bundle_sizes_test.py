@@ -41,7 +41,8 @@ def inventory(tmp_path):
 
 
 def test_inventory_and_plain_cli(inventory):
-    rows = sizes.vite_bundles(inventory)
+    rows, deferred = sizes.vite_bundles(inventory)
+    assert deferred == []
     assert [(row.label, row.kind, row.path.name) for row in rows] == [
         ("a.ts", "js", "a.js"),
         ("a.ts", "css", "shared.css"),
@@ -62,11 +63,12 @@ def test_inventory_and_plain_cli(inventory):
     assert missing_row.split()[-2:] == ["missing", "missing"]
     assert result.stdout.count("ajaxcomments.js") == 1
     assert "chunk.js" not in result.stdout
-    assert "Unique Vite CSS sidecar total: 1.6 KiB raw / 0.1 KiB gzip" in result.stdout
+    assert "Unique Vite initial CSS total: 1.6 KiB raw / 0.1 KiB gzip" in result.stdout
 
 
 def test_unique_totals_keep_attribution(inventory):
-    rows = [sizes.measure(row) for row in sizes.vite_bundles(inventory)]
+    initial, _ = sizes.vite_bundles(inventory)
+    rows = [sizes.measure(row) for row in initial]
     assert len([row for row in rows if row.path.name == "shared.css"]) == 2
     contents = [b"aaa", b"bbbb", b"synthetic css" * 128, b""]
     assert sizes.totals(rows) == (
@@ -182,6 +184,98 @@ def test_report_measures_shared_sidecar_once_per_invocation(inventory, monkeypat
         assert sum("shared.css" in line for line in report.splitlines()) == 10
         gzip_bytes = len(gzip.compress(content, compresslevel=9, mtime=0))
         assert (
-            f"Unique Vite CSS sidecar total: {len(content) / 1024:.1f} KiB raw / {gzip_bytes / 1024:.1f} KiB gzip"
+            f"Unique Vite initial CSS total: {len(content) / 1024:.1f} KiB raw / {gzip_bytes / 1024:.1f} KiB gzip"
             in report
         )
+
+
+def test_static_and_dynamic_imports_count_shared_chunks_once(inventory, monkeypatch, capsys):
+    vite = inventory / "src/cast/static/cast/vite"
+    manifest = {
+        "a.ts": {"isEntry": True, "file": "a.js", "imports": ["shared"], "dynamicImports": ["lazy", "shared"]},
+        "b.ts": {"isEntry": True, "file": "b.js", "imports": ["shared"]},
+        "shared": {"file": "chunk.js", "imports": ["a.ts"], "css": ["shared.css"]},
+        "lazy": {"file": "lazy.js", "imports": ["shared", "lazy-helper"], "css": ["shared.css"]},
+        "lazy-helper": {"file": "helper.js", "dynamicImports": ["lazy"]},
+    }
+    (vite / "manifest.json").write_text(json.dumps(manifest))
+    (vite / "lazy.js").write_bytes(b"L" * 2048)
+    (vite / "helper.js").write_bytes(b"H" * 1024)
+    (vite / "chunk.js").write_bytes(b"S" * 1024)
+
+    original = sizes.measure_file
+    measured = []
+
+    def count_measurements(path):
+        measured.append(path.name)
+        return original(path)
+
+    monkeypatch.setattr(sizes, "measure_file", count_measurements)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--repo-root", str(inventory), "--plain", "--include-static-js"])
+    sizes.main()
+    output = capsys.readouterr().out
+    assert "Unique Vite initial JS total: 1.0 KiB raw" in output
+    assert "Unique Vite deferred JS total: 3.0 KiB raw" in output
+    assert "Unique Vite deferred CSS total: 0.0 KiB raw" in output
+    assert "Unique built JS total: 4.0 KiB raw" in output
+    assert measured.count("chunk.js") == measured.count("shared.css") == measured.count("helper.js") == 1
+
+
+def test_measure_limits_reads_to_initial_size_plus_probe(tmp_path, monkeypatch):
+    asset = tmp_path / "entry.js"
+    contents = b"original"
+    asset.write_bytes(contents)
+    original_open = Path.open
+    bytes_requested = 0
+
+    class GrowingReader:
+        def __init__(self, stream):
+            self.stream = stream
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.stream.close()
+
+        def fileno(self):
+            return self.stream.fileno()
+
+        def read(self, size):
+            nonlocal bytes_requested
+            bytes_requested += size
+            assert bytes_requested <= len(contents) + 1, "read exceeded admitted size plus one probe"
+            with original_open(asset, "ab") as writer:
+                writer.write(b"new bytes")
+            return self.stream.read(size)
+
+    def open_asset(path, *args, **kwargs):
+        return GrowingReader(original_open(path, *args, **kwargs))
+
+    monkeypatch.setattr(Path, "open", open_asset)
+    with pytest.raises(ValueError, match="changed while measuring"):
+        sizes.measure_file(asset)
+    assert bytes_requested == len(contents) + 1
+
+
+def test_measure_rejects_same_size_edit_with_restored_mtime(tmp_path, monkeypatch):
+    asset = tmp_path / "entry.js"
+    asset.write_bytes(b"original")
+    # Fix mtime while the descriptor's change time is free to advance.
+    os.utime(asset, ns=(1_000_000_000, 1_000_000_000))
+    fstat = os.fstat
+    first = True
+
+    def edit_after_initial_stat(fd):
+        nonlocal first
+        before = fstat(fd)
+        if first:
+            first = False
+            asset.write_bytes(b"replaced")
+            os.utime(asset, ns=(before.st_atime_ns, before.st_mtime_ns))
+            assert asset.stat().st_ctime_ns != before.st_ctime_ns
+        return before
+
+    monkeypatch.setattr(os, "fstat", edit_after_initial_stat)
+    with pytest.raises(ValueError, match="changed while measuring"):
+        sizes.measure_file(asset)

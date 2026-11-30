@@ -436,3 +436,5 @@ Internal
   sampled result counts vary within a regime.
 - Restore the feed benchmark's candidate index, repository selection, and
   tracing state when a run completes or fails.
+- Count static and dynamic Vite imports in initial and deferred bundle totals.
+  Bound asset reads and reject files edited during measurement.

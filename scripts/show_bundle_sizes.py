@@ -9,6 +9,7 @@ import json
 import os
 import stat
 import sys
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -73,7 +74,7 @@ def measure_file(path: Path) -> tuple[int | None, int | None]:
     if not path.is_file():
         return None, None
     try:
-        source = path.open("rb")
+        source = path.open("rb", buffering=0)
     except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
         return None, None
 
@@ -84,11 +85,21 @@ def measure_file(path: Path) -> tuple[int | None, int | None]:
         raw_size = 0
         sink = ByteCounter()
         with gzip.GzipFile(filename="", fileobj=sink, mode="wb", compresslevel=9, mtime=0) as compressed:
-            while chunk := source.read(1024 * 1024):
+            while raw_size < before.st_size:
+                chunk = source.read(min(1024 * 1024, before.st_size - raw_size))
+                if not chunk:
+                    break
                 raw_size += len(chunk)
                 compressed.write(chunk)
+        extra = source.read(1) if raw_size == before.st_size else b""
         after = os.fstat(source.fileno())
-        if raw_size != before.st_size or raw_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns:
+        if (
+            extra
+            or raw_size != before.st_size
+            or before.st_size != after.st_size
+            or before.st_mtime_ns != after.st_mtime_ns
+            or before.st_ctime_ns != after.st_ctime_ns
+        ):
             raise ValueError(f"Asset changed while measuring: {path}")
     return raw_size, sink.size
 
@@ -117,19 +128,34 @@ def load_manifest(manifest_path: Path) -> dict[str, Any]:
     return data
 
 
-def vite_bundles(repo_root: Path) -> list[Bundle]:
-    """Return Vite entry JS bundles plus CSS sidecars from the shipped manifest."""
+def vite_bundles(repo_root: Path) -> tuple[list[Bundle], list[Bundle]]:
+    """Return the initial and deferred JS/CSS inventories rooted at Vite entries."""
     vite_dir = repo_root / "src" / "cast" / "static" / "cast" / "vite"
     manifest = load_manifest(vite_dir / "manifest.json")
-    bundles: list[Bundle] = []
+    initial_keys = deque(
+        key for key, entry in sorted(manifest.items()) if isinstance(entry, dict) and entry.get("isEntry")
+    )
+    deferred_keys: deque[str] = deque()
+    initial: list[Bundle] = []
+    deferred: list[Bundle] = []
+    seen: set[str] = set()
 
-    for source, entry in sorted(manifest.items()):
-        if not isinstance(entry, dict) or not entry.get("isEntry"):
+    # Exhaust static imports first so any shared dependency is initial.
+    while initial_keys or deferred_keys:
+        pending = initial_keys if initial_keys else deferred_keys
+        bundles = initial if pending is initial_keys else deferred
+        source = pending.popleft()
+        if source in seen:
+            continue
+        seen.add(source)
+        entry = manifest.get(source)
+        if not isinstance(entry, dict):
             continue
 
         file_name = entry.get("file")
         if isinstance(file_name, str):
-            bundles.append(Bundle(source, "js", vite_dir / file_name))
+            path = vite_dir / file_name
+            bundles.append(Bundle(source, "css" if path.suffix == ".css" else "js", path))
 
         css_files = entry.get("css", [])
         if isinstance(css_files, list):
@@ -137,7 +163,13 @@ def vite_bundles(repo_root: Path) -> list[Bundle]:
                 if isinstance(css_file, str):
                     bundles.append(Bundle(source, "css", vite_dir / css_file))
 
-    return bundles
+        for field, queue in (("imports", pending), ("dynamicImports", deferred_keys)):
+            references = entry.get(field, [])
+            if isinstance(references, list):
+                queue.extend(reference for reference in references if isinstance(reference, str))
+
+    initial_paths = {bundle.path.resolve() for bundle in initial}
+    return initial, [bundle for bundle in deferred if bundle.path.resolve() not in initial_paths]
 
 
 def comments_bundles(repo_root: Path) -> list[Bundle]:
@@ -321,9 +353,11 @@ def main() -> None:
 
     measurements: dict[Path, tuple[int | None, int | None]] = {}
     try:
-        vite = [measure(bundle, measurements=measurements) for bundle in vite_bundles(repo_root)]
+        initial_bundles, deferred_bundles = vite_bundles(repo_root)
+        initial = [measure(bundle, measurements=measurements) for bundle in initial_bundles]
+        deferred = [measure(bundle, measurements=measurements) for bundle in deferred_bundles]
         comments = [measure(bundle, measurements=measurements) for bundle in comments_bundles(repo_root)]
-        built = [*vite, *comments]
+        built = [*initial, *deferred, *comments]
         if args.include_static_js:
             known_paths = {bundle.path for bundle in built}
             static_js = [
@@ -339,11 +373,14 @@ def main() -> None:
     else:
         renderer = RichRenderer(repo_root)
 
-    renderer.table("Vite entry bundles shipped from src/cast/static/cast/vite/", vite)
+    renderer.table("Vite initial bundles (entries and static imports)", initial)
+    renderer.table("Vite deferred bundles (dynamic imports)", deferred)
     renderer.table("Other built JS shipped by django-cast", comments)
-    renderer.summary("Unique Vite entry JS total", vite, kind="js")
-    renderer.summary("Unique Vite CSS sidecar total", vite, kind="css")
-    renderer.summary("Unique built JS total", [*vite, *comments], kind="js")
+    renderer.summary("Unique Vite initial JS total", initial, kind="js")
+    renderer.summary("Unique Vite initial CSS total", initial, kind="css")
+    renderer.summary("Unique Vite deferred JS total", deferred, kind="js")
+    renderer.summary("Unique Vite deferred CSS total", deferred, kind="css")
+    renderer.summary("Unique built JS total", built, kind="js")
 
     if args.include_static_js:
         renderer.blank()
@@ -354,9 +391,8 @@ def main() -> None:
     renderer.note(
         "Note: gzip KiB is a local compression estimate; actual transfer depends on server/CDN settings and cache."
     )
-    renderer.note("Rows attribute files to entries; totals count each normalized file once and omit missing files.")
-    renderer.note("Entry-only inventory: non-entry dependency chunks are not included.")
-    renderer.note("Page load depends on the template and settings, so add only the entries that page includes.")
+    renderer.note("Rows attribute files to manifest records. Totals count each measured path once.")
+    renderer.note("Initial and deferred totals cover all entries. A specific page may load a subset.")
 
 
 if __name__ == "__main__":

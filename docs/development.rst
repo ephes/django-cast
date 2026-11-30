@@ -343,16 +343,19 @@ Bundle size reports
 -------------------
 
 Run ``just js-bundles --plain --include-static-js`` for a text inventory of
-shipped Vite entry JS, each entry's CSS sidecars, the separate comments build,
-and optional additional static JS. Non-entry dependency chunks are intentionally
-excluded: this is an entry inventory, not a page dependency graph.
+shipped Vite JS and CSS, the separate comments build, and optional additional
+static JS. Initial totals include entries and their recursive static imports.
+Deferred totals cover dynamic imports and their dependencies that do not
+already appear in the initial inventory. The built JS total includes both
+groups and the comments build.
 
-Rows retain per-entry attribution, including shared stylesheets. Clearly labeled
-unique-file totals count each normalized output path once. Missing files remain
-visible as rows but contribute no measured bytes; zero-byte files still have a
-gzip header. Each report streams raw and fixed-mtime gzip sizes from one open
-file per normalized path. It aborts if a file's size or modification time
-changes during reading. Gzip is a local estimate of transfer size.
+Rows retain attribution to manifest records, including shared stylesheets.
+Each total counts a normalized output path once. Missing files remain visible
+as rows and contribute no bytes. Empty files still have a gzip header. Each
+report measures raw and fixed-mtime gzip sizes from one open file per normalized
+path. It reads up to the original file size plus a one-byte probe and aborts
+if the file grows, shrinks, or its modification or change time differs after
+reading. Gzip is a local estimate of transfer size.
 
 Podlove Performance Data
 ------------------------
