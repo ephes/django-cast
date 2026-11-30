@@ -167,6 +167,12 @@ definition under the benchmark index name. Before timing each archive, the
 benchmark checks that both deep predicates return the same ordered post IDs as
 the reference slice, including ties on the boundary date.
 
+The benchmark holds the disposable database lock while selecting and measuring
+a variant. It restores the verified candidate-index state when a run exits,
+including on a failed render. Repository selection and tracing are scoped to
+the measurements. If tracing was already active, the reported Python peak is
+from that existing tracing session.
+
 Local detailed logs: `/tmp/cast-feed-spike.3VOC5m/` (`sqlite-final.log`,
 `postgres-final.log`, `sqlite-plan.log`, `sqlite-index.log`, `pg-plan.log`,
 `pg-index.log`). These are ephemeral; representative results are preserved above.

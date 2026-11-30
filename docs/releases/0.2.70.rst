@@ -434,3 +434,5 @@ Internal
   manifest and refuses publication when build inputs change during the build.
 - Serialize typeahead benchmark seeding per database and fail the gate when
   sampled result counts vary within a regime.
+- Restore the feed benchmark's candidate index, repository selection, and
+  tracing state when a run completes or fails.

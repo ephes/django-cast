@@ -104,3 +104,107 @@ def test_selection_command_reuses_analyzed_sqlite_database():
     assert result.returncode == 0, result.stderr
     rows = [json.loads(line) for line in result.stdout.splitlines()]
     assert [row["candidate_index"] for row in rows] == [True] * 3 + [False] * 3 + [True] * 3
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("initial", [False, True])
+@pytest.mark.parametrize("fail_render", [False, True])
+def test_main_restores_admitted_index(feed_benchmark, monkeypatch, initial, fail_render):
+    import sys
+
+    feed = feed_benchmark
+    feed.configure_candidate_index(initial)
+    monkeypatch.setattr(feed.seed, "seed", lambda sizes: None)
+    monkeypatch.setattr(sys, "argv", ["benchmark_feeds", *([] if initial else ["--candidate-index"])])
+
+    def measure(selection_only, candidate_index):
+        assert candidate_index is not initial
+        assert catalog_contains_candidate() is not initial
+        if fail_render:
+            raise AssertionError("injected render failure")
+
+    monkeypatch.setattr(feed, "measure_archives", measure)
+    if fail_render:
+        with pytest.raises(AssertionError, match="injected render failure"):
+            feed.main()
+    else:
+        feed.main()
+    assert catalog_contains_candidate() is initial
+
+
+@pytest.mark.django_db
+def test_restore_failure_preserves_render_error(feed_benchmark, monkeypatch):
+    import sys
+
+    feed = feed_benchmark
+    original = feed.configure_candidate_index
+    monkeypatch.setattr(feed.seed, "seed", lambda sizes: None)
+    monkeypatch.setattr(sys, "argv", ["benchmark_feeds", "--candidate-index"])
+
+    def configure(enabled):
+        if not enabled:
+            raise RuntimeError("injected restore failure")
+        return original(enabled)
+
+    def measure(*args):
+        raise AssertionError("injected render failure")
+
+    monkeypatch.setattr(feed, "configure_candidate_index", configure)
+    monkeypatch.setattr(feed, "measure_archives", measure)
+    with pytest.raises(AssertionError, match="injected render failure") as error:
+        feed.main()
+    assert any("injected restore failure" in note for note in error.value.__notes__)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("fail_prototype", [False, True])
+@pytest.mark.parametrize("prior_tracing", [False, True])
+def test_render_failure_restores_configuration_and_tracing(
+    feed_benchmark, monkeypatch, blog, fail_prototype, prior_tracing
+):
+    import tracemalloc
+    from types import SimpleNamespace
+
+    feed = feed_benchmark
+    blog.slug = f"{feed.seed.BENCHMARK_SLUG_PREFIX}1"
+    blog.save()
+    blog.add_child(instance=Post(title="Fixture post", visible_date=timezone.now()))
+    monkeypatch.setattr(feed, "ARCHIVE_SIZES", (1,))
+    monkeypatch.setattr(feed, "feed_selections", lambda *args: [])
+    monkeypatch.setattr(feed.appsettings, "CAST_REPOSITORY", "django")
+    monkeypatch.setattr(feed.RepositoryMixin, "item_description", lambda self, item: "")
+    description = feed.RepositoryMixin.item_description
+    requests = 0
+
+    def get(*args, **kwargs):
+        nonlocal requests
+        assert tracemalloc.is_tracing()
+        assert feed.appsettings.CAST_REPOSITORY == "default"
+        if not fail_prototype:
+            raise RuntimeError("injected client failure")
+        if requests == 0:
+            feed.RepositoryMixin().item_description(None)
+        requests += 1
+        return SimpleNamespace(status_code=200, content=b"<item>")
+
+    def fail(*args, **kwargs):
+        assert tracemalloc.is_tracing()
+        assert feed.appsettings.CAST_REPOSITORY == "default"
+        raise RuntimeError("injected prototype failure")
+
+    monkeypatch.setattr(feed.Client, "get", get)
+    monkeypatch.setattr(feed, "data_for_blog_cachable", fail)
+
+    assert not tracemalloc.is_tracing()
+    if prior_tracing:
+        tracemalloc.start(4)
+    try:
+        with pytest.raises(RuntimeError, match="injected (prototype|client) failure"):
+            feed.measure_archives(selection_only=False, candidate_index=False)
+        assert tracemalloc.is_tracing() is prior_tracing
+        if prior_tracing:
+            assert tracemalloc.get_traceback_limit() == 4
+        assert feed.appsettings.CAST_REPOSITORY == "django"
+        assert feed.RepositoryMixin.item_description is description
+    finally:
+        tracemalloc.stop()
