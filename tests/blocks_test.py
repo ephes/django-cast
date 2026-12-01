@@ -209,11 +209,12 @@ def test_get_srcset_images_for_slots_fallback_uses_renditions(monkeypatch):
         def __init__(self):
             self.original_format = "jpeg"
             self.image_formats = ["jpeg", "webp", "png"]
+            self.format_fallback_specs = {"webp": "format-webp", "png": "format-png"}
             self.slots = [slot]
             self.slot_to_fitting_width = {slot: Width(100)}
 
-        def set_filter_to_url_via_wagtail_renditions(self, _renditions):
-            return None
+        def set_filter_to_url_via_wagtail_renditions(self, image_renditions):
+            self.filter_to_url = {spec: rendition.url for spec, rendition in image_renditions.items()}
 
         def get_image_for_slot(self, _slot):
             raise ValueError("no fitting image")

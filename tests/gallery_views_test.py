@@ -1,3 +1,4 @@
+from io import BytesIO
 from urllib.parse import urlencode
 
 import pytest
@@ -9,9 +10,11 @@ from django.template import TemplateDoesNotExist
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from PIL import Image as PillowImage
 from wagtail.images.models import Image, Rendition
 
 from cast.gallery_tokens import sign_gallery_image_pks
+from cast.renditions import RenditionFilters
 from cast.views.gallery import (
     GalleryModalForm,
     _resolve_gallery_modal_template,
@@ -207,6 +210,24 @@ def test_gallery_modal_skips_neighbor_deleted_during_image_load(client, gallery_
 
 
 @pytest.mark.django_db
+def test_gallery_modal_builds_each_regular_policy_once(client, settings, gallery_duplicate_images, image, mocker):
+    settings.CAST_IMAGE_FORMATS = ["jpeg", "png"]
+    first, last = gallery_duplicate_images
+    rendition = image.get_rendition("format-jpeg")
+    build_policy = mocker.spy(RenditionFilters, "from_wagtail_image_with_type")
+    base_url = reverse("cast:gallery-modal", kwargs={"template_base_dir": "plain"})
+
+    response = client.get(base_url, _gallery_modal_data([first.pk, image.pk, last.pk], current_image_index=1))
+
+    assert response.status_code == 200
+    assert response.context["current_image"].modal.srcset["jpeg"] == f"{rendition.url} 1w"
+    assert response.context["current_image"].modal.src["png"] == image.file.url
+    assert response.context["prev_image"].modal.src["png"] == first.file.url
+    assert response.context["next_image"].modal.src["png"] == last.file.url
+    assert build_policy.call_count == 3
+
+
+@pytest.mark.django_db
 def test_gallery_modal_prefetches_only_regular_renditions(client, settings, gallery_duplicate_images):
     settings.CAST_IMAGE_FORMATS = ["jpeg", "png", "avif"]
     image, _ = gallery_duplicate_images
@@ -231,6 +252,37 @@ def test_gallery_modal_prefetches_only_regular_renditions(client, settings, gall
     assert "'format-jpeg'" in rendition_query
     assert "'format-avif'" in rendition_query
     assert all(spec not in rendition_query for spec in unrelated_specs)
+
+
+@pytest.mark.django_db
+def test_gallery_modal_uses_format_only_when_slot_rendition_is_missing(client, settings):
+    settings.CAST_IMAGE_FORMATS = ["jpeg", "png"]
+    settings.CAST_REGULAR_IMAGE_SLOT_DIMENSIONS = [(50, 50)]
+    data = BytesIO()
+    PillowImage.new("RGB", (200, 200)).save(data, "PNG")
+    image = Image.objects.create(title="Fallback", file=SimpleUploadedFile("fallback.png", data.getvalue()))
+    fallback = image.get_rendition("format-jpeg")
+    preferred = image.get_rendition("width-50|format-jpeg")
+    base_url = reverse("cast:gallery-modal", kwargs={"template_base_dir": "plain"})
+    params = _gallery_modal_data([image.pk])
+
+    response = client.get(base_url, params)
+    picture = BeautifulSoup(response.content, "html.parser")
+    assert picture.select_one(".cast-gallery-modal-image")["src"] == preferred.url
+    assert picture.select_one(".cast-gallery-modal-image")["srcset"] == f"{preferred.url} 50w"
+
+    preferred.delete()
+    higher_density = image.get_rendition("width-100|format-jpeg")
+    response = client.get(base_url, params)
+    picture = BeautifulSoup(response.content, "html.parser")
+    assert picture.select_one(".cast-gallery-modal-image")["src"] == fallback.url
+    assert picture.select_one(".cast-gallery-modal-image")["srcset"] == f"{higher_density.url} 100w"
+
+    higher_density.delete()
+    response = client.get(base_url, params)
+    picture = BeautifulSoup(response.content, "html.parser")
+    assert picture.select_one(".cast-gallery-modal-image")["src"] == fallback.url
+    assert picture.select_one(".cast-gallery-modal-image")["srcset"] == f"{fallback.url} 200w"
 
 
 @pytest.mark.django_db

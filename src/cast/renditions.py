@@ -343,6 +343,11 @@ class RenditionFilters:
         """
         return self.get_filter_strings(self.original_format)
 
+    @property
+    def format_fallback_specs(self) -> dict[ImageFormat, str]:
+        """Return the format-only specs eligible when a slot rendition is missing."""
+        return {fmt: f"format-{fmt}" for fmt in self.image_formats if fmt != self.original_format}
+
     def get_src_for_slot(self, slot: Rectangle) -> dict[ImageFormat, str]:
         src = {}
         fitting_width = self.slot_to_fitting_width[slot]

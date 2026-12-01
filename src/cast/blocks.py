@@ -47,36 +47,39 @@ def get_srcset_images_for_slots(
     image: AbstractImage,
     image_type: ImageType,
     renditions: dict[str, AbstractRendition],
+    *,
+    rendition_filters: RenditionFilters | None = None,
 ) -> dict[Rectangle, ImageForSlot]:
-    """
-    Get the srcset images for the given slots and image formats. This will return a list of ImageInSlot objects.
-    """
+    """Render the image slots, optionally reusing the policy used to select renditions."""
     images_for_slots = {}
-    rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type=image_type)
-    slots, image_formats = rendition_filters.slots, rendition_filters.image_formats
+    if rendition_filters is None:
+        rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type=image_type)
     rendition_filters.set_filter_to_url_via_wagtail_renditions(renditions)
-    fallback_urls = None
-    for slot in slots:
+    fallback_specs = rendition_filters.format_fallback_specs
+    original_url = None
+    for slot in rendition_filters.slots:
         try:
-            images_for_slots[slot] = rendition_filters.get_image_for_slot(slot)
+            slot_image = rendition_filters.get_image_for_slot(slot)
         except ValueError:
-            # Resolve fallback URLs once so signed src and srcset agree across slots.
-            if fallback_urls is None:
-                src = {}
-                srcset = {}
-                for image_format in dict.fromkeys(image_formats):
-                    if image_format == rendition_filters.original_format:
-                        url, width = image.file.url, image.width
-                    elif (rendition := renditions.get(f"format-{image_format}")) is not None:
-                        url, width = rendition.url, rendition.width or image.width
-                    else:
-                        continue
-                    src[image_format] = url
-                    srcset[image_format] = f"{url} {width}w"
-                fallback_urls = src, srcset
-            src, srcset = fallback_urls
             fitting_width = rendition_filters.slot_to_fitting_width[slot]
-            images_for_slots[slot] = ImageForSlot(Rectangle(fitting_width, slot.height), src.copy(), srcset.copy())
+            slot_image = ImageForSlot(Rectangle(fitting_width, slot.height), {}, {})
+
+        for image_format in dict.fromkeys(rendition_filters.image_formats):
+            if image_format in slot_image.src:
+                continue
+            if image_format == rendition_filters.original_format:
+                if original_url is None:
+                    original_url = image.file.url
+                url, width = original_url, image.width
+            elif (rendition := renditions.get(fallback_specs[image_format])) is not None:
+                url = rendition_filters.filter_to_url[fallback_specs[image_format]]
+                width = rendition.width or image.width
+            else:
+                continue
+            slot_image.src[image_format] = url
+            if not slot_image.srcset.get(image_format):
+                slot_image.srcset[image_format] = f"{url} {width}w"
+        images_for_slots[slot] = slot_image
     return images_for_slots
 
 

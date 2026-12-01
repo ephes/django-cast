@@ -55,7 +55,8 @@ Fixes
 
 - Skip deleted images when navigating a signed gallery snapshot.
 - Recover modal navigation if a neighbouring image is deleted during the request.
-- Limit gallery modal rendition prefetches to the regular image slot.
+- Limit gallery modal rendition prefetches to the regular image slot and its
+  format-only fallbacks. Prefer stored slot renditions when available.
 - Restore the caller’s stdout and stderr error handlers when quickstart exits.
 - Clean up interrupted quickstart initialization, preserving the Ctrl+C exit
   status and reporting any cleanup failure.
@@ -401,6 +402,7 @@ Fixes
 Internal
 ~~~~~~~~
 
+- Reuse each gallery modal image's regular rendition policy for prefetch and rendering.
 - Load only the requested rendition specs in the direct repair writer.
 - Reuse gallery signature lookups for repeated effective image sets in a body.
 - Batch gallery signature refreshes for reverse image membership edits.

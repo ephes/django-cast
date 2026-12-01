@@ -464,8 +464,10 @@ fresh read of the signed list. An explicitly requested deleted image returns
 HTTP 404.
 
 For the current image and its surviving neighbours, the modal prefetches only
-stored renditions for the regular image slot. It uses the original image as a
-fallback where the slot supports the original format.
+stored renditions for the regular image slot and eligible format-only
+fallbacks. Each image uses the same slot policy for prefetch and rendering.
+Slot renditions take priority. When a format is missing, the modal can use a
+stored format-only rendition or the original image in its own format.
 
 Post media source authority
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

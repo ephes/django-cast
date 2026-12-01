@@ -133,10 +133,13 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
     images = [pk_to_image[pk] for pk in {prev_pk, current_image_pk, next_pk} if pk is not None]
 
     # Filter specs depend on each selected image's size and format.
+    rendition_filters_by_pk = {
+        image.pk: RenditionFilters.from_wagtail_image_with_type(image, "regular") for image in images
+    }
     filter_specs = {
         spec
-        for image in images
-        for spec in RenditionFilters.from_wagtail_image_with_type(image, "regular").filter_strings
+        for filters in rendition_filters_by_pk.values()
+        for spec in (*filters.filter_strings, *filters.format_fallback_specs.values())
     }
     prefetch_related_objects(
         images,
@@ -148,7 +151,9 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
     )
     for image in images:
         fetched_renditions = {r.filter_spec: r for r in image.modal_renditions}
-        images_for_slots = get_srcset_images_for_slots(image, "regular", renditions=fetched_renditions)
+        images_for_slots = get_srcset_images_for_slots(
+            image, "regular", renditions=fetched_renditions, rendition_filters=rendition_filters_by_pk[image.pk]
+        )
         [image.modal] = images_for_slots.values()
 
     prev_image = (
