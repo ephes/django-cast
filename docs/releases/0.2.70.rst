@@ -1,4 +1,4 @@
-0.2.70 (unreleased)
+0.2.70 (2026-12-01)
 -------------------
 
 Upgrade actions
@@ -26,9 +26,6 @@ Upgrade actions
   of ``Audio``, Wagtail's ``Collection``, taggit's ``Tag`` or ``ContentType`` to
   a replica now get ``400 validation_error`` at ``database`` with code
   ``unsupported``. Route those reads to the primary to keep using audio PATCH.
-
-Features
-~~~~~~~~
 
 Security and hardening
 ~~~~~~~~~~~~~~~~~~~~~~

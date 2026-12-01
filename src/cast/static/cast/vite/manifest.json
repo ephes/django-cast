@@ -1,36 +1,36 @@
 {
-  "_defineProperty-BbfpZ9Tg.js": {
-    "file": "defineProperty-BbfpZ9Tg.js",
+  "_defineProperty-D36W847_.js": {
+    "file": "defineProperty-D36W847_.js",
     "name": "defineProperty"
   },
   "src/audio/custom-player.ts": {
-    "file": "customPlayer-DuF3TX59.js",
+    "file": "customPlayer-wKcyZi_3.js",
     "name": "customPlayer",
     "src": "src/audio/custom-player.ts",
     "isEntry": true,
     "imports": [
-      "_defineProperty-BbfpZ9Tg.js"
+      "_defineProperty-D36W847_.js"
     ],
     "css": [
       "customPlayer-CNGiRFVK.css"
     ]
   },
   "src/audio/podlove-player.ts": {
-    "file": "podlovePlayer-Bffu5vCh.js",
+    "file": "podlovePlayer-SeqyZ8Am.js",
     "name": "podlovePlayer",
     "src": "src/audio/podlove-player.ts",
     "isEntry": true,
     "imports": [
-      "_defineProperty-BbfpZ9Tg.js"
+      "_defineProperty-D36W847_.js"
     ]
   },
   "src/gallery/image-gallery-bs4.ts": {
-    "file": "main-DLvq5QSe.js",
+    "file": "main-DSzroyAE.js",
     "name": "main",
     "src": "src/gallery/image-gallery-bs4.ts",
     "isEntry": true,
     "imports": [
-      "_defineProperty-BbfpZ9Tg.js"
+      "_defineProperty-D36W847_.js"
     ]
   }
 }
