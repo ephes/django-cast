@@ -54,6 +54,7 @@ Fixes
 - Batch signature refreshes when deleting an image shared by multiple galleries.
 
 - Skip deleted images when navigating a signed gallery snapshot.
+- Recover modal navigation if a neighbouring image is deleted during the request.
 - Limit gallery modal rendition prefetches to the regular image slot.
 - Restore the caller’s stdout and stderr error handlers when quickstart exits.
 - Clean up interrupted quickstart initialization, preserving the Ctrl+C exit

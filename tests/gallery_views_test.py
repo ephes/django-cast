@@ -177,6 +177,36 @@ def test_gallery_modal_skips_deleted_image_in_both_directions(client, gallery_du
 
 
 @pytest.mark.django_db
+def test_gallery_modal_skips_neighbor_deleted_during_image_load(client, gallery_duplicate_images, image):
+    first, deleted = gallery_duplicate_images
+    data = _gallery_modal_data([first.pk, deleted.pk, image.pk])
+    base_url = reverse("cast:gallery-modal", kwargs={"template_base_dir": "plain"})
+    image_table = connection.ops.quote_name(Image._meta.db_table)
+    title_column = connection.ops.quote_name("title")
+    removed = False
+
+    def delete_before_image_load(execute, sql, params, many, context):
+        nonlocal removed
+        if not removed and sql.startswith("SELECT") and f"{image_table}.{title_column}" in sql:
+            removed = True
+            deleted.delete()
+        return execute(sql, params, many, context)
+
+    with connection.execute_wrapper(delete_before_image_load):
+        response = client.get(base_url, data)
+
+    assert removed
+    assert response.status_code == 200
+    next_link = BeautifulSoup(response.content, "html.parser").select_one("a.cast-gallery-modal-next")
+    assert next_link is not None
+    response = client.get(next_link["data-hx-get"])
+    assert response.status_code == 200
+    assert response.context["current_image"].pk == image.pk
+    assert response.context["current_image"].gallery_index == 2
+    assert response.context["gallery_token"] == data["gallery_token"]
+
+
+@pytest.mark.django_db
 def test_gallery_modal_prefetches_only_regular_renditions(client, settings, gallery_duplicate_images):
     settings.CAST_IMAGE_FORMATS = ["jpeg", "png", "avif"]
     image, _ = gallery_duplicate_images

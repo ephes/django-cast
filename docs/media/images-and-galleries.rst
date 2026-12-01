@@ -458,8 +458,10 @@ characters of comma-separated IDs and 16,000 characters of signed token.
 Oversized requests return HTTP 400 before integer conversion (ID limits) or
 signature decoding (token limit). Existing theme context keys, signed tokens and
 navigation retain the original signed image positions. Previous and next skip
-images deleted after the gallery was rendered. An explicitly requested deleted
-image returns HTTP 404.
+images deleted after the gallery was rendered. If a neighbour disappears while
+the modal is loading its images, it chooses the nearest surviving entry from a
+fresh read of the signed list. An explicitly requested deleted image returns
+HTTP 404.
 
 For the current image and its surviving neighbours, the modal prefetches only
 stored renditions for the regular image slot. It uses the original image as a

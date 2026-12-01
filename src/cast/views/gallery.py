@@ -115,21 +115,22 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
     live_pks = set(Image.objects.filter(pk__in=image_pks).values_list("pk", flat=True))
     prev_index, next_index = get_prev_next_indices(image_pks, current_index, live_pks=live_pks)
 
-    # Get PKs for the images we need to fetch
     current_image_pk = image_pks[current_index]
-    prev_pk = image_pks[prev_index] if prev_index is not None else None
-    next_pk = image_pks[next_index] if next_index is not None else None
+    selected_pks = {image_pks[index] for index in (prev_index, current_index, next_index) if index is not None}
+    pk_to_image = Image.objects.in_bulk(selected_pks)
+    if pk_to_image.keys() != selected_pks and current_image_pk in pk_to_image:
+        # A neighbor disappeared. Recompute from one read of the bounded signed list.
+        pk_to_image = Image.objects.in_bulk(image_pks)
+        prev_index, next_index = get_prev_next_indices(image_pks, current_index, live_pks=set(pk_to_image))
 
-    images_to_fetch = {pk for pk in (prev_pk, current_image_pk, next_pk) if pk is not None}
-    images = list(Image.objects.filter(pk__in=images_to_fetch))
-
-    pk_to_image = {image.pk: image for image in images}
-
-    # Add index information to images for template
     current_image = pk_to_image.get(current_image_pk)
     if current_image is None:
         raise Http404("Current image not found")
     current_image.gallery_index = current_index
+
+    prev_pk = image_pks[prev_index] if prev_index is not None else None
+    next_pk = image_pks[next_index] if next_index is not None else None
+    images = [pk_to_image[pk] for pk in {prev_pk, current_image_pk, next_pk} if pk is not None]
 
     # Filter specs depend on each selected image's size and format.
     filter_specs = {
@@ -152,12 +153,12 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
 
     prev_image = (
         GalleryImageWithIndex(image=pk_to_image[prev_pk], gallery_index=prev_index)
-        if prev_pk is not None and prev_index is not None and prev_pk in pk_to_image
+        if prev_pk is not None and prev_index is not None
         else None
     )
     next_image = (
         GalleryImageWithIndex(image=pk_to_image[next_pk], gallery_index=next_index)
-        if next_pk is not None and next_index is not None and next_pk in pk_to_image
+        if next_pk is not None and next_index is not None
         else None
     )
 
