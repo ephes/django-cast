@@ -49,8 +49,14 @@ def get_srcset_images_for_slots(
     renditions: dict[str, AbstractRendition],
     *,
     rendition_filters: RenditionFilters | None = None,
+    fill_missing_formats: bool = False,
 ) -> dict[Rectangle, ImageForSlot]:
-    """Render the image slots, optionally reusing the policy used to select renditions."""
+    """Render the image slots, optionally reusing the policy used to select renditions.
+
+    Format-only renditions and the original image always stand in when a slot has no
+    fitting filter. With ``fill_missing_formats`` they also fill formats a fitting slot
+    has no stored rendition for (used by the gallery modal).
+    """
     images_for_slots = {}
     if rendition_filters is None:
         rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type=image_type)
@@ -63,6 +69,10 @@ def get_srcset_images_for_slots(
         except ValueError:
             fitting_width = rendition_filters.slot_to_fitting_width[slot]
             slot_image = ImageForSlot(Rectangle(fitting_width, slot.height), {}, {})
+        else:
+            if not fill_missing_formats:
+                images_for_slots[slot] = slot_image
+                continue
 
         for image_format in dict.fromkeys(rendition_filters.image_formats):
             if image_format in slot_image.src:

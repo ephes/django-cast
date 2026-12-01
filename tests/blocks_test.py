@@ -238,6 +238,50 @@ def test_get_srcset_images_for_slots_fallback_uses_renditions(monkeypatch):
     assert image_for_slot.srcset["webp"] == "https://example.com/test.webp 120w"
 
 
+@pytest.mark.parametrize("fill_missing_formats", [False, True])
+def test_get_srcset_images_for_slots_fills_missing_formats_only_on_request(monkeypatch, fill_missing_formats):
+    slot = renditions.Rectangle(Width(100), Height(100))
+    slot_url = "https://example.com/slot.jpg"
+
+    class StubFilters:
+        def __init__(self):
+            self.original_format = "jpeg"
+            self.image_formats = ["jpeg", "webp"]
+            self.format_fallback_specs = {"webp": "format-webp"}
+            self.slots = [slot]
+            self.slot_to_fitting_width = {slot: Width(100)}
+
+        def set_filter_to_url_via_wagtail_renditions(self, image_renditions):
+            self.filter_to_url = {spec: rendition.url for spec, rendition in image_renditions.items()}
+
+        def get_image_for_slot(self, _slot):
+            return renditions.ImageForSlot(
+                renditions.Rectangle(Width(100), Height(100)),
+                {"jpeg": slot_url},
+                {"jpeg": f"{slot_url} 100w", "webp": ""},
+            )
+
+    renditions_map = {
+        "format-webp": SimpleNamespace(url="https://example.com/test.webp", width=Width(120)),
+    }
+    images_for_slots = get_srcset_images_for_slots(
+        cast(AbstractImage, Stub1PxImage()),
+        "gallery",
+        renditions=renditions_map,
+        rendition_filters=cast(renditions.RenditionFilters, StubFilters()),
+        fill_missing_formats=fill_missing_formats,
+    )
+
+    image_for_slot = images_for_slots[slot]
+    assert image_for_slot.src["jpeg"] == slot_url
+    if fill_missing_formats:
+        assert image_for_slot.src["webp"] == "https://example.com/test.webp"
+        assert image_for_slot.srcset["webp"] == "https://example.com/test.webp 120w"
+    else:
+        assert "webp" not in image_for_slot.src
+        assert image_for_slot.srcset["webp"] == ""
+
+
 class StubBigImage:
     class File:
         name = "test.jpg"

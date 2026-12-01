@@ -152,7 +152,11 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
     for image in images:
         fetched_renditions = {r.filter_spec: r for r in image.modal_renditions}
         images_for_slots = get_srcset_images_for_slots(
-            image, "regular", renditions=fetched_renditions, rendition_filters=rendition_filters_by_pk[image.pk]
+            image,
+            "regular",
+            renditions=fetched_renditions,
+            rendition_filters=rendition_filters_by_pk[image.pk],
+            fill_missing_formats=True,
         )
         [image.modal] = images_for_slots.values()
 
