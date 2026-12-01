@@ -420,9 +420,9 @@ row-level ``select_for_update`` serialization. Gallery membership stays mutable;
 there is no blanket unique constraint on its signature. Signature refreshes and
 forward/reverse image add, remove, clear and deletion signals use the mutation
 database explicitly, including when another database has the same primary keys.
-Reverse add, remove, and clear operations read the affected galleries' memberships
-together and batch their signature writes, including an empty signature for
-galleries left without images.
+Deleting an image and editing gallery membership from the image side refresh
+affected signatures in bounded batches. Galleries left without images receive
+an empty signature.
 
 Raster GPS inspection is limited to 100 frames and 50 million decoded pixels
 in total across frames. Every permitted frame is inspected, including when an

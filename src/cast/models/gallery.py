@@ -1,5 +1,6 @@
 import hashlib
 from collections.abc import Iterable
+from itertools import islice
 from typing import Any
 
 from django.db import connections, models, router, transaction
@@ -120,20 +121,26 @@ def refresh_gallery_signature_on_image_change(
         delattr(instance, "gallery_ids_to_refresh")
     else:
         gallery_ids = pk_set or []
+    _refresh_gallery_signatures(gallery_ids, using=using)
+
+
+def _refresh_gallery_signatures(gallery_ids: Iterable[int], *, using: str) -> None:
     galleries = Gallery.objects.using(using)
-    rows = galleries.filter(pk__in=gallery_ids).values_list("pk", "images__pk")
-    memberships: dict[int, list[int]] = {}
-    for gallery_id, image_id in rows.iterator():
-        image_ids = memberships.setdefault(gallery_id, [])
-        if image_id is not None:
-            image_ids.append(image_id)
-    galleries.bulk_update(
-        [
-            Gallery(pk=gallery_id, signature=Gallery.build_signature(image_ids))
-            for gallery_id, image_ids in memberships.items()
-        ],
-        ["signature"],
-    )
+    remaining_ids = iter(gallery_ids)
+    while batch := list(islice(remaining_ids, 250)):
+        rows = galleries.filter(pk__in=batch).values_list("pk", "images__pk")
+        memberships: dict[int, list[int]] = {}
+        for gallery_id, image_id in rows.iterator():
+            image_ids = memberships.setdefault(gallery_id, [])
+            if image_id is not None:
+                image_ids.append(image_id)
+        galleries.bulk_update(
+            [
+                Gallery(pk=gallery_id, signature=Gallery.build_signature(image_ids))
+                for gallery_id, image_ids in memberships.items()
+            ],
+            ["signature"],
+        )
 
 
 @receiver(pre_delete, sender=Image)
@@ -144,5 +151,4 @@ def cache_gallery_ids_before_image_delete(sender: Any, instance: Image, using: s
 @receiver(post_delete, sender=Image)
 def refresh_gallery_signatures_after_image_delete(sender: Any, instance: Image, using: str, **kwargs: Any) -> None:
     gallery_ids = getattr(instance, "gallery_ids_to_refresh", [])
-    for gallery in Gallery.objects.using(using).filter(pk__in=gallery_ids):
-        gallery.refresh_signature(using=using)
+    _refresh_gallery_signatures(gallery_ids, using=using)
