@@ -8,6 +8,7 @@ Versions
 .. toctree::
    :maxdepth: 1
 
+   0.2.71
    0.2.70
    0.2.69
    0.2.68
