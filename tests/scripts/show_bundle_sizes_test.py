@@ -4,6 +4,7 @@ import os
 import random
 import subprocess
 import sys
+from collections import deque
 from pathlib import Path
 
 import pytest
@@ -226,6 +227,39 @@ def test_static_and_dynamic_imports_count_shared_chunks_once(inventory, monkeypa
     assert measured.count("chunk.js") == measured.count("shared.css") == measured.count("helper.js") == 1
 
 
+def test_dense_vite_imports_queue_shared_chunks_once(tmp_path, monkeypatch):
+    width = 24
+    initial_parents = [f"initial-parent-{i}" for i in range(width)]
+    deferred_parents = [f"deferred-parent-{i}" for i in range(width)]
+    initial_leaves = [f"initial-leaf-{i}" for i in range(width)]
+    deferred_leaves = [f"deferred-leaf-{i}" for i in range(width)]
+    manifest = {
+        "entry": {
+            "file": "entry.js",
+            "isEntry": True,
+            "imports": initial_parents,
+            "dynamicImports": [initial_leaves[0], *deferred_parents],
+        },
+        **{key: {"file": f"{key}.js", "imports": initial_leaves} for key in initial_parents},
+        **{key: {"file": f"{key}.js", "imports": [*initial_leaves, *deferred_leaves]} for key in deferred_parents},
+        **{key: {"file": f"{key}.js"} for key in [*initial_leaves, *deferred_leaves]},
+    }
+    queue_sizes = []
+
+    class TrackingDeque(deque):
+        def append(self, item):
+            super().append(item)
+            queue_sizes.append(len(self))
+
+    monkeypatch.setattr(sizes, "deque", TrackingDeque)
+    initial, deferred, unresolved = sizes.vite_bundles(tmp_path, manifest)
+
+    assert not unresolved
+    assert [bundle.label for bundle in initial] == ["entry", *initial_parents, *initial_leaves]
+    assert [bundle.label for bundle in deferred] == [*deferred_parents, *deferred_leaves]
+    assert max(queue_sizes) <= 2 * width
+
+
 def test_report_flags_dangling_manifest_imports(inventory):
     vite = inventory / "src/cast/static/cast/vite"
     manifest_path = vite / "manifest.json"
@@ -293,6 +327,32 @@ def test_report_rejects_manifest_change_during_measurement(inventory, monkeypatc
     assert "Unique Vite initial JS total: 2.0 KiB raw" in report.out
     assert "c.js" in report.out
     assert "a.js" not in report.out and "b.js" not in report.out
+
+
+@pytest.mark.parametrize("asset_change", ["replace", "remove"])
+def test_report_rejects_asset_change_after_measurement(inventory, monkeypatch, capsys, asset_change):
+    comments = sizes.comments_bundles(inventory)[0].path
+    replacement = comments.with_suffix(".new")
+    replacement.write_bytes(b"replaced")
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--repo-root", str(inventory), "--plain", "--include-static-js"])
+    measure_file = sizes.measure_file
+
+    def change_comments_while_measuring_extra(path):
+        if path.name == "extra.js":
+            if asset_change == "replace":
+                replacement.replace(comments)
+            else:
+                comments.unlink()
+        return measure_file(path)
+
+    monkeypatch.setattr(sizes, "measure_file", change_comments_while_measuring_extra)
+    with pytest.raises(SystemExit) as error:
+        sizes.main()
+    assert error.value.code == 2
+    report = capsys.readouterr()
+    assert report.out == ""
+    assert f"Asset changed during measurement: {comments}" in report.err
+    assert "Rerun after the build finishes." in report.err
 
 
 def test_measure_limits_reads_to_initial_size_plus_probe(tmp_path, monkeypatch):

@@ -346,7 +346,8 @@ Run ``just js-bundles --plain --include-static-js`` for a text inventory of
 shipped Vite JS and CSS, the separate comments build, and optional additional
 static JS. Initial totals include entries and their recursive static imports.
 Deferred totals cover dynamic imports and their dependencies that do not
-already appear in the initial inventory. The built JS total includes both
+already appear in the initial inventory. The traversal queues shared chunks
+once per group and gives initial imports priority. The built JS total includes both
 groups and the comments build. An unresolved manifest import makes the
 reported totals incomplete. The command prints the referring manifest key,
 the unresolved key and its initial or deferred context to standard error,
@@ -358,9 +359,10 @@ as rows and contribute no bytes. Empty files still have a gzip header. Each
 report measures raw and fixed-mtime gzip sizes from one open file per normalized
 path. It reads up to the original file size plus a one-byte probe and aborts
 if the file grows, shrinks, or its modification or change time differs after
-reading. The command also rechecks the shipped manifest after measuring the
-assets. If the manifest changed or disappeared, it exits with status 2 before
-printing any rows or totals. Rerun the report after the build finishes.
+reading. After measuring all assets, the command rechecks the shipped manifest
+and every measured asset. If any of these files changed or disappeared, it
+exits with status 2 before printing any rows or totals. Rerun the report after
+the build finishes.
 Gzip is a local estimate of transfer size.
 
 Podlove Performance Data

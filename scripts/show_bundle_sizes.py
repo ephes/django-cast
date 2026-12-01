@@ -29,6 +29,7 @@ FRIENDLY_NAMES = {
 }
 
 KIND_STYLES = {"js": "yellow", "css": "magenta"}
+FileGeneration = tuple[int, int, int, int, int]
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,13 @@ class Bundle:
 
 
 @dataclass(frozen=True)
+class FileMeasurement:
+    raw_bytes: int
+    gzip_bytes: int
+    generation: FileGeneration
+
+
+@dataclass(frozen=True)
 class MeasuredBundle:
     """A bundle plus its measured raw and compressed sizes."""
 
@@ -49,6 +57,7 @@ class MeasuredBundle:
     path: Path
     raw_bytes: int | None
     gzip_bytes: int | None
+    generation: FileGeneration | None
 
 
 def format_kib(size: int | None) -> str:
@@ -69,19 +78,19 @@ class ByteCounter:
         return len(data)
 
 
-def measure_file(path: Path) -> tuple[int | None, int | None]:
+def measure_file(path: Path) -> FileMeasurement | None:
     """Stream the raw and gzip counts from one open file."""
     if not path.is_file():
-        return None, None
+        return None
     try:
         source = path.open("rb", buffering=0)
     except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
-        return None, None
+        return None
 
     with source:
         before = os.fstat(source.fileno())
         if not stat.S_ISREG(before.st_mode):
-            return None, None
+            return None
         raw_size = 0
         sink = ByteCounter()
         with gzip.GzipFile(filename="", fileobj=sink, mode="wb", compresslevel=9, mtime=0) as compressed:
@@ -93,41 +102,45 @@ def measure_file(path: Path) -> tuple[int | None, int | None]:
                 compressed.write(chunk)
         extra = source.read(1) if raw_size == before.st_size else b""
         after = os.fstat(source.fileno())
-        if (
-            extra
-            or raw_size != before.st_size
-            or before.st_size != after.st_size
-            or before.st_mtime_ns != after.st_mtime_ns
-            or before.st_ctime_ns != after.st_ctime_ns
-        ):
+        generation = file_generation(before)
+        if extra or raw_size != before.st_size or generation != file_generation(after):
             raise ValueError(f"Asset changed while measuring: {path}")
-    return raw_size, sink.size
+    return FileMeasurement(raw_size, sink.size, generation)
 
 
-def measure(
-    bundle: Bundle, *, measurements: dict[Path, tuple[int | None, int | None]] | None = None
-) -> MeasuredBundle:
+def measure(bundle: Bundle, *, measurements: dict[Path, FileMeasurement | None] | None = None) -> MeasuredBundle:
     """Measure a bundle, preserving missing files as reportable rows."""
     if measurements is None:
         measurements = {}
     key = bundle.path.resolve()
     if key not in measurements:
         measurements[key] = measure_file(key)
-    raw_size, gzip_size = measurements[key]
-    return MeasuredBundle(bundle.label, bundle.kind, bundle.path, raw_size, gzip_size)
+    measurement = measurements[key]
+    if measurement is None:
+        return MeasuredBundle(bundle.label, bundle.kind, bundle.path, None, None, None)
+    return MeasuredBundle(
+        bundle.label, bundle.kind, bundle.path, measurement.raw_bytes, measurement.gzip_bytes, measurement.generation
+    )
 
 
-def manifest_generation(metadata: os.stat_result) -> tuple[int, int, int, int, int]:
-    """Identify a manifest version without including its access time."""
+def file_generation(metadata: os.stat_result) -> FileGeneration:
+    """Identify a file version without including its access time."""
     return metadata.st_dev, metadata.st_ino, metadata.st_size, metadata.st_mtime_ns, metadata.st_ctime_ns
 
 
-def load_manifest(manifest_path: Path) -> tuple[dict[str, Any], tuple[int, int, int, int, int]]:
+def path_generation(path: Path) -> FileGeneration | None:
+    try:
+        return file_generation(path.stat())
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def load_manifest(manifest_path: Path) -> tuple[dict[str, Any], FileGeneration]:
     """Load the Vite manifest and identify the opened version."""
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Vite manifest not found: {manifest_path}")
     with manifest_path.open() as manifest_file:
-        generation = manifest_generation(os.fstat(manifest_file.fileno()))
+        generation = file_generation(os.fstat(manifest_file.fileno()))
         data = json.load(manifest_file)
     if not isinstance(data, dict):
         raise ValueError(f"Vite manifest must be a JSON object: {manifest_path}")
@@ -140,9 +153,10 @@ def vite_bundles(vite_dir: Path, manifest: dict[str, Any]) -> tuple[list[Bundle]
         key for key, entry in sorted(manifest.items()) if isinstance(entry, dict) and entry.get("isEntry")
     )
     deferred_keys: deque[str] = deque()
+    initial_discovered = set(initial_keys)
+    deferred_discovered: set[str] = set()
     initial: list[Bundle] = []
     deferred: list[Bundle] = []
-    seen: set[str] = set()
     unresolved: set[str] = set()
 
     # Exhaust static imports first so any shared dependency is initial.
@@ -150,9 +164,8 @@ def vite_bundles(vite_dir: Path, manifest: dict[str, Any]) -> tuple[list[Bundle]
         pending = initial_keys if initial_keys else deferred_keys
         bundles = initial if pending is initial_keys else deferred
         source = pending.popleft()
-        if source in seen:
+        if pending is deferred_keys and source in initial_discovered:
             continue
-        seen.add(source)
         entry = manifest[source]
 
         file_name = entry.get("file")
@@ -174,7 +187,12 @@ def vite_bundles(vite_dir: Path, manifest: dict[str, Any]) -> tuple[list[Bundle]
                 if not isinstance(reference, str):
                     continue
                 if isinstance(manifest.get(reference), dict):
-                    queue.append(reference)
+                    if reference in initial_discovered:
+                        continue
+                    discovered = initial_discovered if queue is initial_keys else deferred_discovered
+                    if reference not in discovered:
+                        discovered.add(reference)
+                        queue.append(reference)
                 else:
                     context = "initial" if queue is initial_keys else "deferred"
                     unresolved.add(f"{context} import {reference!r} referenced by {source!r}")
@@ -362,7 +380,7 @@ def main() -> None:
     args = parse_args()
     repo_root = args.repo_root.resolve()
 
-    measurements: dict[Path, tuple[int | None, int | None]] = {}
+    measurements: dict[Path, FileMeasurement | None] = {}
     try:
         vite_dir = repo_root / "src" / "cast" / "static" / "cast" / "vite"
         manifest_path = vite_dir / "manifest.json"
@@ -372,20 +390,23 @@ def main() -> None:
         deferred = [measure(bundle, measurements=measurements) for bundle in deferred_bundles]
         comments = [measure(bundle, measurements=measurements) for bundle in comments_bundles(repo_root)]
         built = [*initial, *deferred, *comments]
+        static_js: list[MeasuredBundle] = []
         if args.include_static_js:
             known_paths = {bundle.path for bundle in built}
             static_js = [
                 measure(bundle, measurements=measurements) for bundle in static_js_bundles(repo_root, known_paths)
             ]
 
-        try:
-            current_generation = manifest_generation(manifest_path.stat())
-        except (FileNotFoundError, NotADirectoryError):
-            current_generation = None
-        if current_generation != generation:
+        if path_generation(manifest_path) != generation:
             raise ValueError(
                 f"Vite manifest changed during measurement: {manifest_path}. Rerun after the build finishes."
             )
+        # Recheck the reported paths, including aliases that might now point elsewhere.
+        for path, measured_generation in dict.fromkeys(
+            (bundle.path, bundle.generation) for bundle in (*built, *static_js) if bundle.generation is not None
+        ):
+            if path_generation(path) != measured_generation:
+                raise ValueError(f"Asset changed during measurement: {path}. Rerun after the build finishes.")
     except (OSError, ValueError) as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(2)

@@ -410,6 +410,10 @@ Internal
 - Roll back incomplete typeahead archive seeds and synchronize the start of
   concurrent benchmark requests after all workers finish connection setup.
 
+- Reject bundle-size reports when an already measured asset changes or disappears.
+- Queue shared Vite imports once per group in bundle-size reports, with initial
+  imports taking priority over deferred imports.
+
 - Stream bundle byte counts from one open file and reuse shared asset
   measurements within a single bundle-size report.
 
