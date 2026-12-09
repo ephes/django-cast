@@ -42,7 +42,7 @@ Prerequisites
 Before you begin, ensure you have:
 
 - Python 3.11.5 or higher
-- Django 5.2.17+, 6.0.8+, or 6.1.1+
+- Django 5.2.20+ on the 5.2 line, 6.0.11+ on 6.0, or 6.1.4+ on 6.1
 - Wagtail 7.0.9+ on the 7.0 LTS branch, 7.4.3+ on the 7.4 LTS branch,
   or 8.x (the unpatched 7.1 and 7.2 branches and the end-of-life 7.3 branch
   are excluded)
@@ -113,8 +113,8 @@ The package metadata excludes the vulnerable dependency releases identified by
 the project's security audit. Refresh the resolved dependencies in an existing
 environment when upgrading django-cast, then audit that application-specific
 resolution rather than assuming package metadata covers future advisories.
-Supported Django security floors are 5.2.17, 6.0.8 and 6.1.1;
-Django 6.1.0 is excluded because the advisory audit reports CVE-2026-15830.
+Each supported Django line requires the patches from the
+`December 2026 Django security releases <https://www.djangoproject.com/weblog/2026/dec/02/security-releases/>`_.
 ``just audit-floors`` and ``just audit-dependencies`` audit each minimum separately as
 well as the resolved runtime dependencies.
 These checks use current advisory data, so a previously passing minimum can

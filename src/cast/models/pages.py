@@ -791,7 +791,7 @@ class Episode(Post):
             ""
         ),
     )
-    episode_number: models.PositiveIntegerField = models.PositiveIntegerField(
+    episode_number = models.PositiveIntegerField(
         null=True,
         blank=True,
         validators=[MinValueValidator(1)],

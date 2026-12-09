@@ -54,7 +54,7 @@ class VoxhelmSettings(BaseSiteSetting):
         max_length=32,
         help_text=_("Optional language hint sent to Voxhelm jobs."),
     )
-    diarization_enabled: models.BooleanField = models.BooleanField(
+    diarization_enabled = models.BooleanField(
         blank=True,
         default=None,
         help_text=_(
@@ -64,7 +64,7 @@ class VoxhelmSettings(BaseSiteSetting):
         null=True,
         verbose_name=_("Speaker diarization"),
     )
-    known_speaker_enabled: models.BooleanField = models.BooleanField(
+    known_speaker_enabled = models.BooleanField(
         blank=True,
         default=None,
         help_text=_(

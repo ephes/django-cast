@@ -4,6 +4,10 @@
 Upgrade actions
 ~~~~~~~~~~~~~~~
 
+- Refresh your application's lockfile when upgrading django-cast. The minimum
+  Django versions are 5.2.20 on the 5.2 line, 6.0.11 on 6.0, and 6.1.4 on 6.1.
+  These include the `December security fixes <https://www.djangoproject.com/weblog/2026/dec/02/security-releases/>`_.
+
 Features
 ~~~~~~~~
 

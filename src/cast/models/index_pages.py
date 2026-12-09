@@ -92,7 +92,7 @@ class Blog(Page):
     This is the index page for a blog. It contains a list of posts.
     """
 
-    author: models.CharField = models.CharField(
+    author = models.CharField(
         max_length=255,
         default=None,
         null=True,
@@ -100,7 +100,7 @@ class Blog(Page):
         help_text=_("Freeform text that will be used in the feed."),
     )
     uuid: models.UUIDField = models.UUIDField(default=uuid.uuid4, editable=False)
-    email: models.EmailField = models.EmailField(null=True, default=None, blank=True)
+    email = models.EmailField(null=True, default=None, blank=True)
     comments_enabled: models.BooleanField = models.BooleanField(
         _("comments_enabled"),
         default=True,
@@ -123,7 +123,7 @@ class Blog(Page):
         ),
     )
     # callable choices defer evaluation until the app registry is ready (see theme.py)
-    template_base_dir: models.CharField = models.CharField(
+    template_base_dir = models.CharField(
         choices=get_template_base_dir_choices,
         max_length=128,
         default=None,

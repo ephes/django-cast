@@ -12,14 +12,15 @@ from packaging.utils import canonicalize_name
 @pytest.mark.parametrize(
     ("package", "version", "allowed"),
     [
-        ("django", "5.2.16", False),
-        ("django", "5.2.17", True),
-        ("django", "6.0.0", False),
-        ("django", "6.0.7", False),
-        ("django", "6.0.8", True),
-        ("django", "6.1.0", False),  # CVE-2026-15830 in the advisory-floor audit.
-        ("django", "6.1.1", True),
-        ("django", "6.1.2", True),
+        ("django", "5.2.19", False),
+        ("django", "5.2.20", True),
+        ("django", "5.2.21", True),
+        *(("django", f"6.0.{patch}", False) for patch in range(11)),
+        ("django", "6.0.11", True),
+        ("django", "6.0.12", True),
+        *(("django", f"6.1.{patch}", False) for patch in range(4)),
+        ("django", "6.1.4", True),
+        ("django", "6.1.5", True),
         ("django", "7.0", False),
         ("djangorestframework", "3.17.2", False),  # CVE-2026-114136/114137/114138.
         ("djangorestframework", "3.18.1", False),
