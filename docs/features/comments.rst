@@ -87,6 +87,13 @@ Settings
     ``"cast.moderation.Moderator"`` (the built-in spam filter moderator).
     Also accepts the legacy name ``FLUENT_COMMENTS_DEFAULT_MODERATOR``.
 
+``CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER``
+    Opt-in switch for the built-in moderator: while no trained spam filter
+    exists, new comments are saved as non-public and wait for staff approval
+    instead of being published. Defaults to ``False`` (publish, as before).
+    See :ref:`CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER
+    <cast_comments_hold_without_spamfilter>`.
+
 ``CAST_COMMENTS_ALLOW_AUTHOR_EDITS``
     Opt-in switch that lets an anonymous author edit or delete their own
     comment from the same browser. Defaults to ``False``. See
@@ -145,6 +152,8 @@ in its ``__init__.py``:
     security fields (``content_type``, ``object_pk``, ``timestamp``,
     ``security_hash``) appear first, the ``parent`` field follows in threaded
     mode, visible fields come next, and the ``honeypot`` field is placed last.
+    It also turns off the stock same-day duplicate check, so a submission is
+    never answered with a stored comment (see :ref:`comments_moderation_flow`).
 
 .. _comments_threaded_replies:
 
@@ -219,7 +228,9 @@ The ``post_comment_ajax`` view handles the request:
 4. **Preview mode** -- if the ``preview`` button was clicked and the form is
    valid, the view renders the comment HTML and returns it without saving. If
    the form has errors, no comment object is produced and the response
-   contains only the error details.
+   contains only the error details. A custom form that answers with a stored
+   comment gets an HTTP 400 (``CommentPostBadRequest``) here and on posting (see
+   :ref:`comments_moderation_flow`).
 5. **Signal dispatch** -- ``comment_will_be_posted`` fires, giving the
    moderator (see :ref:`comments_moderation`) a chance to mark the comment
    as spam. If any receiver returns ``False``, the comment is rejected.
@@ -256,7 +267,8 @@ JSON fields:
     Either ``"post"`` or ``"preview"``.
 
 ``errors``
-    A dictionary of field-name to rendered error HTML (empty on success).
+    A dictionary of field-name to rendered error HTML (empty on success). A
+    rate-limited post (HTTP 429) carries a plain-text message on ``comment``.
 
 ``html``
     The rendered comment HTML fragment, ready to insert into the page. Only
@@ -488,6 +500,17 @@ When a comment is submitted:
    marking spam with ``is_removed = True`` and ``is_public = False``. Returning
    ``False`` or ``None`` leaves both flags as the moderator set them.
 
+Every submission is stored as a new comment. ``django-contrib-comments``
+normally answers a same-day submission with the same author fields and text
+with the stored comment; django-cast turns that off, because the match proves
+no authorship (it compares the private email field) and re-moderating or
+re-saving the stored comment could undo a staff decision. A re-sent comment is
+moderated like any other, and staff can remove a double post. A custom comment
+form (see :ref:`comments_internals`) that turns the stock check back on and
+answers with a stored comment is refused with HTTP 400 (also for Ajax
+previews) before anything is moderated or saved; such a form should not do
+that, because the refusal itself shows that a matching comment exists.
+
 The default ``cast.moderation.Moderator`` class:
 
 - **Always allows** comments (``allow()`` returns ``True``) -- even spam
@@ -495,6 +518,17 @@ The default ``cast.moderation.Moderator`` class:
 - **Auto-classifies** comments using the spam filter. If the filter predicts
   ``"spam"``, the comment is saved with ``is_removed = True`` and
   ``is_public = False``. Otherwise, the comment is published immediately.
+- **Without a trained spam filter** the comment is published immediately, unless
+  ``CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER = True``: then it is saved with
+  ``is_public = False`` and ``is_removed = False`` and waits for approval in the
+  admin (see :ref:`comments_manual_moderation`). Approve legitimate held
+  comments before you train the first filter: training counts every
+  non-public comment as spam.
+
+Comments do not store the poster's IP address: the ``ip_address`` field of new
+comments stays empty. Behind a reverse proxy ``REMOTE_ADDR`` is the proxy's
+address, so the value was not useful, and not keeping it is the smaller privacy
+footprint. Comments saved by earlier versions keep their stored value.
 
 .. note::
 

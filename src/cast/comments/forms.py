@@ -60,6 +60,10 @@ class CastCommentForm(BaseCommentForm):
 
         self.fields = OrderedDict((name, self.fields[name]) for name in ordering)
 
+    def check_for_duplicate_comment(self, new: Any) -> Any:
+        """Never answer a submission with a stored comment (see ``cast.comments.views._new_comment``)."""
+        return new
+
     def get_comment_create_data(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         # Fill fake values for excluded fields to prevent KeyError access in base implementations.
         for name in appsettings.EXCLUDE_FIELDS:

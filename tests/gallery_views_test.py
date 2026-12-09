@@ -557,3 +557,45 @@ def test_raw_gallery_token_budget_precedes_whitespace_normalization(mocker):
     decode = mocker.patch("cast.gallery_tokens.signing.loads")
     assert not GalleryModalForm(data).is_valid()
     decode.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "block_id",
+    [
+        "2f1c8a5e-7b3d-4c1e-9a0f-1d2e3f4a5b6c",  # Wagtail block id (UUID)
+        "None",  # legacy StreamField block without an id
+        "test-block",
+        "block_id",
+    ],
+)
+def test_gallery_modal_form_accepts_real_block_ids(block_id):
+    form = GalleryModalForm(_gallery_modal_data([1, 2, 3], block_id=block_id))
+    assert form.is_valid(), form.errors
+    assert form.cleaned_data["block_id"] == block_id
+
+
+@pytest.mark.parametrize(
+    "block_id",
+    [
+        "a,b",
+        "x[key=='ArrowLeft']",
+        "a&current_image_index=0",
+        "a b",
+        " leading",
+        "trailing\n",
+        "a" * 65,
+        "",
+    ],
+)
+def test_gallery_modal_form_rejects_unsafe_block_ids(block_id):
+    form = GalleryModalForm(_gallery_modal_data([1, 2, 3], block_id=block_id))
+    assert not form.is_valid()
+    assert "block_id" in form.errors
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("block_id", ["a,b", "a[alert(1)]", "a&b=c", "a b"])
+def test_gallery_modal_view_rejects_unsafe_block_id(client, block_id):
+    base_url = reverse("cast:gallery-modal", kwargs={"template_base_dir": "plain"})
+    response = client.get(f"{base_url}?{urlencode(_gallery_modal_data([1], block_id=block_id))}")
+    assert response.status_code == 400

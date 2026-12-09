@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     LABEL_CSS_CLASS: str
     FIELD_CSS_CLASS: str
     ALLOW_AUTHOR_EDITS: bool
+    HOLD_WITHOUT_SPAMFILTER: bool
     OWNED_IDS_CAP: int
     AUTHOR_EDIT_WINDOW: int
     EDIT_RATE_LIMIT: int
@@ -64,6 +65,16 @@ def __getattr__(name: str) -> Any:
         # non-bool value is surfaced loudly by the cast.E001 type check.
         return (
             getattr(settings, "CAST_COMMENTS_ALLOW_AUTHOR_EDITS", _central_default("CAST_COMMENTS_ALLOW_AUTHOR_EDITS"))
+            is True
+        )
+    if name == "HOLD_WITHOUT_SPAMFILTER":
+        # Strict like ALLOW_AUTHOR_EDITS: only the literal ``True`` holds comments.
+        return (
+            getattr(
+                settings,
+                "CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER",
+                _central_default("CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER"),
+            )
             is True
         )
     if name == "OWNED_IDS_CAP":

@@ -3,6 +3,12 @@
 Date: 2026-09-16   Status: Implemented in commits ``f1162cf5``, ``7e98f13f``, ``db38dba8``, ``72ddd2dd``,
 ``52f9b9f3``, ``8c5928e3``, ``1cf0e857``, ``4f700564``, and this note's closing private-address-policy commit.
 
+## Implemented follow-up (2026-12-09)
+
+`fetch_bytes` now pins the connection to the addresses approved by the private-address check (no second DNS
+lookup, no environment proxy), keeping the host name for the `Host` header, SNI and certificate verification, for
+IPv4 and IPv6. The "connect-time IP pinning" non-goal below is therefore done; redirects stay refused.
+
 ## Implemented follow-up (2026-11-06)
 
 Editor image uploads also use `ingest_upload` with `IngestPolicy(None, ("file",))`: fresh storage names, atomic
@@ -292,10 +298,10 @@ Every slice keeps `just check` green; 5 and 7 can be reordered freely. Slices 1-
 ## Non-goals
 
 - Remote media import, feed import, embed blocks and editor media replacement themselves (this note only builds the
-  primitives they need); connect-time IP pinning for `safe_fetch` (a hook is left for the first remote importer).
+  primitives they need); connect-time IP pinning for `safe_fetch` (since done, see the 2026-12-09 follow-up).
 - Styleguide remote acquisition was implemented separately in round 129: bounded complete responses,
   configured origin allowlists, default private-address refusal, finite invocation attempts, control schema
-  validation and owned-file compensation. See `docs/reference/settings.rst`; connection pinning remains open.
+  validation and owned-file compensation. See `docs/reference/settings.rst`; connection pinning followed on 2026-12-09.
 - Changing the editor API contract, codes, messages or pagination; moving `forms.py` into a package (review D-item);
   registering the `CAST_VOXHELM_*` settings (X7).
 - Backfilling durations or cleaning already orphaned storage files (`media_stale` covers that separately).

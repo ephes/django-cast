@@ -1,5 +1,5 @@
 import re
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from django.test import Client
@@ -104,6 +104,232 @@ class TestPostComments:
         listing = Client().get(post.get_url())
         assert listing.status_code == 200
         assert comment not in listing.context["comment_list"]
+
+    @pytest.mark.parametrize(
+        ("route", "headers", "status"),
+        [
+            ("comments-post-comment-ajax", {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}, 200),
+            ("comments-post-comment", {}, 302),
+        ],
+    )
+    def test_new_comment_stores_no_ip_address(self, client, post, comments_enabled, route, headers, status):
+        data = {
+            **get_form()(post).generate_security_data(),
+            "comment": "Synthetic comment without address",
+            "name": "Synthetic",
+            "email": "synthetic@example.com",
+            "title": "No IP",
+        }
+        response = client.post(reverse(route), data, REMOTE_ADDR="203.0.113.7", **headers)
+        assert response.status_code == status
+        assert get_comments_model().objects.get(comment=data["comment"]).ip_address is None
+
+    @pytest.mark.parametrize(
+        ("route", "headers", "status"),
+        [
+            ("comments-post-comment-ajax", {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}, 200),
+            ("comments-post-comment", {}, 302),
+        ],
+    )
+    @pytest.mark.parametrize(("hold", "expected_public"), [(True, False), ("True", True), (False, True), (None, True)])
+    def test_hold_without_spamfilter_setting(
+        self, client, post, comments_enabled, settings, route, headers, status, hold, expected_public
+    ):
+        if hold is None:
+            del settings.CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER
+        else:
+            settings.CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER = hold
+        data = {
+            **get_form()(post).generate_security_data(),
+            "comment": "Synthetic comment without a spam filter",
+            "name": "Synthetic",
+            "email": "synthetic@example.com",
+            "title": "Held",
+        }
+        assert SpamFilter.get_default() is None
+        with patch("cast.comments.receivers.default_moderator", new=Moderator(None)):
+            response = client.post(reverse(route), data, **headers)
+        assert response.status_code == status
+
+        comment = get_comments_model().objects.get(comment=data["comment"])
+        assert comment.is_public is expected_public
+        assert comment.is_removed is False
+        listing = Client().get(post.get_url())
+        assert (comment in listing.context["comment_list"]) is expected_public
+
+    @pytest.mark.parametrize(
+        ("route", "headers", "status"),
+        [
+            ("comments-post-comment-ajax", {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}, 200),
+            ("comments-post-comment", {}, 302),
+        ],
+    )
+    @pytest.mark.parametrize("stored_state", [(True, False), (False, False), (False, True), (True, True)])
+    def test_resubmission_is_a_new_comment(
+        self, client, post, comments_enabled, settings, route, headers, status, stored_state
+    ):
+        settings.CAST_COMMENTS_ALLOW_AUTHOR_EDITS = True
+        model = get_comments_model()
+        data = {
+            **get_form()(post).generate_security_data(),
+            "comment": "Synthetic comment posted twice",
+            "name": "Synthetic",
+            "email": "synthetic@example.com",
+            "title": "Twice",
+        }
+        assert client.post(reverse(route), data, **headers).status_code == status
+        stored = model.objects.get(comment=data["comment"])
+        # Moderated since; saved by an earlier version with an address.
+        model.objects.filter(pk=stored.pk).update(
+            ip_address="198.51.100.1", is_public=stored_state[0], is_removed=stored_state[1]
+        )
+
+        settings.CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER = True
+        other = Client()
+        other.force_login(UserFactory())
+        preview = other.post(
+            reverse("comments-post-comment-ajax"), {**data, "preview": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        )
+        assert preview.json()["comment_id"] != str(stored.pk)
+        with patch("cast.comments.receivers.default_moderator", new=Moderator(None)):
+            response = other.post(reverse(route), data, REMOTE_ADDR="203.0.113.7", **headers)
+
+        assert response.status_code == status
+        new = model.objects.exclude(pk=stored.pk).get(comment=data["comment"])
+        assert new.ip_address is None
+        assert (new.is_public, new.is_removed) == (False, False)  # held: no trained filter
+        if status == 200:
+            assert response.json()["comment_id"] == str(new.pk)
+        else:
+            assert f"c={new.pk}" in response["Location"]
+        stored.refresh_from_db()
+        assert (stored.is_public, stored.is_removed) == stored_state
+        assert stored.ip_address == "198.51.100.1"
+        assert stored.user_id is None
+        assert str(stored.pk) not in other.session.get("cast_owned_comments", [])
+
+    @pytest.mark.parametrize(
+        ("route", "headers", "status"),
+        [
+            ("comments-post-comment-ajax", {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}, 200),
+            ("comments-post-comment", {}, 302),
+        ],
+    )
+    def test_views_refuse_a_stored_comment_from_the_form(
+        self, client, post, comment, comments_enabled, settings, route, headers, status
+    ):
+        """A configured form whose duplicate check returns a stored row is refused before any side effect."""
+        settings.CAST_COMMENTS_ALLOW_AUTHOR_EDITS = True
+        stored = comment
+        before = (stored.user_id, stored.is_public, stored.is_removed, stored.comment)
+        data = {
+            **get_form()(post).generate_security_data(),
+            "comment": "Synthetic comment",
+            "name": "Synthetic",
+            "email": "synthetic@example.com",
+        }
+        moderator = Mock(spec=["allow", "moderate"])
+        with (
+            patch.object(get_form(), "check_for_duplicate_comment", side_effect=lambda new: stored),
+            patch("cast.comments.receivers.default_moderator", new=moderator),
+        ):
+            preview = client.post(
+                reverse("comments-post-comment-ajax"), {**data, "preview": "1"}, HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+            )
+            response = client.post(reverse(route), data, **headers)
+
+        assert preview.status_code == 400
+        assert response.status_code == 400
+        moderator.allow.assert_not_called()
+        assert not get_comments_model().objects.filter(comment=data["comment"]).exists()
+        stored.refresh_from_db()
+        assert (stored.user_id, stored.is_public, stored.is_removed, stored.comment) == before
+        assert str(stored.pk) not in client.session.get("cast_owned_comments", [])
+
+    @pytest.mark.parametrize(
+        ("route", "headers", "status"),
+        [
+            ("comments-post-comment-ajax", {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}, 200),
+            ("comments-post-comment", {}, 302),
+        ],
+    )
+    def test_views_keep_a_forms_get_comment_object_hook(self, client, post, comments_enabled, route, headers, status):
+        form_class = get_form()
+        original = form_class.get_comment_object
+
+        def with_title(self, *args, **kwargs):
+            comment = original(self, *args, **kwargs)
+            comment.title = "Set by the form"
+            return comment
+
+        data = {
+            **get_form()(post).generate_security_data(),
+            "comment": "Synthetic comment with a hook",
+            "name": "Synthetic",
+            "email": "synthetic@example.com",
+        }
+        with patch.object(form_class, "get_comment_object", with_title):
+            assert client.post(reverse(route), data, **headers).status_code == status
+        assert get_comments_model().objects.get(comment=data["comment"]).title == "Set by the form"
+
+    @pytest.mark.parametrize("invalid", ["preview", "errors"])
+    def test_non_ajax_preview_and_errors_render_without_saving(self, client, post, comments_enabled, invalid):
+        data = {
+            **get_form()(post).generate_security_data(),
+            "comment": "Synthetic preview",
+            "name": "Synthetic",
+            "email": "synthetic@example.com" if invalid == "preview" else "not-an-email",
+            "next": "/after/",
+        }
+        if invalid == "preview":
+            data["preview"] = "1"
+        before = get_comments_model().objects.count()
+
+        response = client.post(reverse("comments-post-comment"), data, REMOTE_ADDR="203.0.113.7")
+
+        assert response.status_code == 200
+        assert response.context["comment"] == "Synthetic preview"
+        assert response.context["next"] == "/after/"
+        assert response.context["form"].is_valid() is (invalid == "preview")
+        assert get_comments_model().objects.count() == before
+
+    def test_non_ajax_security_error_is_rejected(self, client, post, comments_enabled):
+        data = {
+            **get_form()(post).generate_security_data(),
+            "comment": "Synthetic comment",
+            "name": "Synthetic",
+            "email": "synthetic@example.com",
+            "security_hash": "0" * 40,
+        }
+        response = client.post(reverse("comments-post-comment"), data)
+        assert response.status_code == 400
+
+    @pytest.mark.parametrize(
+        ("route", "headers", "status"),
+        [
+            ("comments-post-comment-ajax", {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}, 200),
+            ("comments-post-comment", {}, 302),
+        ],
+    )
+    def test_resubmitted_reply_to_hidden_parent_is_rejected(
+        self, client, post, comments_enabled, settings, route, headers, status
+    ):
+        model = get_comments_model()
+        parent = model.objects.create(content_object=post, site_id=settings.SITE_ID, comment="Parent")
+        data = {
+            **get_form()(post).generate_security_data(),
+            "comment": "Synthetic reply posted twice",
+            "name": "Synthetic",
+            "email": "synthetic@example.com",
+            "parent": str(parent.pk),
+        }
+        assert client.post(reverse(route), data, **headers).status_code == status
+        model.objects.filter(pk=parent.pk).update(is_public=False)
+
+        response = client.post(reverse(route), data, **headers)
+
+        assert response.status_code == 400
+        assert model.objects.filter(comment=data["comment"]).count() == 1
 
     def test_add_new_comment_as_staff_includes_is_moderated(self, client, post, comments_enabled):
         staff_user = UserFactory()
@@ -271,6 +497,20 @@ class TestModeratorUsesCurrentSpamFilter:
         assert moderator.moderate(comment, None, None) is False
         assert comment.is_public
         assert not comment.is_removed
+
+    @pytest.mark.django_db
+    def test_hold_setting_defers_to_trained_filter(self, settings):
+        settings.CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER = True
+        moderator = Moderator(None)
+
+        comment = self.make_comment()
+        assert moderator.moderate(comment, None, None) is True
+        assert (comment.is_public, comment.is_removed) == (False, False)
+
+        self.make_filter("default", "ham")
+        comment = self.make_comment()
+        assert moderator.moderate(comment, None, None) is False
+        assert (comment.is_public, comment.is_removed) == (True, False)
 
     @pytest.mark.django_db
     def test_assigned_filter_is_kept_and_none_restores_lookup(self):

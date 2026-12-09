@@ -284,11 +284,14 @@ same-origin and size controls. Styleguide acquisition uses configured source and
 additional CDN origins, default private-address blocking, complete-response
 admission and per-invocation attempt limits (see :doc:`reference/settings`).
 
-The resolution check does not pin the connection to the validated address, so
-it is not by itself a complete defense against DNS rebinding. Before accepting
-attacker-controlled URLs, a future importer must extend the ``open_url``
-transport with connect-time address pinning and redirect revalidation, while
-retaining the policy checks above.
+With ``block_private_addresses`` enabled, ``fetch_bytes`` binds the connection
+to the addresses approved by that check: the host is not resolved again, so a
+second DNS answer (DNS rebinding) cannot send the request to a private address.
+The request keeps its host name for the ``Host`` header and, over HTTPS, for SNI
+and certificate verification, for IPv4 and IPv6 alike. Proxy environment
+variables (``http_proxy``, ``https_proxy``) do not apply to these fetches,
+because a proxy would resolve the host itself. Redirects stay refused; an
+importer that adds redirect support must revalidate and pin every target.
 
 API Architecture
 ----------------

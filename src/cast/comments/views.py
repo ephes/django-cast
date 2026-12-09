@@ -24,6 +24,7 @@ from django.http import (
 )
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
+from django.utils.html import escape
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 from django_comments import signals
@@ -65,6 +66,39 @@ def _notify_comment_observers(comment: BaseComment, request: HttpRequest) -> Non
         logger.warning("%d comment observer(s) failed after commit", failures)
 
 
+def _new_comment(form: CastCommentForm, request: HttpRequest) -> BaseComment | None:
+    """Build the unsaved comment for the current site from a valid form.
+
+    ``CastCommentForm`` turns off the stock same-day duplicate check, which
+    answers with a stored comment whenever the submitted author fields
+    (including the private email) and text match: that proves no authorship,
+    and re-saving the stored row would re-moderate it, reassign its user and
+    grant ownership to the submitter. A configured form that still returns a
+    stored comment is refused (``None``) before any side effect.
+    """
+    comment = form.get_comment_object(site_id=cast(Any, get_current_site(request)).id)
+    return comment if comment._state.adding else None
+
+
+STORED_COMMENT_REFUSED = "The comment form returned a stored comment; a post must create a new one."
+
+
+def _render_comment_preview(
+    request: HttpRequest, form: CastCommentForm, target: Any, next: str | None
+) -> HttpResponse:
+    """Render the stock preview/error page from the already validated form (never saves)."""
+    meta = target._meta
+    template_list = [
+        f"comments/{meta.app_label}_{meta.model_name}_preview.html",
+        f"comments/{meta.app_label}_preview.html",
+        f"comments/{meta.app_label}/{meta.model_name}/preview.html",
+        f"comments/{meta.app_label}/preview.html",
+        "comments/preview.html",
+    ]
+    context = {"comment": form.data.get("comment", ""), "form": form, "next": form.data.get("next", next)}
+    return render(request, template_list, context)
+
+
 @csrf_protect
 @require_POST
 def post_comment_ajax(request: HttpRequest, using: str | None = None) -> HttpResponse:
@@ -99,13 +133,18 @@ def post_comment_ajax(request: HttpRequest, using: str | None = None) -> HttpRes
         return CommentPostBadRequest(f"The comment form failed security verification: {form.security_errors()}")
 
     if is_preview:
-        comment = form.get_comment_object() if not form.errors else None
+        comment = _new_comment(form, request) if not form.errors else None
+        if comment is None and not form.errors:
+            return CommentPostBadRequest(STORED_COMMENT_REFUSED)
         return _ajax_result(request, form, "preview", comment, object_id=data.get("object_pk"))
     if form.errors:
         return _ajax_result(request, form, "post", object_id=data.get("object_pk"))
 
-    comment = form.get_comment_object()
-    comment.ip_address = request.META.get("REMOTE_ADDR", None)
+    comment = _new_comment(form, request)
+    if comment is None:
+        return CommentPostBadRequest(STORED_COMMENT_REFUSED)
+    # No client IP is stored (behind a reverse proxy REMOTE_ADDR is the proxy):
+    # ``ip_address`` keeps the model default, so new comments get NULL.
     if request.user.is_authenticated:
         comment.user = request.user
 
@@ -138,10 +177,7 @@ def post_comment_ajax(request: HttpRequest, using: str | None = None) -> HttpRes
             error = _validate_comment_parent(comment, parent)
             if error is not None:
                 return error
-            comment.save(using=using)
-        else:
-            comment.save(using=using)
-
+        comment.save(using=using)
         record_owned_comment(sender=comment.__class__, comment=comment, request=request)
         transaction.on_commit(lambda: _notify_comment_observers(comment, request), using=using)
     return _ajax_result(request, form, "post", comment, object_id=data.get("object_pk"))
@@ -279,7 +315,7 @@ def _parent_matches(content_type_id: int, object_pk: object, site_id: int, paren
 def _validate_locked_parent_for_target(
     target: Any, parent_id: str, site_id: int, using: str | None
 ) -> HttpResponse | None:
-    """Lock and validate a stock-post parent before the third-party view saves."""
+    """Lock and validate a non-Ajax reply parent before the post view saves."""
     comment_model = django_comments.get_model()
     try:
         parent = comment_model.objects.using(using).select_related(None).select_for_update().get(pk=parent_id)
@@ -391,12 +427,11 @@ def post_comment(request: HttpRequest, next: str | None = None, using: str | Non
     """Stock ``django_comments`` post view, overriding its URL.
 
     Current targets and reply parents are locked and checked after moderation,
-    before saving. The third-party view handles previews and invalid forms.
+    before saving. Previews and invalid forms render the stock preview templates
+    from the already validated form; only this view saves.
     This applies independently of author-edit support.
     CSRF and method checks are enforced on this wrapper before target resolution.
     """
-    from django_comments.views.comments import post_comment as stock_post_comment
-
     if "preview" not in request.POST:
         retry_after = comment_post_retry_after(request)
         if retry_after is not None:
@@ -416,12 +451,18 @@ def post_comment(request: HttpRequest, next: str | None = None, using: str | Non
         if not data.get("email", ""):
             data["email"] = request.user.email
     form = django_comments.get_form()(target, data=data)
-    if form.security_errors() or form.errors or "preview" in data:
-        return stock_post_comment(request, next=next, using=using)
+    if form.security_errors():
+        return CommentPostBadRequest(
+            f"The comment form failed security verification: {escape(str(form.security_errors()))}"
+        )
+    if form.errors or "preview" in data:
+        return _render_comment_preview(request, form, target, next)
 
     current_site = cast(Any, get_current_site(request))
-    comment = form.get_comment_object(site_id=current_site.id)
-    comment.ip_address = request.META.get("REMOTE_ADDR", None) or None
+    comment = _new_comment(form, request)
+    if comment is None:
+        return CommentPostBadRequest(STORED_COMMENT_REFUSED)
+    # No client IP is stored; see post_comment_ajax.
     if request.user.is_authenticated:
         comment.user = request.user
 

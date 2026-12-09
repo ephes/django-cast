@@ -64,6 +64,19 @@ CAST_COMMENTS_FIELD_CSS_CLASS
 CSS classes applied to comment form field containers. Defaults to
 ``"col-sm-10"``.
 
+.. _cast_comments_hold_without_spamfilter:
+
+CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER
+=====================================
+
+Whether the built-in moderator (``cast.moderation.Moderator``) holds new
+comments for approval while no trained spam filter exists. Defaults to
+``False``: without a trained filter, comments are published immediately. Set to
+the literal ``True`` to save them as non-public (``is_public = False``,
+``is_removed = False``) until staff approve them in the admin. Once a trained
+filter exists, it decides as before. Custom moderators ignore the setting. See
+:ref:`comments_moderation`.
+
 .. _cast_comments_allow_author_edits:
 
 CAST_COMMENTS_ALLOW_AUTHOR_EDITS
@@ -859,8 +872,10 @@ URL userinfo and redirects are refused.
 Non-global/private destinations are blocked by default. For trusted local demo
 sources only, ``CAST_STYLEGUIDE_REMOTE_ALLOW_PRIVATE = True`` disables that
 address check while retaining the explicit origin allowlist. This is separate
-from Voxhelm's trusted server policy. The DNS check does not pin connections;
-keep configured origins trusted (see :doc:`../architecture`).
+from Voxhelm's trusted server policy. With the address check on, the connection
+goes directly to the checked address, also against a DNS change between check
+and connect, and proxy environment variables are not used
+(see :doc:`../architecture`).
 
 One remote-media invocation permits at most 24 distinct attempted URLs, including
 failed pages and assets. It stops dispatching after 30 monotonic seconds;

@@ -23,6 +23,10 @@ from ..models.theme import get_template_base_dir_choices
 from ..renditions import RenditionFilters
 from .htmx_helpers import HtmxHttpRequest
 
+# Wagtail block ids are UUIDs; legacy blocks without an id render as "None".
+MAX_BLOCK_ID_LENGTH = 64
+BLOCK_ID_PATTERN = r"\A[A-Za-z0-9_-]+\Z"
+
 
 class CommaSeparatedIntegerField(forms.Field):
     def to_python(self, value: Any | None) -> list[int]:  # Any | None from super -> do not override
@@ -42,7 +46,9 @@ class CommaSeparatedIntegerField(forms.Field):
 class GalleryModalForm(forms.Form):
     image_pks = CommaSeparatedIntegerField()
     current_image_index = forms.IntegerField()
-    block_id = forms.CharField()
+    # Reflected into htmx attributes (``hx-trigger`` filters are evaluated as
+    # JavaScript) and into a query string, so only StreamField-style ids pass.
+    block_id = forms.RegexField(regex=BLOCK_ID_PATTERN, max_length=MAX_BLOCK_ID_LENGTH, strip=False)
     gallery_token = forms.CharField(max_length=MAX_GALLERY_TOKEN_LENGTH, strip=False)
 
     def clean(self) -> dict[str, Any]:

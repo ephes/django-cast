@@ -210,6 +210,7 @@ class TestCheckCastSettingTypes:
             ("CAST_COMMENTS_ENABLED", bool),
             ("CAST_COMMENTS_ALLOWED_TARGET_MODELS", list),
             ("CAST_COMMENTS_ALLOW_AUTHOR_EDITS", bool),
+            ("CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER", bool),
             ("CAST_CUSTOM_THEMES", list),
             ("CAST_FOLLOW_LINKS", dict),
             ("CAST_FILTERSET_FACETS", list),

@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from http.client import HTTPConnection, HTTPSConnection
 from ipaddress import ip_address
-from socket import SOCK_STREAM, getaddrinfo
+from socket import SOCK_STREAM, create_connection, getaddrinfo, socket
 from typing import TYPE_CHECKING, Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from urllib.request import (
+    HTTPHandler,
+    HTTPRedirectHandler,
+    HTTPSHandler,
+    ProxyHandler,
+    Request,
+    build_opener,
+    urlopen,
+)
 
 if TYPE_CHECKING:
     from http.client import HTTPMessage
@@ -83,8 +93,80 @@ class NoRedirectHandler(HTTPRedirectHandler):
         return None
 
 
-def open_url(request: Request, *, timeout: float, follow_redirects: bool = True) -> ReadableResponse:
-    """Open a request with explicit redirect behavior."""
+class _PinnedAddresses:
+    """Connect a request's host only to addresses that were resolved and approved before."""
+
+    def __init__(self, hostname: str, addresses: Sequence[str]) -> None:
+        self.hostname = hostname
+        self.addresses = tuple(addresses)
+
+    def create_connection(
+        self, address: tuple[str, int], timeout: Any = None, source_address: tuple[str, int] | None = None
+    ) -> socket:
+        host, port = address
+        if host.lower() != self.hostname or not self.addresses:
+            raise OSError("Connection target is not the approved fetch host.")
+        last_error: OSError | None = None
+        for approved in self.addresses:
+            try:
+                # A numeric host: create_connection does no further DNS lookup.
+                return create_connection((approved, port), timeout, source_address)
+            except OSError as exc:
+                last_error = exc
+        assert last_error is not None
+        raise last_error
+
+    def pin(self, connection: HTTPConnection) -> HTTPConnection:
+        # The connection keeps its host for the Host header and, over HTTPS, for
+        # SNI and certificate verification; only the socket goes to the address.
+        connection._create_connection = self.create_connection  # type: ignore[attr-defined]
+        return connection
+
+
+class _PinnedHTTPHandler(HTTPHandler):
+    def __init__(self, pinned: _PinnedAddresses) -> None:
+        super().__init__()
+        self.pinned = pinned
+
+    def http_open(self, req: Request) -> Any:
+        return self.do_open(lambda host, **kwargs: self.pinned.pin(HTTPConnection(host, **kwargs)), req)
+
+
+class _PinnedHTTPSHandler(HTTPSHandler):
+    def __init__(self, pinned: _PinnedAddresses) -> None:
+        super().__init__()
+        self.pinned = pinned
+
+    def https_open(self, req: Request) -> Any:
+        return self.do_open(
+            lambda host, **kwargs: self.pinned.pin(HTTPSConnection(host, **kwargs)),
+            req,
+            context=self._context,  # type: ignore[attr-defined]
+        )
+
+
+def open_url(
+    request: Request,
+    *,
+    timeout: float,
+    follow_redirects: bool = True,
+    pinned_addresses: Sequence[str] | None = None,
+) -> ReadableResponse:
+    """Open a request with explicit redirect behavior.
+
+    With ``pinned_addresses`` the connection goes directly (never through a
+    proxy from the environment) to one of those addresses instead of resolving
+    the request host again; redirects are then always refused.
+    """
+    if pinned_addresses is not None:
+        if follow_redirects:
+            # A redirect could leave the pinned HTTP(S) handlers (another host or scheme).
+            raise ValueError("Pinned fetches cannot follow redirects.")
+        pinned = _PinnedAddresses(urlsplit(request.full_url).hostname or "", pinned_addresses)
+        opener = build_opener(
+            ProxyHandler({}), _PinnedHTTPHandler(pinned), _PinnedHTTPSHandler(pinned), NoRedirectHandler
+        )
+        return opener.open(request, timeout=timeout)
     if follow_redirects:
         return urlopen(request, timeout=timeout)
     return build_opener(NoRedirectHandler).open(request, timeout=timeout)
@@ -112,14 +194,18 @@ def read_http_error_detail(exc: HTTPError, *, max_bytes: int) -> str:
     return f"{detail}{suffix}"
 
 
-def _require_public_addresses(hostname: str, port: int) -> None:
-    """Reject hosts resolving to any private or otherwise non-global address."""
+def _require_public_addresses(hostname: str, port: int) -> list[str]:
+    """Reject hosts resolving to any private or otherwise non-global address.
+
+    Returns the approved addresses so the connection can be bound to them.
+    """
     try:
         addresses = getaddrinfo(hostname, port, type=SOCK_STREAM)
     except OSError as exc:
         raise FetchError(f"Fetch URL host could not be resolved: {exc}") from exc
     if not addresses:
         raise FetchError("Fetch URL host did not resolve to an address.")
+    approved: list[str] = []
     for *_, sockaddr in addresses:
         address_text = str(sockaddr[0]).partition("%")[0]
         try:
@@ -128,10 +214,18 @@ def _require_public_addresses(hostname: str, port: int) -> None:
             raise FetchError("Fetch URL host resolved to an invalid address.") from exc
         if not address.is_global or address.is_multicast:
             raise FetchError("Fetch URL host resolved to a private or non-global address.")
+        if str(address) not in approved:
+            approved.append(str(address))
+    return approved
 
 
 def validate_fetch_url(url: str, *, policy: FetchPolicy) -> None:
     """Admit an HTTP(S) destination before dispatch or external reference use."""
+    _admit_fetch_url(url, policy=policy)
+
+
+def _admit_fetch_url(url: str, *, policy: FetchPolicy) -> list[str] | None:
+    """Admit a destination; return its approved addresses when private addresses are blocked."""
     parts = urlsplit(url)
     if parts.username is not None or parts.password is not None:
         raise FetchError("Fetch URL must not include userinfo.")
@@ -147,7 +241,8 @@ def validate_fetch_url(url: str, *, policy: FetchPolicy) -> None:
             port = parts.port
         except ValueError as exc:
             raise FetchError("Fetch URL has an invalid port.") from exc
-        _require_public_addresses(parts.hostname, port or (443 if parts.scheme.lower() == "https" else 80))
+        return _require_public_addresses(parts.hostname, port or (443 if parts.scheme.lower() == "https" else 80))
+    return None
 
 
 def fetch_bytes(
@@ -159,10 +254,17 @@ def fetch_bytes(
     data: bytes | None = None,
 ) -> bytes:
     """Fetch bounded bytes from an allowed HTTP(S) origin."""
-    validate_fetch_url(url, policy=policy)
+    # The connection is bound to the addresses approved here, so a second DNS
+    # answer (rebinding) cannot redirect it to a private address.
+    pinned_addresses = _admit_fetch_url(url, policy=policy)
     request = Request(url, data=data, headers=headers or {}, method=method)
     try:
-        with open_url(request, timeout=policy.timeout, follow_redirects=policy.follow_redirects) as response:
+        with open_url(
+            request,
+            timeout=policy.timeout,
+            follow_redirects=policy.follow_redirects,
+            pinned_addresses=pinned_addresses,
+        ) as response:
             if policy.require_complete_response:
                 if response.status != 200 or response.headers.get("Content-Range") is not None:
                     raise FetchError("Fetch requires a complete HTTP 200 response.")

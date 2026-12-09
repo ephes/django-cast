@@ -46,9 +46,46 @@ Features
 Security and hardening
 ~~~~~~~~~~~~~~~~~~~~~~
 
+- The gallery modal view only accepts ``block_id`` values made of letters,
+  digits, ``-`` and ``_`` (at most 64 characters) and answers anything else with
+  ``400``. The value is reflected into htmx attributes, where ``hx-trigger``
+  filters are evaluated as JavaScript, and into the modal's query strings. Real
+  Wagtail block IDs, and ``None`` for older blocks without an ID, keep working in
+  every theme.
+- Comments no longer store an IP address: new comments have
+  ``ip_address = None``. Behind a reverse proxy the stored value was the proxy's
+  address anyway. Existing comments keep their stored value.
+- New opt-in setting ``CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER``: with the literal
+  ``True``, the built-in moderator holds new comments as non-public for staff
+  approval while no trained spam filter exists. The default is unchanged
+  (publish). Approve legitimate held comments before training the first filter,
+  because training counts non-public comments as spam
+  (:ref:`CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER <cast_comments_hold_without_spamfilter>`).
+- ``cast.safe_fetch.fetch_bytes`` binds the connection to the addresses its
+  private-address check approved, so a DNS answer that changes between check and
+  connect (DNS rebinding) cannot reach a private address. The host name stays in
+  the ``Host`` header and in TLS SNI and certificate verification, for IPv4 and
+  IPv6. With the check on, proxy environment variables are no longer used for
+  these fetches (styleguide remote media). Callers and
+  ``CAST_STYLEGUIDE_REMOTE_ALLOW_PRIVATE`` are unchanged.
+
 Fixes
 ~~~~~
 
+- Comment posts no longer collapse a same-day duplicate into the stored
+  comment. ``django-contrib-comments`` answered a submission with the same
+  author fields and text with the stored row, and both post views then moderated
+  and saved it again, assigned the submitting user, recorded the submitting
+  browser as its owner for author edits and notified observers. The match
+  proves no authorship and compares the private email field, so it let a
+  submitter take over or confirm hidden comments and undo staff decisions.
+  Every submission is now a new comment, moderated like any other; staff can
+  remove a double post. A custom comment form that still answers with a stored
+  comment is refused with ``400``. The Ajax view also creates comments for the request's
+  current site, like the non-Ajax view, and the non-Ajax view renders previews
+  and form errors itself (same ``comments/preview.html`` templates and context)
+  instead of handing the request to the stock view, so only django-cast's save
+  path writes comments.
 - Gallery signatures stay correct when two transactions change the images of
   the same gallery at once on PostgreSQL. Previously the transaction that read
   the membership first could publish its stale signature last, so the

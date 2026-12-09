@@ -2,6 +2,7 @@ from typing import Any
 
 from django.http import HttpRequest
 
+from .comments import appsettings as comment_appsettings
 from .models import SpamFilter
 
 
@@ -43,6 +44,10 @@ class Moderator:
             predicted_label = "unknown"
         if predicted_label == "spam":
             comment.is_removed, comment.is_public = True, False
+            return True
+        if spamfilter is None and comment_appsettings.HOLD_WITHOUT_SPAMFILTER:
+            # Opt-in: without a trained filter, hold the comment for staff approval.
+            comment.is_removed, comment.is_public = False, False
             return True
         else:
             comment.is_removed, comment.is_public = False, True
