@@ -33,6 +33,15 @@ Features
   ``CAST_NEWSLETTER_SIGNUP_RATE_WINDOW``, the ``newsletter_cleanup`` management
   command, the ``{% newsletter_signup_form %}`` template tag and the
   ``cast.E014`` system check for an unknown newsletter task backend.
+- Editor API: stored ``paragraph`` blocks with inline image or oEmbed markup,
+  or with HTML that the read-side HTML parser rejects, are now read as
+  ``unsupported`` placeholders (``stored_type`` ``"paragraph"``) instead of
+  HTML that a write would reject. Sending the placeholder back keeps the
+  paragraph, its value and its block ID, from the base revision unchanged, so
+  clients can edit neighboring blocks of older posts. A ``paragraph``
+  placeholder that names an editable paragraph, a repeated placeholder and new
+  inline media in a submitted paragraph return validation errors
+  (:doc:`/reference/api`).
 
 Security and hardening
 ~~~~~~~~~~~~~~~~~~~~~~

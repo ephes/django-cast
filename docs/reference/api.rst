@@ -537,9 +537,12 @@ oEmbed features are excluded from API rich text, even if enabled in the admin;
 use the structured image/gallery/audio/video blocks with their permission and
 media checks. A submitted ``<embed>`` tag returns a field-specific validation
 error with code ``inline_embed`` rather than silently removing inline media. This also applies to
-resubmitting existing admin-authored paragraphs: move inline media to structured
-blocks before sending that section, or omit the section from PATCH. Rich-text
-conversion does not fetch remote embed providers.
+resubmitting the stored HTML of existing admin-authored paragraphs. GET returns
+such paragraphs as ``unsupported`` placeholders with ``stored_type``
+``"paragraph"`` (see below); send the placeholder back to keep the paragraph
+unchanged while editing its neighbors, or move the inline media to structured
+blocks in the Wagtail admin. Rich-text conversion does not fetch remote embed
+providers.
 
 Page/document links whose targets have been deleted retain their reference IDs
 on write, following Wagtail's broken-link behavior; a missing target does not
@@ -711,13 +714,31 @@ Stored body blocks that this API version cannot safely edit are returned as
 ``embed``, no-longer-configured custom blocks, configured custom blocks whose
 stored value can no longer be converted safely, and supported block types whose
 stored value cannot be represented as an editable authoring block, such as
-deleted or inaccessible media references, empty or malformed galleries, or
-malformed code blocks. To preserve one of these blocks while replacing a
+deleted or inaccessible media references, empty or malformed galleries,
+malformed code blocks, or ``paragraph`` blocks whose stored HTML contains
+inline image or oEmbed markup (``<embed>``), or HTML that the read-side
+HTML parser rejects (for example a numeric character reference with more digits
+than Python's integer conversion limit).
+Other stored paragraphs are returned as HTML even when write-time conversion
+would reject them (code ``invalid``); correct those in the Wagtail admin, or
+omit the section from PATCH. To preserve one of these blocks while replacing a
 section, send the placeholder back with the same ``stored_type`` and
 ``position``. The placeholder may move to a different index in the submitted
 section; ``position`` identifies the original stored block to preserve.
-Omitting a placeholder removes that stored block as part of the full-section
-replacement.
+The preserved block, including its value and StreamField ID, is copied from the
+revision selected by ``base_revision_id``; the placeholder carries no content
+of its own. Omitting a placeholder removes that stored block as part of the
+full-section replacement.
+
+Placeholder writes return ``400 validation_error`` at
+``<section>.<index>.value.position`` with code ``invalid`` when the position
+does not name a stored block in that section, or when a ``paragraph``
+placeholder names a stored paragraph that GET returns as editable HTML
+(editable paragraphs are never exposed as placeholders, so this catches stale
+or mistaken positions), and with code ``duplicate`` when two placeholders name the same
+position. A placeholder whose ``stored_type`` differs from the stored block
+returns ``invalid`` at ``value.stored_type``. New inline media in a
+``paragraph`` value is still rejected with ``inline_embed``.
 
 .. _editor_api_markdown:
 

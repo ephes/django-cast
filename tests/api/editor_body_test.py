@@ -1,3 +1,7 @@
+import json
+import sys
+from uuid import uuid4
+
 import pytest
 from django.contrib.auth.models import Group, Permission
 from django.test import override_settings
@@ -546,6 +550,181 @@ class TestOverviewToAuthorBlocks:
                 existing_section=existing,
             )
         assert excinfo.value.error_map["overview.0.value.position"][0]["code"] == "invalid"
+
+
+INLINE_IMAGE = '<p>Before</p><embed embedtype="image" id="999999" format="fullwidth" alt="Old image"/><p>After</p>'
+INLINE_MEDIA = '<embed embedtype="media" url="https://example.com/old-video"/><p>Caption</p>'
+INLINE_EMBED_ERROR = [{"code": "inline_embed", "message": "Use structured media blocks instead of inline embeds."}]
+
+
+class TestInlineMediaParagraphPlaceholders:
+    def test_inline_media_paragraph_is_read_as_placeholder(self):
+        internal = [
+            {"id": "plain", "type": "paragraph", "value": "<p>Plain</p>"},
+            {"id": "image", "type": "paragraph", "value": INLINE_IMAGE},
+            {"id": "upper", "type": "paragraph", "value": '<p>x</p><EMBED embedtype="media" url="https://e.x"/>'},
+        ]
+
+        assert overview_to_author_blocks(internal) == [
+            {"type": "paragraph", "value": "<p>Plain</p>", "existing_block_id": "plain"},
+            {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.1"}},
+            {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.2"}},
+        ]
+
+    def test_similar_inline_media_paragraphs_are_preserved_by_position(self, superuser):
+        # Two old paragraphs with identical markup differ only by stored position and ID.
+        existing = [
+            {"id": "first", "type": "paragraph", "value": INLINE_MEDIA},
+            {"id": "second", "type": "paragraph", "value": INLINE_MEDIA},
+            {"id": "third", "type": "paragraph", "value": INLINE_IMAGE},
+        ]
+        submitted = [
+            {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.2"}},
+            {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.1"}},
+            {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.0"}},
+        ]
+
+        preserved = author_blocks_to_overview(submitted, user=superuser, existing_section=existing)
+
+        assert preserved == existing[::-1]
+
+    def test_uninspectable_stored_paragraph_is_preserved_as_placeholder(self, superuser):
+        # HTMLParser refuses numeric character references beyond Python's int digit limit.
+        overlong = "<p>&#" + "9" * 5000 + ";</p>"
+        existing = [{"id": "overlong", "type": "paragraph", "value": overlong}]
+        placeholder = {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.0"}}
+        limit = sys.get_int_max_str_digits()
+        sys.set_int_max_str_digits(4300)
+        try:
+            assert overview_to_author_blocks(existing) == [placeholder]
+            assert author_blocks_to_overview([placeholder], user=superuser, existing_section=existing) == existing
+            with pytest.raises(EditorValidationError) as excinfo:
+                author_blocks_to_overview([{"type": "paragraph", "value": overlong}], user=superuser)
+        finally:
+            sys.set_int_max_str_digits(limit)
+        assert excinfo.value.error_map["overview.0.value"][0]["code"] == "invalid"
+
+    def test_placeholder_errors(self, superuser):
+        existing = [
+            {"id": "media", "type": "paragraph", "value": INLINE_MEDIA},
+            {"id": "plain", "type": "paragraph", "value": "<p>Plain neighbor</p>"},
+        ]
+        placeholder = {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.0"}}
+
+        # A position naming an editable paragraph would silently copy the neighbor.
+        with pytest.raises(EditorValidationError) as excinfo:
+            author_blocks_to_overview(
+                [{"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.1"}}],
+                user=superuser,
+                existing_section=existing,
+            )
+        assert excinfo.value.error_map == {
+            "overview.0.value.position": [
+                {"code": "invalid", "message": "Unsupported placeholder position does not name a preserved block."}
+            ]
+        }
+
+        with pytest.raises(EditorValidationError) as excinfo:
+            author_blocks_to_overview(
+                [{"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.2"}}],
+                user=superuser,
+                existing_section=existing,
+            )
+        assert excinfo.value.error_map["overview.0.value.position"][0]["code"] == "invalid"
+
+        with pytest.raises(EditorValidationError) as excinfo:
+            author_blocks_to_overview([placeholder, placeholder], user=superuser, existing_section=existing)
+        assert excinfo.value.error_map == {
+            "overview.1.value.position": [
+                {"code": "duplicate", "message": "Unsupported placeholder position is already preserved."}
+            ]
+        }
+
+        # Resubmitting the stored markup, or new inline media, stays a write-side rejection.
+        with pytest.raises(EditorValidationError) as excinfo:
+            author_blocks_to_overview(
+                [placeholder, {"type": "paragraph", "value": INLINE_MEDIA}],
+                user=superuser,
+                existing_section=existing,
+            )
+        assert excinfo.value.error_map == {"overview.1.value": INLINE_EMBED_ERROR}
+
+        with pytest.raises(EditorValidationError) as excinfo:
+            author_blocks_to_overview(
+                [{"type": "paragraph", "value": INLINE_MEDIA, "existing_block_id": "media"}],
+                user=superuser,
+                existing_section=existing,
+            )
+        assert excinfo.value.error_map == {"overview.0.value": INLINE_EMBED_ERROR}
+
+
+@pytest.mark.django_db
+class TestInlineMediaParagraphPatch:
+    def _post(self, blog, admin_user, ids):
+        overview = [
+            {"id": ids[0], "type": "paragraph", "value": INLINE_IMAGE},
+            {"id": ids[1], "type": "paragraph", "value": "<p>Neighbor</p>"},
+            {"id": ids[2], "type": "paragraph", "value": INLINE_MEDIA},
+        ]
+        post = PostFactory(
+            parent=blog,
+            owner=admin_user,
+            title="Old inline media",
+            slug="old-inline-media",
+            live=False,
+            body=json.dumps([{"type": "overview", "value": overview}]),
+        )
+        post.save_revision(user=admin_user)
+        return post, overview
+
+    def test_neighbor_edit_keeps_old_paragraph_unchanged(self, api_client, blog, admin_user):
+        ids = [str(uuid4()) for _ in range(3)]
+        post, overview = self._post(blog, admin_user, ids)
+        api_client.force_authenticate(user=admin_user)
+        url = reverse("cast:api:editor_post_detail", kwargs={"pk": post.pk})
+        before = api_client.get(url).json()
+        assert before["overview"] == [
+            {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.0"}},
+            {"type": "paragraph", "value": "<p>Neighbor</p>", "existing_block_id": ids[1]},
+            {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.2"}},
+        ]
+
+        edited = [dict(block) for block in before["overview"]]
+        edited[1]["value"] = "<p>Neighbor, edited</p>"
+        edited.append({"type": "paragraph", "value": "<p>New closing line</p>"})
+        response = api_client.patch(
+            url, {"base_revision_id": before["latest_revision_id"], "overview": edited}, format="json"
+        )
+
+        assert response.status_code == 200, response.content
+        stored = Post.objects.get(pk=post.pk).get_latest_revision_as_object().body.raw_data[0]["value"]
+        assert stored[0] == overview[0]
+        assert stored[2] == overview[2]
+        assert stored[1] == {"id": ids[1], "type": "paragraph", "value": "<p>Neighbor, edited</p>"}
+        assert block_values(stored[3:]) == [{"type": "paragraph", "value": "<p>New closing line</p>"}]
+        assert response.json()["overview"][:3] == [before["overview"][0], edited[1], before["overview"][2]]
+
+    def test_invalid_placeholders_save_nothing(self, api_client, blog, admin_user):
+        post, _ = self._post(blog, admin_user, [str(uuid4()) for _ in range(3)])
+        api_client.force_authenticate(user=admin_user)
+        url = reverse("cast:api:editor_post_detail", kwargs={"pk": post.pk})
+        before = api_client.get(url).json()
+        revision_count = post.revisions.count()
+        first = before["overview"][0]
+        wrong_position = {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.1"}}
+        cases = [
+            ([wrong_position], "overview.0.value.position", "invalid"),
+            ([first, first], "overview.1.value.position", "duplicate"),
+            ([first, {"type": "paragraph", "value": INLINE_MEDIA}], "overview.1.value", "inline_embed"),
+        ]
+        for overview, path, code in cases:
+            response = api_client.patch(
+                url, {"base_revision_id": before["latest_revision_id"], "overview": overview}, format="json"
+            )
+            assert response.status_code == 400, response.content
+            assert [error["code"] for error in response.json()["errors"][path]] == [code]
+        assert post.revisions.count() == revision_count
+        assert api_client.get(url).json()["overview"] == before["overview"]
 
 
 class TestEditorPostCreate:

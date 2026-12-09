@@ -71,6 +71,24 @@ class _RichTextInput(HTMLParser):
             self.block_keys.add(key)
 
 
+def stored_rich_text_needs_placeholder(source: str) -> bool:
+    """Return whether stored rich text has inline ``<embed>`` markup or cannot be inspected.
+
+    Writes reject both cases (``inline_embed`` or ``invalid``), so reads must not
+    offer them as editable HTML; parse failures must not break the read either.
+    """
+    parser = _RichTextInput()
+    try:
+        parser.feed(source)
+        parser.close()
+    except _InlineEmbedError:
+        return True
+    except _RICH_TEXT_INPUT_ERRORS as exc:
+        _log_conversion_failure("Stored rich text cannot be inspected", exc)
+        return True
+    return False
+
+
 def _rich_text_features(block: blocks.RichTextBlock) -> list[str]:
     features = block.features
     if features is None:

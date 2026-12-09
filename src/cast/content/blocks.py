@@ -16,7 +16,7 @@ from cast.post_body_blocks import configured_content_blocks, default_content_blo
 from .errors import ErrorCollector, flatten_django_validation_error
 from .identities import unique_identities, valid_identity
 from .media_refs import MediaResolution, get_choosable_audio, get_choosable_image, get_choosable_video
-from .richtext import sanitize_block_value
+from .richtext import sanitize_block_value, stored_rich_text_needs_placeholder
 
 CUSTOM_AUTHOR_MAX_DEPTH = 32
 CUSTOM_AUTHOR_MAX_NODES = 10000
@@ -161,8 +161,17 @@ class ParagraphConverter:
             return None
         return self.block.get_prep_value(cleaned)
 
-    def to_author(self, value: Any, *, ctx: ConversionContext) -> Any:
+    def to_author(self, value: Any, *, ctx: ConversionContext) -> Any | Unsupported:
+        # Writes reject inline embeds, so expose such stored paragraphs as
+        # placeholders that clients can send back to keep them unchanged.
+        if is_placeholder_paragraph(value):
+            return UNSUPPORTED
         return value
+
+
+def is_placeholder_paragraph(value: Any) -> bool:
+    """Return whether a stored paragraph is read as an ``unsupported`` placeholder."""
+    return isinstance(value, str) and stored_rich_text_needs_placeholder(value)
 
 
 @dataclass(frozen=True)

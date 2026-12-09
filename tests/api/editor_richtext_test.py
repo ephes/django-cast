@@ -314,7 +314,9 @@ def test_deleted_page_and_document_links_survive_api_writes(api_client, blog, po
 
 
 @pytest.mark.django_db
-def test_resubmitting_existing_inline_media_is_rejected_without_data_loss(api_client, blog, admin_user):
+def test_existing_inline_media_round_trips_as_placeholder_and_raw_resubmission_is_rejected(
+    api_client, blog, admin_user
+):
     html = '<embed embedtype="image" id="999999" format="fullwidth" alt="Existing image"/>'
     post = PostFactory(
         parent=blog,
@@ -327,10 +329,13 @@ def test_resubmitting_existing_inline_media_is_rejected_without_data_loss(api_cl
     api_client.force_authenticate(user=admin_user)
     detail_url = reverse("cast:api:editor_post_detail", kwargs={"pk": post.pk})
     original = api_client.get(detail_url).json()
+    assert original["overview"] == [
+        {"type": "unsupported", "value": {"stored_type": "paragraph", "position": "overview.0"}}
+    ]
     revision_count = post.revisions.count()
     response = api_client.patch(
         detail_url,
-        {"base_revision_id": original["latest_revision_id"], "overview": original["overview"]},
+        {"base_revision_id": original["latest_revision_id"], "overview": [{"type": "paragraph", "value": html}]},
         format="json",
     )
     assert response.status_code == 400, response.content
@@ -340,10 +345,21 @@ def test_resubmitting_existing_inline_media_is_rejected_without_data_loss(api_cl
         ]
     }
     assert post.revisions.count() == revision_count
-    assert api_client.get(detail_url).json()["overview"] == original["overview"]
+    # GET-to-PATCH sends the placeholder back and keeps the stored paragraph unchanged.
+    response = api_client.patch(
+        detail_url,
+        {"base_revision_id": original["latest_revision_id"], "overview": original["overview"]},
+        format="json",
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["overview"] == original["overview"]
+    draft = Post.objects.get(pk=post.pk).get_latest_revision_as_object()
+    assert draft.body.raw_data[0]["value"][0]["value"] == html
     # Omitted sections retain their historical contents, as the write-time contract promises.
     response = api_client.patch(
-        detail_url, {"base_revision_id": original["latest_revision_id"], "title": "Metadata only"}, format="json"
+        detail_url,
+        {"base_revision_id": response.json()["latest_revision_id"], "title": "Metadata only"},
+        format="json",
     )
     assert response.status_code == 200, response.content
     assert response.json()["overview"] == original["overview"]

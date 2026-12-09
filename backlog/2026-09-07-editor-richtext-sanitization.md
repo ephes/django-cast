@@ -148,7 +148,9 @@ Opus 5 round 3 returned only three Suggestions (zero Critical/Warning findings):
   OPTIONS, proving the built-in paragraph respects configured blockquote/code
   features. Accepted and added to the existing feature-resolution regression.
 
-The two deferred authoring enhancements are tracked in `BACKLOG.md`. Stop the
+The two deferred authoring enhancements are tracked in `BACKLOG.md`. The inline-media paragraph placeholder was implemented on 2026-12-09: reads expose
+such paragraphs as `unsupported` placeholders, and a `paragraph` placeholder resolves only to a stored
+paragraph that still contains inline media. Stop the
 review loop at diminishing returns: all accepted Critical/Warning findings
 from the consultation and implementation reviews are resolved; the remaining
 items are optional authoring improvements. This is an advisory outcome, not a

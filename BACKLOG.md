@@ -152,14 +152,6 @@ This is the canonical planning backlog for django-cast. Keep it small and action
     let `HtmlField` tolerate missing serializer context, and add editor schedule input only if a client needs it.
     Upstream reports for the recorded v3 gaps need separate confirmation before filing.
 
-- [ ] Editor API preservation of paragraphs containing inline media
-  - Related design:
-    [backlog/2026-09-07-editor-richtext-sanitization.md](backlog/2026-09-07-editor-richtext-sanitization.md)
-  - Scope: consider exposing existing paragraphs with inline media as unsupported placeholders, so clients can
-    preserve them while editing neighboring blocks. New inline embeds remain rejected by the write API.
-  - Done when: the read/preservation contract is specified and tested without allowing clients to forge or change
-    preserved content or bypass sanitization on new writes.
-
 - [ ] Editor API remote media import safety design
   - PRD:
     [backlog/2026-06-19-programmatic-content-editing-api.md](backlog/2026-06-19-programmatic-content-editing-api.md)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .blocks import ConversionContext
+from .blocks import ConversionContext, is_placeholder_paragraph
 from .errors import ErrorCollector
 
 
@@ -61,6 +61,15 @@ def resolve_placeholder(
             f"{path}.value.stored_type",
             "invalid",
             "Unsupported placeholder does not match the stored block.",
+        )
+        return None, None
+    if stored_type == "paragraph" and not is_placeholder_paragraph(existing_block.get("value")):
+        # Editable paragraphs are never exposed as placeholders; refusing them
+        # keeps a stale or mistaken position from silently copying a neighbor.
+        errors.add(
+            f"{path}.value.position",
+            "invalid",
+            "Unsupported placeholder position does not name a preserved block.",
         )
         return None, None
     return dict(existing_block), existing_index
