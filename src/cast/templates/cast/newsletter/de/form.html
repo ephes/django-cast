@@ -1,0 +1,22 @@
+<form class="cast-newsletter-form" method="post" action="{{ subscribe_url }}">
+  {% csrf_token %}
+  <p>
+    <label for="cast-newsletter-email">E-Mail-Adresse</label>
+    <input type="email" name="email" id="cast-newsletter-email" autocomplete="email" maxlength="254" required value="{{ form.email.value|default:'' }}">
+  </p>
+  {% for error in form.email.errors %}
+    <p class="cast-newsletter-error" role="alert">{{ error }}</p>
+  {% endfor %}
+  <div hidden>
+    <label for="cast-newsletter-topic">Dieses Feld bitte leer lassen</label>
+    <input type="text" name="topic" id="cast-newsletter-topic" tabindex="-1" autocomplete="off">
+  </div>
+  <p><button type="submit">Abonnieren</button></p>
+  <p class="cast-newsletter-note">
+    Nach dem Absenden kommt eine E-Mail mit einem Link, der die Anmeldung bestätigt. Danach gibt es nur dann
+    Post, wenn {% if blog.is_podcast %}eine neue Folge{% else %}ein neuer Beitrag{% endif %} erschienen ist.
+    Jede Mail enthält einen Abmeldelink, der mit einem Klick funktioniert. Öffnungen und Klicks werden nicht
+    gemessen.
+    {% if privacy_url %}<a href="{{ privacy_url }}">Datenschutzerklärung</a>{% endif %}
+  </p>
+</form>

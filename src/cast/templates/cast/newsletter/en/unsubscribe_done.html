@@ -1,0 +1,9 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}You are unsubscribed{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>You are unsubscribed</h1>
+  <p>You will not get any more newsletters{% if blog %} from {{ blog.title }}{% endif %}.</p>
+  {% if blog_url %}<p><a href="{{ blog_url }}">Back to {{ blog.title }}</a></p>{% endif %}
+{% endblock newsletter_content %}

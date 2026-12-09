@@ -1,0 +1,11 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}Newsletter abbestellen – {{ blog.title }}{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>Newsletter abbestellen</h1>
+  <p>Soll der Newsletter von {{ blog.title }} nicht mehr kommen?</p>
+  <form method="post" action="{{ unsubscribe_url }}">
+    <p><button type="submit">Abbestellen</button></p>
+  </form>
+{% endblock newsletter_content %}

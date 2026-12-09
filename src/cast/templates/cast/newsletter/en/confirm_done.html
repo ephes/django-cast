@@ -1,0 +1,13 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}Subscription confirmed – {{ blog.title }}{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>Subscription confirmed</h1>
+  <p>
+    Thank you! From now on you get an email when {{ blog.title }} publishes
+    {% if blog.is_podcast %}a new episode{% else %}a new post{% endif %}. You can unsubscribe at any time
+    with the link at the end of every mail.
+  </p>
+  <p><a href="{{ blog_url }}">Back to {{ blog.title }}</a></p>
+{% endblock newsletter_content %}

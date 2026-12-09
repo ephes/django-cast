@@ -1,0 +1,13 @@
+{% autoescape off %}Hallo,
+
+diese E-Mail-Adresse wurde für den Newsletter von {{ blog.title }} ({{ blog_url }}) eingetragen.
+
+Zum Bestätigen bitte diesen Link öffnen und dort auf „Ja, anmelden“ klicken:
+
+{{ confirm_url }}
+
+Der Link ist {{ pending_days }} Tage gültig. Wer sich nicht selbst angemeldet hat, kann diese Mail einfach ignorieren: Ohne Bestätigung kommt keine weitere Mail, und die Adresse wird automatisch gelöscht.
+{% if imprint_url %}
+Impressum: {{ imprint_url }}{% endif %}{% if privacy_url %}
+Datenschutzerklärung: {{ privacy_url }}{% endif %}
+{% endautoescape %}

@@ -1,0 +1,12 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}Newsletter – {{ blog.title }}{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>Newsletter – {{ blog.title }}</h1>
+  <p>Get an email when {{ blog.title }} publishes {% if blog.is_podcast %}a new episode{% else %}a new post{% endif %}.</p>
+  {% if rate_limited %}
+    <p class="cast-newsletter-error" role="alert">There were too many signups from your network. Please try again later.</p>
+  {% endif %}
+  {% include "cast/newsletter/en/form.html" %}
+{% endblock newsletter_content %}

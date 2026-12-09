@@ -1,0 +1,9 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}Der Newsletter ist abbestellt{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>Der Newsletter ist abbestellt</h1>
+  <p>Es kommen keine weiteren Newsletter{% if blog %} von {{ blog.title }}{% endif %}.</p>
+  {% if blog_url %}<p><a href="{{ blog_url }}">Zurück zu {{ blog.title }}</a></p>{% endif %}
+{% endblock newsletter_content %}

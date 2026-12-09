@@ -1,0 +1,12 @@
+{% autoescape off %}{{ post.title }}
+
+{% if teaser %}{{ teaser }}
+
+{% endif %}{% if is_episode %}Listen to the episode{% else %}Read the post{% endif %}: {{ post_url }}
+
+--
+You get this mail because you subscribed to the newsletter of {{ blog.title }} ({{ blog_url }}).
+Unsubscribe with one click: {{ unsubscribe_url }}{% if imprint_url %}
+Imprint: {{ imprint_url }}{% endif %}{% if privacy_url %}
+Privacy policy: {{ privacy_url }}{% endif %}
+{% endautoescape %}

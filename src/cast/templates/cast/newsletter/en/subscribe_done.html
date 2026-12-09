@@ -1,0 +1,13 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}Please check your inbox – {{ blog.title }}{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>Please check your inbox</h1>
+  <p>
+    If this address is not subscribed yet, we have just sent it an email with a confirmation link.
+    Your subscription starts only after you have confirmed it. The link is valid for {{ pending_days }} days.
+  </p>
+  <p>No mail? Look in the spam folder, or sign up again in a few minutes.</p>
+  <p><a href="{{ blog_url }}">Back to {{ blog.title }}</a></p>
+{% endblock newsletter_content %}

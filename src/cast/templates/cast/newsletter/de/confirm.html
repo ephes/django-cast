@@ -1,0 +1,13 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}Anmeldung bestätigen – {{ blog.title }}{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>Anmeldung bestätigen</h1>
+  <p>Soll der Newsletter von {{ blog.title }} an {{ subscriber.email }} gehen?</p>
+  <form method="post" action="{{ confirm_url }}">
+    {% csrf_token %}
+    <p><button type="submit">Ja, anmelden</button></p>
+  </form>
+  <p class="cast-newsletter-note">Wer sich nicht selbst angemeldet hat, kann diese Seite einfach schließen. Dann wird nichts verschickt.</p>
+{% endblock newsletter_content %}

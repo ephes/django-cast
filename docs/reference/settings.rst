@@ -17,6 +17,8 @@ deployment uses a supported Wagtail version and the startup warning is resolved.
 ``cast.E012`` means ``CAST_VOXHELM_API_BASE`` is not an absolute ``http(s)`` URL
 or contains user info, a query string or a fragment.
 ``cast.E013`` identifies an invalid nested Podlove theme mapping by setting path.
+``cast.E014`` means ``CAST_NEWSLETTER_TASK_BACKEND`` names a backend that is
+missing from ``settings.TASKS``, so queueing a newsletter would fail.
 
 ********
 Comments
@@ -177,6 +179,68 @@ CAST_COMMENTS_POST_RATE_WINDOW
 The length, in seconds, of the sliding window used by
 ``CAST_COMMENTS_POST_RATE_LIMIT``. Defaults to ``600`` and must be a positive
 integer.
+
+.. _newsletter_settings_reference:
+
+**********
+Newsletter
+**********
+
+These settings apply to all sites. The sender, the sending mode, the language
+and the on/off switch are per-site settings in the Wagtail admin; see
+:doc:`/features/newsletter`.
+
+.. _cast_newsletter_mailer:
+
+CAST_NEWSLETTER_MAILER
+======================
+
+The email backend used for confirmation mails and newsletters, if it should
+differ from the one the rest of the project uses. Defaults to ``None``, the
+project's default backend.
+
+* In a project that configures mail with Django 6.1's ``MAILERS`` setting, this
+  is the alias of one of the mailers, for example ``"newsletter"``.
+* In a project that uses ``EMAIL_BACKEND``, this is the dotted path of an
+  email backend, for example ``"anymail.backends.mailgun.EmailBackend"``.
+
+.. _cast_newsletter_task_backend:
+
+CAST_NEWSLETTER_TASK_BACKEND
+============================
+
+Name of the ``settings.TASKS`` backend that sends mailings and confirmation
+mails. Defaults to ``"default"``. ``python manage.py check`` reports ``cast.E014`` when the name
+is not configured.
+
+.. _cast_newsletter_pending_days:
+
+CAST_NEWSLETTER_PENDING_DAYS
+============================
+
+Number of days a signup can be confirmed. Defaults to ``7``. Older unconfirmed
+signups are rejected and deleted.
+
+.. _cast_newsletter_signup_rate_limit:
+
+CAST_NEWSLETTER_SIGNUP_RATE_LIMIT
+=================================
+
+The maximum number of signups one client address may submit within
+``CAST_NEWSLETTER_SIGNUP_RATE_WINDOW`` seconds. Defaults to ``5``; ``0``
+disables the limit. Further signups are answered with ``429``. The client
+address and the cache follow the same rules as
+:ref:`CAST_COMMENTS_POST_RATE_LIMIT <cast_comments_post_rate_limit>`: set
+``REST_FRAMEWORK["NUM_PROXIES"]`` behind a reverse proxy and use a cache that
+all worker processes share. A cache error refuses the signup.
+
+.. _cast_newsletter_signup_rate_window:
+
+CAST_NEWSLETTER_SIGNUP_RATE_WINDOW
+==================================
+
+The length, in seconds, of the window used by
+``CAST_NEWSLETTER_SIGNUP_RATE_LIMIT``. Defaults to ``3600``.
 
 **********
 Pagination

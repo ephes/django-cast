@@ -36,19 +36,24 @@ from wagtail.snippets.views.snippets import (
     SnippetViewSet,
 )
 
-from .admin_urls import audio, contributors, transcript, video, voxhelm
+from .admin_urls import audio, contributors, newsletter, transcript, video, voxhelm
 from .image_operations import TransformColorspaceToSrgbOperation
 from .models import (
     Audio,
     Contributor,
     Episode,
+    NewsletterSubscriber,
+    Post,
     Transcript,
     TranscriptGlossaryTerm,
     Video,
     get_podcast_transcript_language,
 )
+from .newsletter.mail import enabled_newsletter_site_for
+from .newsletter.sending import blog_for_post
 from .transcripts.generation_status import get_transcript_generation_status_context
 from .transcripts.glossary import has_common_words
+from .views.newsletter_admin import user_can_send_newsletter
 from .views.voxhelm import VoxhelmSettingsEditView, user_can_generate_transcript_for_episode
 from .voxhelm import voxhelm_configured
 
@@ -80,6 +85,7 @@ def register_admin_urls() -> list:
         path("contributors/", include((contributors, "cast-contributors"), namespace="cast-contributors")),
         path("transcript/", include((transcript, "cast-transcript"), namespace="cast-transcript")),
         path("voxhelm/", include((voxhelm, "cast-voxhelm"), namespace="cast-voxhelm")),
+        path("newsletter/", include((newsletter, "cast-newsletter"), namespace="cast-newsletter")),
     ]
 
 
@@ -322,6 +328,47 @@ class GenerateEpisodeTranscriptMenuItem(ActionMenuItem):
 @hooks.register("register_page_action_menu_item")
 def register_generate_episode_transcript_menu_item() -> GenerateEpisodeTranscriptMenuItem:
     return GenerateEpisodeTranscriptMenuItem(order=70)
+
+
+class NewsletterSubscriberViewSet(SnippetViewSet):
+    """Newsletter subscribers per blog: look up, block or delete addresses."""
+
+    model = NewsletterSubscriber
+    icon = "mail"
+    menu_label = _("Newsletter subscribers")
+    add_to_admin_menu = True
+    menu_order = 220
+    list_display = ["email", "blog", "status", "created", "confirmed_at"]
+    list_filter = ["blog", "status"]
+    search_fields = ["email"]
+
+
+register_snippet(NewsletterSubscriberViewSet)
+
+
+class PostNewsletterMenuItem(ActionMenuItem):
+    """Link from a post's editor to its newsletter page (send, test mail, status)."""
+
+    label = _("Newsletter")
+    name = "action-newsletter"
+    icon_name = "mail"
+
+    def is_shown(self, context: Mapping[str, Any]) -> bool:
+        page = context.get("page")
+        if context.get("view") != "edit" or not isinstance(page, Post):
+            return False
+        blog = blog_for_post(page)
+        if blog is None or enabled_newsletter_site_for(blog) is None:
+            return False
+        return user_can_send_newsletter(context["request"], page)
+
+    def get_url(self, parent_context: Mapping[str, Any]) -> str:
+        return reverse("cast-newsletter:post", args=(parent_context["page"].pk,))
+
+
+@hooks.register("register_page_action_menu_item")
+def register_post_newsletter_menu_item() -> PostNewsletterMenuItem:
+    return PostNewsletterMenuItem(order=75)
 
 
 class PageLinkHandlerWithCache(PageLinkHandler):

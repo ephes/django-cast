@@ -7,9 +7,28 @@ Upgrade actions
 - Refresh your application's lockfile when upgrading django-cast. The minimum
   Django versions are 5.2.20 on the 5.2 line, 6.0.11 on 6.0, and 6.1.4 on 6.1.
   These include the `December security fixes <https://www.djangoproject.com/weblog/2026/dec/02/security-releases/>`_.
+- Run ``python manage.py migrate``: migration ``cast.0095`` adds the newsletter
+  tables. The newsletter stays off until a site enables it, and no new package
+  or setting is required.
 
 Features
 ~~~~~~~~
+
+- Email newsletter for blogs and podcasts (:doc:`/features/newsletter`).
+  Visitors sign up per blog with double opt-in; every mail has a one-click
+  unsubscribe link and the ``List-Unsubscribe``/``List-Unsubscribe-Post``
+  headers; there is no open or click tracking. Editors send a post from its
+  **Newsletter** action in the Wagtail editor (with a test mail), or a site
+  sends automatically on first publication; either way a post is mailed at most
+  once. Sending uses only Django's mail API, so any email backend works
+  (SMTP, django-anymail, your own) and django-cast gains no dependency. The
+  sender, the sending mode and the language are per-site settings; all texts
+  are templates with German and English defaults.
+- New settings ``CAST_NEWSLETTER_MAILER``, ``CAST_NEWSLETTER_TASK_BACKEND``,
+  ``CAST_NEWSLETTER_PENDING_DAYS``, ``CAST_NEWSLETTER_SIGNUP_RATE_LIMIT`` and
+  ``CAST_NEWSLETTER_SIGNUP_RATE_WINDOW``, the ``newsletter_cleanup`` management
+  command, the ``{% newsletter_signup_form %}`` template tag and the
+  ``cast.E014`` system check for an unknown newsletter task backend.
 
 Security and hardening
 ~~~~~~~~~~~~~~~~~~~~~~

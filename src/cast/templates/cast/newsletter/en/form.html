@@ -1,0 +1,21 @@
+<form class="cast-newsletter-form" method="post" action="{{ subscribe_url }}">
+  {% csrf_token %}
+  <p>
+    <label for="cast-newsletter-email">Email address</label>
+    <input type="email" name="email" id="cast-newsletter-email" autocomplete="email" maxlength="254" required value="{{ form.email.value|default:'' }}">
+  </p>
+  {% for error in form.email.errors %}
+    <p class="cast-newsletter-error" role="alert">{{ error }}</p>
+  {% endfor %}
+  <div hidden>
+    <label for="cast-newsletter-topic">Please leave this field empty</label>
+    <input type="text" name="topic" id="cast-newsletter-topic" tabindex="-1" autocomplete="off">
+  </div>
+  <p><button type="submit">Subscribe</button></p>
+  <p class="cast-newsletter-note">
+    You will get an email with a link to confirm your subscription. After that we only write when
+    {% if blog.is_podcast %}a new episode{% else %}a new post{% endif %} is out. Every mail has a one-click
+    unsubscribe link, and we do not track opens or clicks.
+    {% if privacy_url %}<a href="{{ privacy_url }}">Privacy policy</a>{% endif %}
+  </p>
+</form>

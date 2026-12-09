@@ -227,6 +227,10 @@ class TestCheckCastSettingTypes:
             ("CAST_CODE_BLOCK_LANGUAGES", list),
             ("CAST_GALLERY_TOKEN_MAX_AGE", int),
             ("CAST_PUBLIC_IMAGES_API", bool),
+            ("CAST_NEWSLETTER_TASK_BACKEND", str),
+            ("CAST_NEWSLETTER_PENDING_DAYS", int),
+            ("CAST_NEWSLETTER_SIGNUP_RATE_LIMIT", int),
+            ("CAST_NEWSLETTER_SIGNUP_RATE_WINDOW", int),
         )
         derived = tuple(
             (name, setting.check_type)

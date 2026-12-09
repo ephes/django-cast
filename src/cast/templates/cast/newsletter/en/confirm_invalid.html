@@ -1,0 +1,11 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}This link is no longer valid{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>This link is no longer valid</h1>
+  <p>
+    The confirmation link has expired or the signup was withdrawn. Confirmation links are valid for
+    {{ pending_days }} days. Please sign up again to get a new one.
+  </p>
+{% endblock newsletter_content %}

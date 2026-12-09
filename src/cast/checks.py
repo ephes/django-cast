@@ -464,3 +464,24 @@ def check_cast_voxhelm_api_base(
             )
         ]
     return []
+
+
+@register("cast")
+def check_newsletter_task_backend(
+    app_configs: Sequence[AppConfig] | None = None,
+    databases: Sequence[str] | None = None,
+    **kwargs: Any,
+) -> list[Error]:
+    """Require ``CAST_NEWSLETTER_TASK_BACKEND`` to name a configured Django Tasks backend."""
+    alias = appsettings.CAST_NEWSLETTER_TASK_BACKEND
+    # Without a TASKS setting, django-tasks provides only the "default" backend.
+    if alias in getattr(settings, "TASKS", {"default": {}}):
+        return []
+    return [
+        Error(
+            f'CAST_NEWSLETTER_TASK_BACKEND is "{alias}", but settings.TASKS has no backend with that name, '
+            "so queueing a newsletter will fail.",
+            hint="Add the backend to settings.TASKS or set CAST_NEWSLETTER_TASK_BACKEND to an existing one.",
+            id="cast.E014",
+        )
+    ]

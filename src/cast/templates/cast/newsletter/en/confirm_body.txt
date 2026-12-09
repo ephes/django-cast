@@ -1,0 +1,13 @@
+{% autoescape off %}Hello,
+
+this email address was entered for the newsletter of {{ blog.title }} ({{ blog_url }}).
+
+To confirm, please open this link and click "Yes, subscribe":
+
+{{ confirm_url }}
+
+The link is valid for {{ pending_days }} days. If you did not sign up, just ignore this mail: without confirmation you get no further mail and the address is deleted automatically.
+{% if imprint_url %}
+Imprint: {{ imprint_url }}{% endif %}{% if privacy_url %}
+Privacy policy: {{ privacy_url }}{% endif %}
+{% endautoescape %}

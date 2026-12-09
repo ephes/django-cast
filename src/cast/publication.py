@@ -191,6 +191,9 @@ def install_publication_policy() -> None:
             using = object_to_publish._state.db or router.db_for_write(
                 type(object_to_publish), instance=object_to_publish
             )
+            # Copies and alias updates never pass through here, so this is the
+            # one place that knows a post is going live for the first time.
+            first_publication = object_to_publish.first_published_at is None
             with transaction.atomic(using=using):
                 try:
                     check_publishable(object_to_publish, revision=revision)
@@ -205,7 +208,12 @@ def install_publication_policy() -> None:
                         raise
                     _reject_scheduled_publication(revision, object_to_publish, rejection)
                     return None
-                return original(self, *args, **kwargs)
+                result = original(self, *args, **kwargs)
+                if first_publication and object_to_publish.live:
+                    from cast.newsletter.sending import queue_on_first_publication
+
+                    queue_on_first_publication(object_to_publish, user=arguments.get("user"))
+                return result
         return original(self, *args, **kwargs)
 
     setattr(publish_revision_with_policy, "_cast_publication_policy_hook", True)

@@ -134,6 +134,9 @@ Cast models are organized into:
      (``models/theme.py``)
    - ``VoxhelmSettings`` site setting (``models/voxhelm_settings.py``)
    - ``TranscriptGeneration`` (``models/transcript_generation.py``)
+   - ``NewsletterSettings`` site setting, ``NewsletterSubscriber``,
+     ``NewsletterIssue`` and ``NewsletterDelivery`` (``models/newsletter.py``,
+     see :doc:`features/newsletter`)
    - Repository read models (``models/repository/``, see
      `Repository Pattern`_)
 
@@ -364,6 +367,7 @@ Code Organization
     │   ├── contributors.py, snippets.py, itunes.py, moderation.py
     │   ├── theme.py, voxhelm_settings.py, transcript_generation.py
     │   ├── transcript_glossary.py   # Glossary entries and transcript corrections
+    │   ├── newsletter.py           # Newsletter settings, subscribers, issues
     │   ├── image_renditions.py     # Missing/obsolete post renditions
     │   ├── file.py                 # Shim for migration 0089 (File model removed)
     │   └── repository/             # Read models: snapshot, contexts, builders
@@ -406,6 +410,9 @@ Code Organization
     ├── transcript_sanitization.py  # Compatibility re-exports
     ├── voxhelm/                    # Voxhelm transcription integration
     ├── voxhelm_tasks.py            # django-tasks task (path is stable)
+    │
+    │   # Newsletter
+    ├── newsletter/                 # Double opt-in signup, mail building, send task
     │
     │   # Feeds, players and HTTP
     ├── feeds.py                    # RSS/podcast feeds

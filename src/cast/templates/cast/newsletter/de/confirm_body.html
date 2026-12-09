@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="de">
+  <body style="font-family: sans-serif; line-height: 1.5;">
+    <p>Hallo,</p>
+    <p>diese E-Mail-Adresse wurde für den Newsletter von <a href="{{ blog_url }}">{{ blog.title }}</a> eingetragen.</p>
+    <p>Zum Bestätigen bitte diesen Link öffnen und dort auf „Ja, anmelden“ klicken:</p>
+    <p><a href="{{ confirm_url }}">Anmeldung bestätigen</a></p>
+    <p>
+      Der Link ist {{ pending_days }} Tage gültig. Wer sich nicht selbst angemeldet hat, kann diese Mail einfach
+      ignorieren: Ohne Bestätigung kommt keine weitere Mail, und die Adresse wird automatisch gelöscht.
+    </p>
+    {% if imprint_url or privacy_url %}
+      <p style="color: #555555; font-size: 0.875em;">
+        {% if imprint_url %}<a href="{{ imprint_url }}">Impressum</a>{% endif %}
+        {% if privacy_url %}<a href="{{ privacy_url }}">Datenschutzerklärung</a>{% endif %}
+      </p>
+    {% endif %}
+  </body>
+</html>

@@ -470,6 +470,45 @@ Machine learning spam detection for comments.
 
 - ``retrain_from_scratch()``: Rebuilds model from all comments
 
+*****************
+Newsletter Models
+*****************
+
+See :doc:`/features/newsletter` for the feature.
+
+NewsletterSettings
+==================
+
+Per-site setting (``BaseSiteSetting``): ``enabled``, ``from_email``,
+``reply_to``, ``send_mode`` (``manual`` or ``first_publication``),
+``language``, ``imprint_url`` and ``privacy_url``.
+
+NewsletterSubscriber
+====================
+
+One address subscribed to one blog or podcast: ``blog``, ``email`` (stored
+lower-case, unique per blog), ``status`` (``pending``, ``confirmed`` or
+``blocked``), the secret ``token`` of its links, and the times ``created``,
+``confirmation_sent_at`` and ``confirmed_at``. ``confirmation_job`` names the
+queued task that sends the confirmation mail. Unsubscribing deletes the row.
+
+NewsletterIssue
+===============
+
+The one mailing of a post (``post`` is a one-to-one link) to the subscribers
+of ``blog``, the blog the post was in when the mailing was queued: ``status``
+(``queued``, ``sending``, ``sent`` or ``failed``), ``trigger``, ``requested_by``,
+timestamps, the counters ``recipient_count``, ``sent_count`` and
+``failed_count``, and the last ``error_message``. Deleting that blog later
+empties ``blog`` and keeps the record, so a post that was moved elsewhere
+before stays marked as sent.
+
+NewsletterDelivery
+==================
+
+Working state of one mail of an issue while it is being sent. Rows are deleted
+when the issue is completely sent.
+
 ***************
 Theme Models
 ***************

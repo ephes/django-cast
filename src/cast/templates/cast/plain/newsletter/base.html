@@ -1,0 +1,15 @@
+{% extends "cast/plain/base.html" %}
+
+{% block robots %}
+  <meta name="robots" content="noindex">
+{% endblock robots %}
+
+{% block title %}
+  <title>{% block newsletter_title %}{% endblock newsletter_title %}</title>
+{% endblock title %}
+
+{% block main %}
+  <main class="cast-newsletter">
+    {% block newsletter_content %}{% endblock newsletter_content %}
+  </main>
+{% endblock main %}

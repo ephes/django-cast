@@ -32,6 +32,8 @@ and [Wagtail](https://wagtail.org).
 - Video support - not as sophisticated as image / audio support, but it works 🤗
 - Comments via ``django-contrib-comments`` with a built-in moderating spam filter
 - Code blocks for the Wagtail page editor
+- [Email newsletter](https://django-cast.readthedocs.io/en/develop/features/newsletter.html) for new posts and
+  episodes: double opt-in, one-click unsubscribe, no tracking, any Django email backend
 - Use [Twitter Player Card](https://developer.twitter.com/en/docs/twitter-for-websites/cards/overview/player-card)
   for links to podcast episode detail pages
 - Tags and categories for posts which are then included in the faceted navigation UI (beta feature)

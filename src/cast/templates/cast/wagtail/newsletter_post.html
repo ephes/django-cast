@@ -1,0 +1,85 @@
+{% extends "wagtailadmin/base.html" %}
+{% load i18n %}
+{% block titletag %}{% trans "Newsletter" %}: {{ post.title }}{% endblock %}
+{% block content %}
+  {% trans "Newsletter" as title %}
+  {% include "wagtailadmin/shared/header.html" with title=title subtitle=post.title icon="mail" %}
+  <div class="nice-padding">
+    <p><a href="{{ edit_url }}">{% trans "Back to the post" %}</a></p>
+    {% if not enabled %}
+      <p class="help-block help-warning">{% trans "The newsletter is not enabled for this site. Turn it on under Settings → Newsletter settings." %}</p>
+    {% else %}
+      <dl>
+        <dt>{% trans "Sender" %}</dt>
+        <dd>{{ newsletter_settings.sender }}</dd>
+        <dt>{% trans "Confirmed subscribers" %}</dt>
+        <dd>{{ subscriber_count }}</dd>
+        <dt>{% trans "Status" %}</dt>
+        <dd>
+          {% if issue %}
+            {{ issue.get_status_display }}
+            ({{ issue.get_trigger_display }}, {{ issue.created|date:"SHORT_DATETIME_FORMAT" }})
+          {% else %}
+            {% trans "Not sent yet" %}
+          {% endif %}
+        </dd>
+        {% if issue %}
+          <dt>{% trans "Mails" %}</dt>
+          <dd>
+            {% if issue.status == "sent" %}
+              {% blocktrans with sent=issue.sent_count %}{{ sent }} sent{% endblocktrans %}
+            {% else %}
+              {% blocktrans with sent=counts.sent failed=counts.failed pending=counts.pending sending=counts.sending %}{{ sent }} sent, {{ failed }} failed, {{ pending }} waiting, {{ sending }} handed to the mail backend without a result{% endblocktrans %}
+            {% endif %}
+          </dd>
+          {% if issue.error_message %}
+            <dt>{% trans "Last error" %}</dt>
+            <dd>{{ issue.error_message }}</dd>
+          {% endif %}
+        {% endif %}
+      </dl>
+
+      {% if not post.live %}
+        <p class="help-block help-warning">{% trans "This post is not published. Only published posts can be sent." %}</p>
+      {% elif post.has_unpublished_changes %}
+        <p class="help-block help-info">{% trans "This post has unpublished changes. The mail uses the published version." %}</p>
+      {% endif %}
+
+      {% if post.live %}
+        <h2>{% trans "Test mail" %}</h2>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="test">
+          <p>
+            <label for="id_newsletter_test_email">{% trans "Send the mail for this post to" %}</label>
+            <input type="email" name="email" id="id_newsletter_test_email" value="{{ test_form.email.value|default:'' }}" required>
+          </p>
+          <button class="button button-secondary" type="submit">{% trans "Send test mail" %}</button>
+        </form>
+
+        <h2>{% trans "Send" %}</h2>
+        {% if not issue %}
+          {% if subscriber_count %}
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="send">
+              <p>{% blocktrans count counter=subscriber_count %}The post is sent to {{ counter }} confirmed subscriber. This cannot be undone or repeated.{% plural %}The post is sent to {{ counter }} confirmed subscribers. This cannot be undone or repeated.{% endblocktrans %}</p>
+              <button class="button serious" type="submit">{% trans "Send newsletter" %}</button>
+            </form>
+          {% else %}
+            <p>{% trans "There are no confirmed subscribers yet." %}</p>
+          {% endif %}
+        {% elif can_retry %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="retry">
+            <p>{% trans "Sends the mails that failed or are still waiting. Subscribers who already got this post are not mailed again. Mails that were handed to the mail backend more than 15 minutes ago without a result are sent again." %}</p>
+            <button class="button" type="submit">{% trans "Send remaining mails" %}</button>
+          </form>
+        {% else %}
+          <p>{% trans "This post was sent. A post is sent only once." %}</p>
+        {% endif %}
+      {% endif %}
+    {% endif %}
+  </div>
+{% endblock %}

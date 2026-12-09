@@ -1,0 +1,13 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}Anmeldung bestätigt – {{ blog.title }}{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>Anmeldung bestätigt</h1>
+  <p>
+    Vielen Dank! Ab jetzt kommt eine E-Mail, sobald bei {{ blog.title }}
+    {% if blog.is_podcast %}eine neue Folge{% else %}ein neuer Beitrag{% endif %} erscheint. Die Abmeldung
+    ist jederzeit über den Link am Ende jeder Mail möglich.
+  </p>
+  <p><a href="{{ blog_url }}">Zurück zu {{ blog.title }}</a></p>
+{% endblock newsletter_content %}

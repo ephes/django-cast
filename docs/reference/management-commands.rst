@@ -7,6 +7,25 @@ Management Commands
 Django Cast provides several management commands, primarily for managing
 media files, image renditions, and reference content.
 
+Newsletter
+==========
+
+.. _newsletter_cleanup_command:
+
+newsletter_cleanup
+------------------
+
+Delete newsletter signups that were not confirmed within
+``CAST_NEWSLETTER_PENDING_DAYS`` days. Every signup already removes the expired
+signups of its own blog, so this command is only needed for blogs that get no
+new signups; run it from cron if you want a hard deadline.
+
+.. code-block:: bash
+
+    python manage.py newsletter_cleanup
+
+See :doc:`/features/newsletter`.
+
 Transcripts
 ===========
 

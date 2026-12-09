@@ -1,0 +1,1 @@
+{% autoescape off %}Bitte die Anmeldung zum Newsletter von {{ blog.title }} bestätigen{% endautoescape %}

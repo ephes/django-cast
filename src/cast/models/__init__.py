@@ -4,6 +4,7 @@ from .gallery import Gallery, get_or_create_gallery
 from .index_pages import Blog, Podcast, Season
 from .itunes import ItunesArtWork
 from .moderation import SpamFilter
+from .newsletter import NewsletterDelivery, NewsletterIssue, NewsletterSettings, NewsletterSubscriber
 from .pages import Episode, HomePage, Post, sync_media_ids
 from .snippets import PostCategory
 from .theme import (
@@ -48,6 +49,10 @@ __all__ = [
     "Season",
     "sync_media_ids",
     "SpamFilter",
+    "NewsletterDelivery",
+    "NewsletterIssue",
+    "NewsletterSettings",
+    "NewsletterSubscriber",
     "TranscriptGeneration",
     "TranscriptGlossaryTerm",
     "get_podcast_transcript_language",

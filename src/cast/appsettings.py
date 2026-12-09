@@ -140,6 +140,13 @@ CAST_SETTING_REGISTRY: dict[str, CastSetting] = {
     "CAST_STYLEGUIDE_IMAGE_SOURCE_URLS": CastSetting(None),
     "CAST_POST_BODY_BLOCKS": CastSetting(None),
     "CAST_PUBLIC_IMAGES_API": CastSetting(False, bool),
+    # An alias in settings.MAILERS (Django 6.1+), else the dotted path of an email backend; None uses the default.
+    "CAST_NEWSLETTER_MAILER": CastSetting(None),
+    # Validated by the cast.E014 system check (an alias in settings.TASKS).
+    "CAST_NEWSLETTER_TASK_BACKEND": CastSetting("default", str),
+    "CAST_NEWSLETTER_PENDING_DAYS": CastSetting(7, int),
+    "CAST_NEWSLETTER_SIGNUP_RATE_LIMIT": CastSetting(5, int),
+    "CAST_NEWSLETTER_SIGNUP_RATE_WINDOW": CastSetting(3600, int),
     # Defaults for settings whose accessor lives in comments/appsettings.py
     # (it layers legacy FLUENT_* fallbacks on top of these).
     "CAST_COMMENTS_EXCLUDE_FIELDS": CastSetting(()),
@@ -208,6 +215,11 @@ if TYPE_CHECKING:
     CAST_STYLEGUIDE_IMAGE_SOURCE_URLS: list[str] | str | None
     CAST_POST_BODY_BLOCKS: dict[str, list[str]] | None
     CAST_PUBLIC_IMAGES_API: bool
+    CAST_NEWSLETTER_MAILER: str | None
+    CAST_NEWSLETTER_TASK_BACKEND: str
+    CAST_NEWSLETTER_PENDING_DAYS: int
+    CAST_NEWSLETTER_SIGNUP_RATE_LIMIT: int
+    CAST_NEWSLETTER_SIGNUP_RATE_WINDOW: int
     CAST_COMMENTS_EXCLUDE_FIELDS: tuple[str, ...]
     CAST_COMMENTS_DEFAULT_MODERATOR: str
 

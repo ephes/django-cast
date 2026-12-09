@@ -1,0 +1,11 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}Dieser Link ist nicht mehr gültig{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>Dieser Link ist nicht mehr gültig</h1>
+  <p>
+    Der Bestätigungslink ist abgelaufen oder die Anmeldung wurde zurückgezogen. Bestätigungslinks gelten
+    {{ pending_days }} Tage. Für einen neuen Link bitte noch einmal anmelden.
+  </p>
+{% endblock newsletter_content %}

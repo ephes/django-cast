@@ -1,0 +1,12 @@
+{% autoescape off %}{{ post.title }}
+
+{% if teaser %}{{ teaser }}
+
+{% endif %}{% if is_episode %}Zur Folge{% else %}Zum Beitrag{% endif %}: {{ post_url }}
+
+--
+Diese Mail kommt, weil diese Adresse den Newsletter von {{ blog.title }} ({{ blog_url }}) abonniert hat.
+Mit einem Klick abbestellen: {{ unsubscribe_url }}{% if imprint_url %}
+Impressum: {{ imprint_url }}{% endif %}{% if privacy_url %}
+Datenschutzerklärung: {{ privacy_url }}{% endif %}
+{% endautoescape %}

@@ -36,6 +36,7 @@ package for `Django <https://www.djangoproject.com/>`_ based on `Wagtail <https:
    :caption: Features
 
    features/comments
+   features/newsletter
    features/themes
    features/social-media
    features/frontend

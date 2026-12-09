@@ -1,0 +1,25 @@
+{% comment %}
+  Standalone shell of the public newsletter pages, used when the active theme
+  has no cast/<theme>/newsletter/base.html. A shell provides two blocks:
+  newsletter_title (text only) and newsletter_content.
+{% endcomment %}<!DOCTYPE html>
+<html lang="{{ newsletter_settings.template_language }}">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>{% block newsletter_title %}{% endblock newsletter_title %}</title>
+    <style>
+      body { font-family: system-ui, sans-serif; line-height: 1.5; margin: 0; }
+      .cast-newsletter { margin: 0 auto; max-width: 34rem; padding: 2rem 1rem; }
+      .cast-newsletter input[type="email"] { box-sizing: border-box; display: block; font: inherit; padding: 0.5rem; width: 100%; }
+      .cast-newsletter button { font: inherit; padding: 0.5rem 1rem; }
+      .cast-newsletter-note { font-size: 0.875rem; }
+    </style>
+  </head>
+  <body>
+    <main class="cast-newsletter">
+      {% block newsletter_content %}{% endblock newsletter_content %}
+    </main>
+  </body>
+</html>

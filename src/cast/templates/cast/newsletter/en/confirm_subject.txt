@@ -1,0 +1,1 @@
+{% autoescape off %}Please confirm your subscription to {{ blog.title }}{% endautoescape %}

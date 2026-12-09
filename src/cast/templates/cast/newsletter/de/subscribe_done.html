@@ -1,0 +1,14 @@
+{% extends newsletter_base_template %}
+
+{% block newsletter_title %}Bitte ins Postfach schauen – {{ blog.title }}{% endblock newsletter_title %}
+
+{% block newsletter_content %}
+  <h1>Bitte ins Postfach schauen</h1>
+  <p>
+    Falls diese Adresse noch nicht angemeldet ist, ist gerade eine E-Mail mit einem Bestätigungslink
+    unterwegs. Die Anmeldung gilt erst, wenn sie über diesen Link bestätigt wurde. Der Link ist
+    {{ pending_days }} Tage gültig.
+  </p>
+  <p>Keine Mail bekommen? Bitte im Spam-Ordner nachsehen oder die Anmeldung in ein paar Minuten wiederholen.</p>
+  <p><a href="{{ blog_url }}">Zurück zu {{ blog.title }}</a></p>
+{% endblock newsletter_content %}
