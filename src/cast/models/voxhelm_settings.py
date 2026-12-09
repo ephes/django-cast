@@ -124,7 +124,7 @@ TOKEN_CONFLICT_MESSAGE = _("The stored API token changed. Reload settings before
 
 def api_token_version(token: str) -> str:
     """Opaque fingerprint of a stored token; the form round-trips it instead of the secret."""
-    return salted_hmac("cast.voxhelm.api_token_version", token).hexdigest()
+    return salted_hmac("cast.voxhelm.api_token_version", token, algorithm="sha256").hexdigest()
 
 
 def ordinary_settings_version(instance: VoxhelmSettings) -> str:

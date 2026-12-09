@@ -50,6 +50,10 @@ def test_template_candidates_end_with_english():
 
 @pytest.mark.django_db
 def test_connection_uses_the_project_backend_unless_overridden(settings):
+    # A project that still configures mail with EMAIL_BACKEND names a backend path.
+    if hasattr(settings, "MAILERS"):
+        del settings.MAILERS
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
     assert isinstance(get_newsletter_connection(), LocMemBackend)
 
     settings.CAST_NEWSLETTER_MAILER = "django.core.mail.backends.dummy.EmailBackend"
@@ -75,6 +79,8 @@ def test_connection_comes_from_mailers_where_django_has_them(settings, mocker, c
     mocker.patch.object(mail, "mailers", FakeMailers(newsletter="the newsletter mailer"), create=True)
     if configured:
         settings.MAILERS = {"default": {}, "newsletter": {}}
+    elif hasattr(settings, "MAILERS"):
+        del settings.MAILERS
     settings.CAST_NEWSLETTER_MAILER = name
 
     assert get_newsletter_connection() == expected
@@ -204,8 +210,8 @@ def test_mail_not_delivered_keeps_its_own_wording():
 
 
 @pytest.mark.django_db
-def test_backend_reporting_no_delivery_is_an_error(newsletter_site, subscriber, settings):
-    settings.CAST_NEWSLETTER_MAILER = "tests.newsletter.backends.SilentBackend"
+def test_backend_reporting_no_delivery_is_an_error(newsletter_site, subscriber, use_newsletter_backend):
+    use_newsletter_backend("tests.newsletter.backends.SilentBackend")
     message = build_confirmation_message(newsletter_site, subscriber)
 
     with pytest.raises(MailNotDelivered):

@@ -33,6 +33,24 @@ def subscribe_to(blog):
 
 
 @pytest.fixture()
-def flaky_backend(settings):
-    settings.CAST_NEWSLETTER_MAILER = "tests.newsletter.backends.FlakyBackend"
+def use_newsletter_backend(settings):
+    """Send newsletter mail through a test backend, configured the way the running Django line expects.
+
+    From Django 6.1 on the tests configure mail with ``MAILERS``, so the backend
+    becomes a mailer alias; older lines take the backend's dotted path.
+    """
+
+    def use(backend_path):
+        if hasattr(settings, "MAILERS"):
+            settings.MAILERS = {**settings.MAILERS, "newsletter": {"BACKEND": backend_path}}
+            settings.CAST_NEWSLETTER_MAILER = "newsletter"
+        else:
+            settings.CAST_NEWSLETTER_MAILER = backend_path
+
+    return use
+
+
+@pytest.fixture()
+def flaky_backend(use_newsletter_backend):
+    use_newsletter_backend("tests.newsletter.backends.FlakyBackend")
     return FlakyBackend

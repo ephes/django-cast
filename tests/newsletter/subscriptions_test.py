@@ -91,9 +91,9 @@ def test_signup_of_a_known_address_sends_nothing_and_changes_nothing(newsletter_
 
 @pytest.mark.parametrize("backend", ["FlakyBackend", "SilentBackend"])
 def test_failed_confirmation_mail_is_not_shown_and_counts_as_the_attempt(
-    newsletter_site, settings, subscribe, backend, caplog
+    newsletter_site, settings, subscribe, backend, caplog, use_newsletter_backend
 ):
-    settings.CAST_NEWSLETTER_MAILER = f"tests.newsletter.backends.{backend}"
+    use_newsletter_backend(f"tests.newsletter.backends.{backend}")
     FlakyBackend.fail_for = {"reader@example.org"}
 
     subscribe(newsletter_site, "reader@example.org")

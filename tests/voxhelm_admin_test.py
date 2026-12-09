@@ -1,4 +1,5 @@
 import re
+import warnings
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
@@ -8,9 +9,10 @@ from django.contrib.auth.models import Group, Permission
 from django.contrib.messages import get_messages
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
+from django.utils.crypto import salted_hmac
 
 from cast.models import Audio, Contributor, EpisodeContributor, Transcript, TranscriptGeneration, VoxhelmSettings
-from cast.models.voxhelm_settings import ordinary_settings_version
+from cast.models.voxhelm_settings import api_token_version, ordinary_settings_version
 from cast.views import voxhelm as voxhelm_views
 from cast.voxhelm import TranscriptSubmission, VoxhelmError, build_audio_task_ref
 from cast.wagtail_hooks import GenerateEpisodeTranscriptMenuItem
@@ -819,6 +821,47 @@ def test_voxhelm_stale_token_removal_stays_stale_on_resubmit(admin_client, site)
         rendered_voxhelm_versions(admin_client.get(edit_url))["api_token_version"]
         != stale_versions["api_token_version"]
     )
+
+
+def test_voxhelm_token_version_is_an_explicit_sha256_fingerprint():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        version = api_token_version("synthetic-token")
+    assert version == salted_hmac("cast.voxhelm.api_token_version", "synthetic-token", algorithm="sha256").hexdigest()
+    assert len(version) == 64
+
+
+@pytest.mark.django_db
+def test_voxhelm_token_replacement_round_trips_the_rendered_version(admin_client, site):
+    setting = VoxhelmSettings.objects.create(site=site, api_token="original-synthetic")
+    edit_url = reverse("wagtailsettings:edit", args=("cast", "voxhelmsettings", site.pk))
+    versions = rendered_voxhelm_versions(admin_client.get(edit_url))
+    assert versions["api_token_version"] == api_token_version("original-synthetic")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", PendingDeprecationWarning)
+        with TestCase.captureOnCommitCallbacks(execute=True):
+            response = admin_client.post(edit_url, {**versions, "api_token": "rotated-synthetic"})
+
+    assert response.status_code == 302
+    setting.refresh_from_db()
+    assert setting.api_token == "rotated-synthetic"
+
+
+@pytest.mark.django_db
+def test_voxhelm_token_replacement_rejects_a_legacy_sha1_version(admin_client, site):
+    """A form rendered before the switch to SHA-256 carries an outdated fingerprint and must reload."""
+    setting = VoxhelmSettings.objects.create(site=site, api_token="original-synthetic")
+    edit_url = reverse("wagtailsettings:edit", args=("cast", "voxhelmsettings", site.pk))
+    versions = rendered_voxhelm_versions(admin_client.get(edit_url))
+    legacy_version = salted_hmac("cast.voxhelm.api_token_version", "original-synthetic", algorithm="sha1").hexdigest()
+
+    response = admin_client.post(edit_url, {**versions, "api_token_version": legacy_version, "api_token": "rotated"})
+
+    assert response.status_code == 200
+    assert "Reload settings before replacing or removing it" in response.content.decode()
+    setting.refresh_from_db()
+    assert setting.api_token == "original-synthetic"
 
 
 @pytest.mark.django_db

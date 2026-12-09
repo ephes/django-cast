@@ -22,6 +22,26 @@ This is the canonical planning backlog for django-cast. Keep it small and action
     then), an admin overview of all mailings, and optional bounce handling beyond the `block_address` hook.
   - Related to: integration in the consumer sites (homepage, python-podcast), which is tracked outside this repo.
 
+- [ ] Keep the public Wagtail v2 read API through Wagtail 8.2 and 9
+  - Production v2 surface: `wagtail.api.v2` in `CAST_APPS` (`src/cast/apps.py`) and, in `src/cast/api/views.py`,
+    `FilteredPagesAPIViewSet` (on `PagesAPIViewSet`, with a replacement for v2's `SearchFilter` so Cast's post filter
+    keeps the search for `WagtailPagination`), `CastImagesAPIViewSet` (on the images v2 viewset) and the
+    `WagtailAPIRouter` mounted as `cast:api:wagtail` (`/api/wagtail/pages/`, `/api/wagtail/images/`).
+  - Public contract: themes such as cast-vue request `type`, `child_of`, `fields`, `order`, `offset`/`limit` and
+    `use_post_filter` with the `PostFilterset` facets, and page through `meta.total_count`. Facet counts come from
+    Cast's own `cast:api:facet-counts-detail` endpoint with the same filter parameters; `api_root` advertises `pages`
+    and `facet_counts`. Pinned by `tests/api/wagtail_v2_contract_test.py`.
+  - Not a replacement: the v3 work in
+    [backlog/2026-09-08-wagtail-v3-editor-api.md](backlog/2026-09-08-wagtail-v3-editor-api.md) is an isolated editor
+    experiment mounted only in test settings. It serves no public reads; do not retire v2 because of it.
+  - Wagtail 8.2: add a tox environment once it is released and run the contract test and the pages, facet and images
+    API tests with `RemovedInWagtail90Warning` and `RemovedInWagtail100Warning` as errors. Wagtail 8.1 emits neither
+    on these paths (checked 2026-12-09).
+  - Wagtail 9: the dependency pin stays `<9` until this is settled. Widen it only when v2 still exists there or a
+    Cast-owned read endpoint keeps the same response shape, pagination and filter parameters.
+  - Done when: Wagtail 9 support is decided with the contract test green, or the public read API has moved to a
+    Cast-owned endpoint with the same contract.
+
 - [ ] Complete external browser/PostgreSQL acceptance from rounds 91 and 97
   - Integration is finished; the handoffs still record sandbox-blocked browser and PostgreSQL checks.
   - Run the two-editor comment journey and the publication/comment locking checks outside the sandbox.

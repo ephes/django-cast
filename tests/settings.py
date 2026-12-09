@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+import django
 import django_stubs_ext
 
 from cast.apps import CAST_APPS
@@ -158,6 +159,14 @@ PASSWORD_HASHERS = [
 
 # Use in memory cache for tests
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# In-memory mail for every supported Django line. Django 6.1 configures mail
+# with MAILERS and deprecates EMAIL_BACKEND; older lines only know EMAIL_BACKEND.
+LOCMEM_EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+if django.VERSION >= (6, 1):
+    MAILERS = {"default": {"BACKEND": LOCMEM_EMAIL_BACKEND}}
+else:
+    EMAIL_BACKEND = LOCMEM_EMAIL_BACKEND
 
 # Tests post comments freely; tests of the comment post rate limit enable it.
 CAST_COMMENTS_POST_RATE_LIMIT = 0

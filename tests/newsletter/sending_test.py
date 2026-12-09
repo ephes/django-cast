@@ -180,9 +180,11 @@ def test_sending_stops_after_repeated_failures_and_resumes(
     assert (issue.status, issue.sent_count) == (Status.SENT, len(addresses))
 
 
-def test_backend_that_reports_no_delivery_counts_as_failure(newsletter_settings, post, subscribe_to, queue, settings):
+def test_backend_that_reports_no_delivery_counts_as_failure(
+    newsletter_settings, post, subscribe_to, queue, use_newsletter_backend
+):
     subscribe_to("alice@example.org")
-    settings.CAST_NEWSLETTER_MAILER = "tests.newsletter.backends.SilentBackend"
+    use_newsletter_backend("tests.newsletter.backends.SilentBackend")
 
     queue(post)
 
@@ -205,10 +207,10 @@ def test_failed_close_after_a_failed_mail_logs_no_address(
 
 
 def test_connection_that_fails_to_close_does_not_fail_the_issue(
-    newsletter_settings, post, subscribe_to, queue, settings
+    newsletter_settings, post, subscribe_to, queue, use_newsletter_backend
 ):
     subscribe_to("alice@example.org")
-    settings.CAST_NEWSLETTER_MAILER = "tests.newsletter.backends.BrokenCloseBackend"
+    use_newsletter_backend("tests.newsletter.backends.BrokenCloseBackend")
 
     queue(post)
 
@@ -532,7 +534,7 @@ def test_task_backend_is_configurable_and_a_missing_one_is_reported(
     assert issue.status == Status.SENT
 
 
-def test_test_mail_goes_to_one_address_and_creates_no_issue(newsletter_settings, post, settings):
+def test_test_mail_goes_to_one_address_and_creates_no_issue(newsletter_settings, post, use_newsletter_backend):
     send_test_message(post, "editor@example.org")
 
     [message] = mail.outbox
@@ -540,7 +542,7 @@ def test_test_mail_goes_to_one_address_and_creates_no_issue(newsletter_settings,
     assert message.subject == "[Test] test entry – test blog"
     assert message.extra_headers["List-Unsubscribe"] == "<http://localhost/cast/newsletter/unsubscribe/test/>"
 
-    settings.CAST_NEWSLETTER_MAILER = "tests.newsletter.backends.SilentBackend"
+    use_newsletter_backend("tests.newsletter.backends.SilentBackend")
     with pytest.raises(MailNotDelivered):
         send_test_message(post, "editor@example.org")
     assert not NewsletterIssue.objects.exists()
