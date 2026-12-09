@@ -49,15 +49,16 @@ This is the canonical planning backlog for django-cast. Keep it small and action
     [round 97](backlog/2026-11-15-scout-round97.md).
   - Done when: both checks pass and their acceptance is recorded.
 
-- [ ] Verify concurrent gallery membership/signature publication on PostgreSQL
-  - Round 89's mutation-database isolation fix is implemented. The separate
-    publication-race oracle remains pending because the local PostgreSQL bootstrap
-    cannot allocate shared memory in the restricted worker environment.
-  - Scope: pause one add/remove after its membership read, complete a competing
-    mutation/signature refresh, then release it; the final digest must match the
-    committed through-table set and canonical lookup must return the correct set.
-  - Add a real two-connection barrier test first; introduce shared gallery row
-    locking only if that oracle demonstrates stale publication.
+- [ ] Gallery signature after a concurrent add during an image clear or delete (PostgreSQL)
+  - Evidence: [backlog/2026-12-09-gallery-signature-race.md](backlog/2026-12-09-gallery-signature-race.md)
+    (section "Open: reverse clear and image delete").
+  - `image.gallery_set.clear()` and image deletion read the image's galleries before deleting its memberships;
+    an add of that image to another gallery that commits in between is deleted without refreshing that gallery.
+  - Locking the image row (and its membership rows) first was tried and dropped: Django's PostgreSQL foreign keys
+    are deferred, so it forms lock cycles with `set(..., clear=True)`, with an add committed between the two lock
+    statements, and with bulk image deletes against `gallery.images.clear()`.
+  - Done when: a design closes the window without new lock cycles (for example refreshing from the rows the
+    DELETE actually removed), with a two-connection oracle like the existing gallery race test.
 
 - [ ] Transcript glossary, slice 2: LLM proposals via Voxhelm (on hold)
   - Spec: [backlog/2026-10-15-transcript-glossary.md](backlog/2026-10-15-transcript-glossary.md)

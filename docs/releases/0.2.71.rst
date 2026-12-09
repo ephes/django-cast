@@ -49,6 +49,16 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Gallery signatures stay correct when two transactions change the images of
+  the same gallery at once on PostgreSQL. Previously the transaction that read
+  the membership first could publish its stale signature last, so the
+  deduplicating gallery lookup no longer found the gallery for its actual
+  image set. Signature refreshes now lock the gallery row before reading the
+  membership (``FOR NO KEY UPDATE``, in primary-key order). SQLite already
+  serialized these writes. Not covered: an add of an image to another gallery
+  that commits while ``image.gallery_set.clear()`` or an image delete is
+  running can still leave that gallery's signature stale (known limitation).
+
 - The Voxhelm token fingerprint passes ``algorithm="sha256"`` explicitly, so
   Django 6.1 no longer warns that the ``salted_hmac()`` default changes from
   SHA-1 to SHA-256.

@@ -41,8 +41,10 @@ class Gallery(TimeStampedModel):
 
     def refresh_signature(self, using: str | None = None) -> str:
         using = using or self._state.db or router.db_for_write(type(self), instance=self)
-        signature = self.build_signature(self.images.using(using).values_list("id", flat=True))
-        type(self).objects.using(using).filter(pk=self.pk).update(signature=signature)
+        with transaction.atomic(using=using, savepoint=False):
+            _lock_galleries([self.pk], using=using)
+            signature = self.build_signature(self.images.using(using).values_list("id", flat=True))
+            type(self).objects.using(using).filter(pk=self.pk).update(signature=signature)
         self.signature = signature
         return signature
 
@@ -124,23 +126,40 @@ def refresh_gallery_signature_on_image_change(
     _refresh_gallery_signatures(gallery_ids, using=using)
 
 
+def _lock_galleries(gallery_ids: list[int], *, using: str) -> None:
+    """Serialize signature publication per gallery row; call inside a transaction.
+
+    A membership change that read the image set before a concurrent change
+    committed would otherwise overwrite the newer signature with a stale one.
+    The row lock makes the later reader wait, and its next statement sees the
+    committed memberships. ``NO KEY UPDATE`` (PostgreSQL) does not conflict
+    with the key-share locks that through-table inserts take on the gallery
+    row. Callers lock in ascending primary-key order to avoid lock cycles.
+    """
+    no_key = connections[using].features.has_select_for_no_key_update
+    galleries = Gallery.objects.using(using).select_for_update(no_key=no_key)
+    list(galleries.filter(pk__in=gallery_ids).order_by("pk").values_list("pk", flat=True))
+
+
 def _refresh_gallery_signatures(gallery_ids: Iterable[int], *, using: str) -> None:
     galleries = Gallery.objects.using(using)
-    remaining_ids = iter(gallery_ids)
-    while batch := list(islice(remaining_ids, 250)):
-        rows = galleries.filter(pk__in=batch).values_list("pk", "images__pk")
-        memberships: dict[int, list[int]] = {}
-        for gallery_id, image_id in rows.iterator():
-            image_ids = memberships.setdefault(gallery_id, [])
-            if image_id is not None:
-                image_ids.append(image_id)
-        galleries.bulk_update(
-            [
-                Gallery(pk=gallery_id, signature=Gallery.build_signature(image_ids))
-                for gallery_id, image_ids in memberships.items()
-            ],
-            ["signature"],
-        )
+    remaining_ids = iter(sorted(set(gallery_ids)))
+    with transaction.atomic(using=using, savepoint=False):
+        while batch := list(islice(remaining_ids, 250)):
+            _lock_galleries(batch, using=using)
+            rows = galleries.filter(pk__in=batch).values_list("pk", "images__pk")
+            memberships: dict[int, list[int]] = {}
+            for gallery_id, image_id in rows.iterator():
+                image_ids = memberships.setdefault(gallery_id, [])
+                if image_id is not None:
+                    image_ids.append(image_id)
+            galleries.bulk_update(
+                [
+                    Gallery(pk=gallery_id, signature=Gallery.build_signature(image_ids))
+                    for gallery_id, image_ids in memberships.items()
+                ],
+                ["signature"],
+            )
 
 
 @receiver(pre_delete, sender=Image)
