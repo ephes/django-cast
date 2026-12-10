@@ -268,3 +268,30 @@ def test_scoped_filesystem_inventory_uses_stored_directory_spelling(tmp_path, mo
     assert f"candidates={deleted} deleted={deleted}" in capsys.readouterr().out
     if existing:
         assert (directory / "movie.mp4").exists() == (not deleted)
+
+
+def test_scoped_cleanup_stays_out_of_symlinked_directories(tmp_path, mocker):
+    from django.core.files.storage import FileSystemStorage
+
+    videos = tmp_path / "cast_videos"
+    videos.mkdir()
+    audio = tmp_path / "cast_audio"
+    audio.mkdir()
+    track = audio / "track.mp3"
+    track.write_bytes(b"track")
+    (videos / "neighbor").symlink_to(audio, target_is_directory=True)
+    (videos / "regular").write_bytes(b"video")
+    storage = FileSystemStorage(location=tmp_path)
+    listing = mocker.spy(storage, "listdir")
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value={"cast_videos/regular/missing"})
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    listing.assert_called_once_with("cast_videos")
+    assert track.read_bytes() == b"track"
+    assert not (videos / "regular").exists()

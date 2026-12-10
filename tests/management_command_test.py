@@ -1638,7 +1638,16 @@ def test_media_stale_reference_created_after_selection(mocker, video, capsys, op
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("options", [{}, {"prefix": "cast_videos"}])
-@pytest.mark.parametrize("alias", ["Cast_Videos/movie.mp4", "caſt_videos/movie.mp4", "cast_videos/./movie.mp4"])
+@pytest.mark.parametrize(
+    "alias",
+    [
+        "Cast_Videos/movie.mp4",
+        "caſt_videos/movie.mp4",
+        "cast_videos/./movie.mp4",
+        "./cast_videos/movie.mp4",
+        "alias/movie.mp4",
+    ],
+)
 def test_filesystem_cleanup_rechecks_local_alias(mocker, tmp_path, video, alias, options):
     from django.core.files.storage import FileSystemStorage
 
@@ -1647,6 +1656,7 @@ def test_filesystem_cleanup_rechecks_local_alias(mocker, tmp_path, video, alias,
     directory.mkdir()
     movie = directory / "movie.mp4"
     movie.write_bytes(b"movie")
+    (tmp_path / "alias").symlink_to(directory, target_is_directory=True)
     aliases_match = (tmp_path / alias).exists()
     mocker.patch(
         "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)

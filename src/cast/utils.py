@@ -2,7 +2,7 @@ import os
 import posixpath
 from collections.abc import Iterable
 
-from django.core.files.storage import Storage
+from django.core.files.storage import FileSystemStorage, Storage
 
 MAX_STORAGE_DEPTH = 64
 MAX_STORAGE_DIRECTORIES = 10_000
@@ -23,7 +23,9 @@ def validate_storage_component(name: str) -> None:
         raise StorageInventoryError(f"storage inventory refused unsafe listing component {name!r}")
 
 
-def storage_walk_paths(storage: Storage, cur_dir: str = "", *, unique_files: bool = False) -> Iterable[str]:
+def storage_walk_paths(
+    storage: Storage, cur_dir: str = "", *, unique_files: bool = False, skip_directory_symlinks: bool = False
+) -> Iterable[str]:
     """Walk portable keys iteratively; refuse unsafe or incomplete inventories."""
     if cur_dir:
         for component in cur_dir.split("/"):
@@ -33,6 +35,9 @@ def storage_walk_paths(storage: Storage, cur_dir: str = "", *, unique_files: boo
     file_count = 0
     while pending:
         directory, depth = pending.pop()
+        if directory and skip_directory_symlinks and isinstance(storage, FileSystemStorage):
+            if os.path.islink(storage.path(directory)):
+                continue
         dirs, files = storage.listdir(directory)
         children = []
         for name in dirs:

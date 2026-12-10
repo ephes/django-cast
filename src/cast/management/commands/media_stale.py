@@ -1,7 +1,5 @@
 import os
-import unicodedata
 from argparse import ArgumentParser
-from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -30,17 +28,12 @@ MANAGED_MEDIA_PREFIXES = (
 MANAGED_MEDIA_DIRECTORIES = tuple(prefix.removesuffix("/") for prefix in MANAGED_MEDIA_PREFIXES)
 
 
-def folded_path(path: str) -> str:
-    return unicodedata.normalize("NFD", os.path.normpath(path)).casefold()
-
-
-def same_local_file(storage: FileSystemStorage, path: str, reference: str) -> bool:
-    if path == reference:
-        return True
+def local_file_id(storage: FileSystemStorage, path: str) -> tuple[int, int] | None:
     try:
-        return os.path.samefile(storage.path(path), storage.path(reference))
-    except FileNotFoundError:
-        return False
+        info = os.stat(storage.path(path))
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    return info.st_dev, info.st_ino
 
 
 def reference_aliases(model: type[models.Model]) -> list[str]:
@@ -79,11 +72,11 @@ class Command(BaseCommand):
             # A case-insensitive lookup could otherwise invent a key spelling
             # that fails to match the database reference to the same file.
             with os.scandir(storage.path("")) as entries:
-                if not any(entry.name == prefix and entry.is_dir() for entry in entries):
+                if not any(entry.name == prefix and entry.is_dir(follow_symlinks=False) for entry in entries):
                     return {}
         paths: dict[str, None] = {}
         try:
-            for num, path in enumerate(storage_walk_paths(storage, prefix)):
+            for num, path in enumerate(storage_walk_paths(storage, prefix, skip_directory_symlinks=True)):
                 paths[path] = None
                 if num % 100 == 0:
                     print(".", end="", flush=True)
@@ -121,7 +114,7 @@ class Command(BaseCommand):
     def is_referenced(path: str, local_storage: FileSystemStorage | None = None) -> bool:
         # The last check before a deletion: a read replica may lag behind a
         # reference saved meanwhile.
-        folded = folded_path(path)
+        file_id = local_file_id(local_storage, path) if local_storage is not None else None
         for model in (*apps.get_app_config("cast").get_models(), Image, Rendition):
             file_fields = [field.name for field in model._meta.get_fields() if isinstance(field, models.FileField)]
             for alias in reference_aliases(model):
@@ -130,11 +123,11 @@ class Command(BaseCommand):
                     if any(manager.filter(**{name: path}).exists() for name in file_fields):
                         return True
                 elif file_fields:
-                    # Database collations can miss filesystem aliases. Stream only
-                    # file columns and check their spelling before touching storage.
+                    # File identity also catches spelling variants and symlink aliases.
                     for row in manager.values_list(*file_fields).iterator():
                         if any(
-                            ref and folded_path(ref) == folded and same_local_file(local_storage, path, ref)
+                            ref
+                            and (ref == path or (file_id is not None and local_file_id(local_storage, ref) == file_id))
                             for ref in row
                         ):
                             return True
@@ -178,10 +171,12 @@ class Command(BaseCommand):
         production_storage, _ = get_production_and_backup_storage()
         paths_from_models = self.get_models_paths()
         local_storage = production_storage if isinstance(production_storage, FileSystemStorage) else None
-        local_references: dict[str, list[str]] = defaultdict(list)
-        if local_storage is not None:
-            for reference in paths_from_models:
-                local_references[folded_path(reference)].append(reference)
+        local_references = (
+            {local_file_id(local_storage, ref) for ref in paths_from_models if ref}
+            if local_storage is not None
+            else set()
+        )
+        local_references.discard(None)
         min_age_days = appsettings.CAST_MEDIA_STALE_MIN_AGE_DAYS
         if type(min_age_days) is not int or min_age_days < 0:
             raise CommandError("CAST_MEDIA_STALE_MIN_AGE_DAYS must be a non-negative integer")
@@ -202,10 +197,7 @@ class Command(BaseCommand):
                 print(f"Kept reserved media staging key: {path}")
                 continue
             if path in paths_from_models or (
-                local_storage is not None
-                and any(
-                    same_local_file(local_storage, path, ref) for ref in local_references.get(folded_path(path), ())
-                )
+                local_storage is not None and local_file_id(local_storage, path) in local_references
             ):
                 continue
             if not self.is_old_enough(production_storage, path, cutoff):
