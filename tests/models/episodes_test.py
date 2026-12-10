@@ -803,3 +803,27 @@ def test_feed_status_names_inherited_view_restriction(admin_client, episode):
     assert "A view restriction keeps this episode out of public feeds." in html
     assert "Eligible feeds on publication" not in html
     assert "Ready for all feed formats." not in html
+
+
+@pytest.mark.django_db
+def test_feed_restriction_check_routes_rebuilt_revisions_like_the_edit_view(episode, mocker):
+    from wagtail.models import PageViewRestriction
+
+    from cast.wagtail_panels import excluded_from_public_feeds
+
+    PageViewRestriction.objects.create(page=episode.get_parent(), restriction_type=PageViewRestriction.LOGIN)
+    episode.title = "Unpublished draft title"
+    episode.save_revision()
+    episode.refresh_from_db()
+    rebuilt = episode.get_latest_revision_as_object()
+    assert rebuilt._state.db is None
+    calls = []
+
+    def db_for_read(model, **hints):
+        calls.append(hints)
+        # An instance hint would not match the edit view's unhinted Page lookup.
+        return "default" if not hints else "unrouted"
+
+    mocker.patch("cast.wagtail_panels.router", SimpleNamespace(db_for_read=db_for_read))
+    assert excluded_from_public_feeds(rebuilt)
+    assert calls == [{}]

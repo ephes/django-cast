@@ -48,6 +48,18 @@ class EpisodeTranscriptStatusPanel(Panel):
             return context
 
 
+def excluded_from_public_feeds(episode: Any) -> bool:
+    """Return whether a view restriction on the episode or an ancestor keeps it out of public feeds."""
+    from wagtail.models import Page, PageViewRestriction
+
+    # Feeds read restrictions from their own database. Wagtail can rebuild draft
+    # and historical revisions without an alias; route those exactly like the
+    # edit view's own Page lookup (no hints).
+    db = episode._state.db or router.db_for_read(Page)
+    ancestors = Page.objects.using(db).ancestor_of(episode, inclusive=True)
+    return PageViewRestriction.objects.using(db).filter(page__in=ancestors).exists()
+
+
 class EpisodeFeedStatusPanel(Panel):
     """Show which format-specific feeds can include the episode on publication."""
 
@@ -57,27 +69,18 @@ class EpisodeFeedStatusPanel(Panel):
         def is_shown(self) -> bool:
             # The check describes the saved draft Wagtail binds on GET. A failed
             # submission re-renders unsaved (or historical) form values, so the
-            # check stays hidden until the editor saves again.
+            # check stays hidden until the editor is opened again.
             return bool(self.instance.pk) and not self.form.is_bound
 
         def get_context_data(self, parent_context: Context | dict[str, Any] | None = None) -> dict[str, Any]:
-            from wagtail.models import Page, PageViewRestriction
-
             from cast.models.audio import Audio
 
             context = super().get_context_data(parent_context)
             episode = self.instance
-            # Wagtail rebuilds draft and historical revisions without a database
-            # alias; route them like the edit view routes its page lookup.
-            db = episode._state.db or router.db_for_read(Page, instance=episode)
             audio = episode.podcast_audio
             present = [name for name, _ in audio.uploaded_audio_files] if audio else []
             context.update(
-                # Public feeds leave out episodes below a view restriction; read
-                # restrictions from the episode's own database, as feeds do.
-                restricted=PageViewRestriction.objects.using(db)
-                .filter(page__in=Page.objects.using(db).ancestor_of(episode, inclusive=True))
-                .exists(),
+                restricted=excluded_from_public_feeds(episode),
                 available_formats=[name.upper() for name in present],
                 missing_formats=[name.upper() for name in Audio.audio_formats if name not in present],
                 missing_duration=audio is not None and audio.duration is None,
