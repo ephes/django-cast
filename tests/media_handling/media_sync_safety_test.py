@@ -250,6 +250,8 @@ def test_staging_cleanup_is_limited_to_requested_key_and_its_alias(mocker, publi
             original_save(name, content)
             if is_alias:
                 target._files[receipt] = target._files[name]
+                if publisher == "replace":
+                    target._files[name] = b"concurrent writer"
             return receipt
         return original_save(name, content)
 
@@ -275,7 +277,8 @@ def test_staging_cleanup_is_limited_to_requested_key_and_its_alias(mocker, publi
     if is_alias:
         publish()
         if publisher == "replace":
-            assert target._files == {path: b"replacement", stage: b"replacement"}
+            assert f"inspect {stage} for a possible conflicting object" in errors.getvalue()
+            assert target._files == {path: b"replacement", stage: b"concurrent writer"}
             assert target.deleted == [receipt]
         else:
             assert target._files == {path: b"replacement"}

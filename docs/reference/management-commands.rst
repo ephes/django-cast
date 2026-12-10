@@ -548,9 +548,11 @@ This applies to both new and existing targets.
 A replacement error leaves the remaining paths eligible for processing. If
 publication fails after staging, including on cancellation, a different returned
 key, or a failed content check, the command reports the verified staging key.
-Inspect that key before retrying or deleting it manually. Other staging keys
-are cleaned up, including partial writes whose save failed before returning a
-name. Cleanup failures are reported separately. After printing the summary, the
+Inspect that key before retrying or deleting it manually. If storage renames a
+staging write after a collision, the warning identifies the originally requested
+staging key for inspection. Another writer may own that key. The command cleans
+up its own staging file, including partial writes whose save failed before
+returning a name. Cleanup failures are reported separately. After printing the summary, the
 command exits with ``CommandError`` (a non-zero exit status) when at least one
 replacement failed, even if others succeeded, so automation can detect a
 partial run. Skipped paths and ``--dry-run`` do not affect the exit status.

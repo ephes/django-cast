@@ -68,6 +68,11 @@ class Command(BaseCommand):
                         staged_name = production.save(requested_stage, in_f)
                         validate_media_stage_receipt(requested_stage, staged_name)
                         cleanup_name = staged_name
+                        if normalized_media_key(staged_name) != normalized_media_key(requested_stage):
+                            self.stderr.write(
+                                f"warning: storage staged at {staged_name}; inspect {requested_stage} "
+                                "for a possible conflicting object"
+                            )
                     if not production.exists(staged_name):
                         raise RuntimeError(f"staged replacement {staged_name} was not saved")
                     staged_digest = content_digest(production, staged_name)
