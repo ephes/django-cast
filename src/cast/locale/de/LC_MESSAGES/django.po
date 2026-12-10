@@ -1545,14 +1545,6 @@ msgstr "Löschen"
 msgid "Generate transcript"
 msgstr "Transkript erzeugen"
 
-#: templates/cast/audio/edit.html templates/cast/video/edit.html
-msgid "Filesize"
-msgstr "Dateigröße"
-
-#: templates/cast/audio/edit.html templates/cast/video/edit.html
-msgid "File not found"
-msgstr "Datei nicht gefunden"
-
 #: templates/cast/audio/index.html
 #: templates/cast/bootstrap4/styleguide/sections.html
 #: templates/cast/plain/styleguide/sections.html
@@ -2569,6 +2561,18 @@ msgstr ""
 #: templates/cast/wagtail/_file_field.html
 msgid "Change media file:"
 msgstr "Mediendatei ändern:"
+
+#: templates/cast/wagtail/_filesize.html
+msgid "Filesize"
+msgstr "Dateigröße"
+
+#: templates/cast/wagtail/_filesize.html
+msgid "File not found"
+msgstr "Datei nicht gefunden"
+
+#: templates/cast/wagtail/_filesize.html
+msgid "Size unavailable"
+msgstr "Größe nicht verfügbar"
 
 #: templates/cast/wagtail/_thumbnail_field.html
 msgid "Change thumbnail file:"

@@ -1,0 +1,3 @@
+{% load i18n %}
+<dt>{% trans "Filesize" %}</dt>
+<dd>{% if filesize != None %}{{ filesize|filesizeformat }}{% elif file_missing %}{% trans "File not found" %}{% else %}{% trans "Size unavailable" %}{% endif %}</dd>
