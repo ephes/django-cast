@@ -40,4 +40,6 @@ class Command(BaseCommand):
         else:
             self.stdout.write(result.summary())
         if result.errors:
+            if dry_run:
+                raise CommandError("Restore preview incomplete; see the errors above.")
             raise CommandError(f"{result.errors} path(s) could not be restored; see the errors above.")

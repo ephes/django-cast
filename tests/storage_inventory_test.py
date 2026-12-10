@@ -153,8 +153,18 @@ def test_restore_preview_reports_partial_counts_on_read_error(mocker, failure):
     else:
         mocker.patch.object(backup, "open", side_effect=[OSError("read failed"), backup.open("healthy", "rb")])
     output, errors = StringIO(), StringIO()
-    with pytest.raises(CommandError):
+    with pytest.raises(CommandError, match="Restore preview incomplete"):
         call_command("media_restore", "--dry-run", stdout=output, stderr=errors)
     assert "planned=1 unchanged=0 errors=1" in output.getvalue()
     assert ("incomplete storage inventory" if failure == "inventory" else "error syncing") in errors.getvalue()
     assert production.saved == production.deleted == backup.saved == backup.deleted == []
+
+
+@pytest.mark.parametrize("command", ["media_restore", "media_backup"])
+def test_writing_sync_propagates_backend_listing_failure(mocker, command):
+    source, target = StubOverwriteStorage(), StubOverwriteStorage()
+    mocker.patch.object(source, "listdir", side_effect=OSError("listing failed"))
+    pair = (target, source) if command == "media_restore" else (source, target)
+    mocker.patch(f"cast.management.commands.{command}.get_production_and_backup_storage", return_value=pair)
+    with pytest.raises(OSError, match="listing failed"):
+        call_command(command)

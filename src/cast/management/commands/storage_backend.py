@@ -19,7 +19,7 @@ from django.core.files import File, locks
 from django.core.files.storage import InvalidStorageError, Storage, storages
 from django.core.management.base import CommandError
 
-from ...utils import storage_walk_paths
+from ...utils import StorageInventoryError, storage_walk_paths
 
 logger = logging.getLogger(__name__)
 
@@ -477,6 +477,8 @@ def sync_media_files(
     counted as an error, and the remaining paths are still processed.
     """
     result = SyncResult()
+    # The preview also reports backend-specific listdir failures with its partial counts.
+    inventory_error = Exception if dry_run else StorageInventoryError
     try:
         for num, path in enumerate(storage_walk_paths(source_storage)):
             if is_media_staging_key(path):
@@ -508,8 +510,7 @@ def sync_media_files(
                 report_sync_message(message, report_error)
             if num % 100 == 0:  # pragma: no cover
                 print(".", end="", flush=True)
-    except Exception as exc:
-        # Storage.listdir may raise a backend-specific error partway through the walk.
+    except inventory_error as exc:
         result.errors += 1
         message = f"incomplete storage inventory: {exc}"
         report_sync_message(message, report_error)
