@@ -59,11 +59,11 @@ def _render_page(
 ) -> HttpResponse:
     """Render a newsletter page in the site's theme and newsletter language.
 
-    ``robots_blog`` is the subscriber's blog when ``newsletter_site`` is ``None``
-    because that blog is no longer under a site; its ``noindex`` still applies.
-
-    ``newsletter_site`` is ``None`` only for links whose subscriber is gone;
-    those pages use the request's site settings and no blog.
+    ``newsletter_site`` is ``None`` for links whose subscriber is gone and for
+    subscribers whose blog no longer belongs to a site. Those pages use the
+    request's site settings and have no blog in their context. For the second
+    case the caller passes the subscriber's blog as ``robots_blog``: it only
+    decides the ``X-Robots-Tag`` policy (its ``noindex``), not the rendering.
     """
     blog = newsletter_site.blog if newsletter_site is not None else None
     site = newsletter_site.site if newsletter_site is not None else Site.find_for_request(request)
