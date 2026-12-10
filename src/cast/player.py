@@ -137,18 +137,12 @@ def parse_chapter_start_seconds(value: Any) -> int | float | None:
     return int(seconds) if seconds.is_integer() else seconds
 
 
-def build_chapters(audio: Any) -> list[dict[str, Any]]:
-    """Return ``[{"start": seconds, "title": str}, ...]`` for ``audio``.
-
-    A non-list container is treated as empty. Non-object rows and rows with an
-    unparseable ``start`` or an empty ``title`` are skipped and counted in the log.
-    ``href``/``image`` are intentionally omitted in v1.
-    """
+def iter_valid_chapters(audio: Any) -> Iterator[tuple[int | float, str, dict[str, Any]]]:
+    """Yield the normalized start and title together with their source row."""
     rows = audio.chapters
     if not isinstance(rows, list):
         logger.info("cast player: invalid chapter container")
-        return []
-    chapters: list[dict[str, Any]] = []
+        return
     skipped = 0
     for chapter in rows:
         if not isinstance(chapter, dict):
@@ -160,10 +154,14 @@ def build_chapters(audio: Any) -> list[dict[str, Any]]:
         if start is None or not title:
             skipped += 1
             continue
-        chapters.append({"start": start, "title": title})
+        yield start, title, chapter
     if skipped:
         logger.info("cast player: skipped %d chapter(s) with an invalid row, start or title", skipped)
-    return chapters
+
+
+def build_chapters(audio: Any) -> list[dict[str, Any]]:
+    """Build the custom player's start and title entries."""
+    return [{"start": start, "title": title} for start, title, _ in iter_valid_chapters(audio)]
 
 
 def _iter_sources(audio: Any, request: Any) -> Iterator[dict[str, str]]:

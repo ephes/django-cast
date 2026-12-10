@@ -216,12 +216,18 @@ It returns ``application/json+chapters`` with this body shape::
       "version": "1.2.0",
       "chapters": [
         {"startTime": 83, "title": "Intro"},
-        {"startTime": 83.125, "title": "Next"}
+        {"startTime": 83.125, "title": "Next",
+         "url": "https://example.com/notes", "img": "https://example.com/next.jpg"}
       ]
     }
 
 ``startTime`` values are seconds: integers for whole seconds, with up to six
-fractional digits otherwise. Access to the endpoint uses the same
+fractional digits otherwise. A chapter can also include its link (``url``)
+and image (``img``). Each field appears only when the stored value is a valid
+absolute HTTP or HTTPS URL. The chapter remains navigable if either is missing
+or invalid.
+
+Access to the endpoint uses the same
 audio-access checks as public audio and transcript endpoints: the supplied
 ``episode_id`` must reference the audio and be viewable by the requester.
 Denied requests raise ``Http404`` so object existence is not leaked. Authorized

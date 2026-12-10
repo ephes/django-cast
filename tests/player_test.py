@@ -126,7 +126,7 @@ class TestBuildSources:
 @pytest.mark.django_db
 class TestBuildChapters:
     def test_parses_and_orders(self, audio):
-        ChapterMark.objects.create(audio=audio, start="00:00:10.000", title="Intro")
+        ChapterMark.objects.create(audio=audio, start="00:00:10.000", title="Intro", link="https://example.org/intro")
         ChapterMark.objects.create(audio=audio, start="00:01:00.000", title="Middle")
         chapters = build_chapters(audio)
         assert chapters == [{"start": 10, "title": "Intro"}, {"start": 60, "title": "Middle"}]
