@@ -4,6 +4,11 @@
 Upgrade actions
 ~~~~~~~~~~~~~~~
 
+- Update parsers of ``media_sizes`` output. Podcast audio now has its own
+  subtotal and leaves the ``misc`` subtotal. Sizes carry the ``MiB`` unit,
+  and totals also include exact byte counts. Use ``--summary-only`` to omit
+  individual paths. Only the ``production`` storage alias is required.
+
 - Update Wagtail to at least 7.4.5, 8.0.2 or 8.1.1 on the corresponding
   branch for the December security fixes. The 7.0 LTS compatibility floor
   remains 7.0.9. The December fixes were not released for that branch.
