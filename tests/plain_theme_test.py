@@ -152,6 +152,43 @@ class TestPlainThemePages:
             feed_detail, title=f"Subscribe – {podcast.title}", main_text="Podcast Feeds", robots="noindex, nofollow"
         )
 
+    def test_transcript_routes_without_episode_follow_blog_noindex(self, client, blog, post_with_audio, audio):
+        transcript = create_transcript(
+            audio=audio, podlove={"transcripts": [{"start": "00:00:01.000", "text": "Post transcript segment."}]}
+        )
+        blog.noindex = True
+        blog.save()
+
+        response = client.get(
+            reverse("cast:html-transcript", kwargs={"transcript_pk": transcript.pk, "post_pk": post_with_audio.pk}),
+            {"theme": "plain"},
+        )
+
+        assert response.status_code == 200
+        assert_plain_page(
+            response.content.decode(),
+            title="Transcript",
+            main_text="Post transcript segment.",
+            robots="noindex, nofollow",
+        )
+
+    def test_transcript_without_episode_uses_the_granting_episodes_blog(self, client, episode_with_transcript):
+        podcast = episode_with_transcript.blog
+        podcast.noindex = True
+        podcast.save()
+        transcript = episode_with_transcript.podcast_audio.transcript
+
+        response = client.get(
+            reverse("cast:html-transcript-no-post", kwargs={"transcript_pk": transcript.pk}), {"theme": "plain"}
+        )
+
+        assert response.status_code == 200
+        content = response.content.decode()
+        assert_plain_page(
+            content, title="Transcript", main_text="Plain transcript segment.", robots="noindex, nofollow"
+        )
+        assert podcast.title in content.split("<body>", 1)[1].split("<main", 1)[0]
+
     def test_feed_detail_fallback_for_theme_without_feed_detail(self, client, podcast, mocker):
         mocker.patch("cast.views.feed.get_template_base_dir", return_value="theme-without-feed-detail")
 

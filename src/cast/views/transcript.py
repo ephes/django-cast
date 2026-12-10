@@ -136,6 +136,7 @@ def _render_transcript_html(
     base_template_dir: str,
     *,
     episode: Episode | None = None,
+    granting_page: Any = None,
 ) -> HttpResponse:
     if not transcript.podlove:
         return HttpResponse("Transcript JSON not available", status=404)
@@ -151,7 +152,8 @@ def _render_transcript_html(
         context["episode_url"] = context.get("page_url") or episode.get_url(request=request)
         context["transcript"] = data
     else:
-        context = {"transcript": data, "episode": None}
+        # The blog of the page that grants access, so themes apply its robots policy (noindex) here too.
+        context = {"transcript": data, "episode": None, "blog": getattr(granting_page, "blog", None)}
     template_name = _resolve_transcript_template(base_template_dir)
     return render(request, template_name, context)
 
@@ -982,7 +984,7 @@ def episode_transcript(request: HtmxHttpRequest, blog_slug: str, episode_slug: s
 def html_transcript(request: HtmxHttpRequest, transcript_pk: int, post_pk: int | None = None) -> HttpResponse:
     """Return the transcript content as HTML."""
     transcript = get_object_or_404(Transcript, pk=transcript_pk)
-    authorize_transcript_access(request, transcript=transcript, explicit_anchor_id=post_pk)
+    granting_page = authorize_transcript_access(request, transcript=transcript, explicit_anchor_id=post_pk)
     post: Post | None = None
     if post_pk is not None:
         post = get_object_or_404(Post, pk=post_pk)
@@ -993,4 +995,6 @@ def html_transcript(request: HtmxHttpRequest, transcript_pk: int, post_pk: int |
     else:
         base_template_dir = get_template_base_dir(request, pre_selected=None)
     episode = post if isinstance(post, Episode) else None
-    return _render_transcript_html(request, transcript, base_template_dir, episode=episode)
+    return _render_transcript_html(
+        request, transcript, base_template_dir, episode=episode, granting_page=granting_page
+    )
