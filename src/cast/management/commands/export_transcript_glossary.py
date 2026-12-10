@@ -37,7 +37,8 @@ class Command(BaseCommand):
                 term._meta.get_field("term").clean(term.term, term)
                 term.clean_with_context(context)
             except ValidationError as exc:
-                raise CommandError(f"Glossary term {term.pk} fails import validation.") from exc
+                reason = "; ".join(exc.messages)
+                raise CommandError(f"Glossary term {term.pk} fails import validation: {reason}") from exc
             if term.term != " ".join(term.term.split()) or any(
                 importer._INVALID_DATABASE_TEXT.search(value)
                 for value in (term.term, *variants, entry.get("notes", ""))

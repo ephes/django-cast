@@ -123,7 +123,8 @@ Write one podcast's glossary to standard output as UTF-8-compatible JSON.
 Select the podcast by page ID or unique slug. Terms and their variants are
 sorted by spelling. Internal notes are omitted unless you pass
 ``--include-notes``. The export checks the importer's entry and byte limits
-before writing. On the destination, preview the import to check its existing
+before writing. An invalid source entry aborts the export and reports its row ID
+and the reason. On the destination, preview the import to check its existing
 terms and transcript language for conflicts.
 
 .. code-block:: bash

@@ -77,3 +77,14 @@ def test_refuse_unimportable_rows(podcast, fields):
     TranscriptGlossaryTerm.objects.create(podcast=podcast, **fields)
     with pytest.raises(CommandError, match="Glossary term"):
         export(podcast.slug, include_notes=True)
+
+
+@pytest.mark.django_db
+def test_conflicting_source_terms_report_reason_before_output(podcast):
+    TranscriptGlossaryTerm.objects.create(podcast=podcast, term="Alpaka", variants="Alpacca")
+    TranscriptGlossaryTerm.objects.create(podcast=podcast, term="Alpacca")
+    # The term "Alpacca" sorts first, so the variant on "Alpaka" fails validation.
+    output = StringIO()
+    with pytest.raises(CommandError, match='Glossary term .*: "Alpacca" is the term "Alpacca"'):
+        call_command("export_transcript_glossary", podcast.slug, stdout=output)
+    assert output.getvalue() == ""
