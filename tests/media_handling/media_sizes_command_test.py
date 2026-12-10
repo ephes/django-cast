@@ -117,3 +117,64 @@ def test_top_rejects_summary_only_keyword_before_storage(settings):
     settings.STORAGES = {}
     with pytest.raises(CommandError, match="--top and --summary-only"):
         call_command("media_sizes", top=1, summary_only=True)
+
+
+@pytest.mark.parametrize("args", [[], ["--summary-only"], ["--top", "1"]])
+def test_prefix_scopes_listing_ranking_and_totals(production, tmp_path, mocker, args):
+    folder = "audio/2026"
+    for path, size in {
+        f"{folder}/small.mp3": 3,
+        f"{folder}/live/cover.jpg": 7,
+        "audio/20260/large.mp3": 20,
+        "video/largest.mp4": 30,
+    }.items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"x" * size)
+    (tmp_path / folder / "linked").symlink_to(tmp_path / "video", target_is_directory=True)
+    (tmp_path / folder / "sibling.mp3").symlink_to(tmp_path / "audio/20260/large.mp3")
+    listing = mocker.spy(production, "listdir")
+    sizes = mocker.spy(production, "size")
+    output = StringIO()
+    call_command("media_sizes", "--prefix", folder, *args, stdout=output)
+    assert [call.args[0] for call in listing.call_args_list] == [folder, f"{folder}/live"]
+    assert [call.args[0] for call in sizes.call_args_list] == [f"{folder}/small.mp3", f"{folder}/live/cover.jpg"]
+    lines = output.getvalue().splitlines()
+    expected = []
+    if not args:
+        expected = [f"{folder}/small.mp3 {3 / MIB} MiB", f"{folder}/live/cover.jpg {7 / MIB} MiB"]
+    elif "--top" in args:
+        expected = [f"{folder}/live/cover.jpg 7 bytes"]
+    assert lines[:-5] == [*expected, f"Directory: {folder}"]
+    totals = {"video": 0, "image": 7, "audio": 3, "misc": 0, "total": 10}
+    assert lines[-5:] == [f"{category} usage: {size / MIB} MiB ({size} bytes)" for category, size in totals.items()]
+
+
+@pytest.mark.parametrize("prefix", ["", "/audio", "audio/", "audio//2026", "audio/.", "../audio", r"a\b", "a\x00b"])
+def test_invalid_prefix_fails_before_storage(settings, prefix):
+    settings.STORAGES = {}
+    with pytest.raises(CommandError, match="invalid --prefix"):
+        call_command("media_sizes", "--prefix", prefix)
+
+
+@pytest.mark.parametrize("args", [[], ["--summary-only"], ["--top", "1"]])
+def test_unknown_prefix_on_filesystem_reports_zero_totals(production, tmp_path, mocker, args):
+    (tmp_path / "audio").mkdir()
+    (tmp_path / "audio" / "episode.mp3").write_bytes(b"x")
+    listing = mocker.spy(production, "listdir")
+    output = StringIO()
+    call_command("media_sizes", "--prefix", "audio/2026", *args, stdout=output)
+    assert listing.call_count == 0
+    assert output.getvalue().splitlines() == [
+        "Directory: audio/2026",
+        *(f"{category} usage: 0.0 MiB (0 bytes)" for category in ("video", "image", "audio", "misc", "total")),
+    ]
+
+
+def test_prefix_lookup_errors_other_than_missing_propagate(production, tmp_path, capsys):
+    (tmp_path / "audio").write_bytes(b"not a directory")
+    output = StringIO()
+    with pytest.raises(NotADirectoryError):
+        call_command("media_sizes", "--prefix", "audio/2026", stdout=output)
+    assert output.getvalue() == ""
+    assert capsys.readouterr().out == ""

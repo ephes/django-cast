@@ -55,7 +55,8 @@ Features
   2.0 chapters feed.
 
 - Use ``media_sizes --top N`` to list the largest stored objects in bytes
-  alongside category totals and the grand total for the whole inventory.
+  alongside category totals and the grand total. Pass ``--prefix DIR`` in any
+  output mode to scan a single directory and its descendants.
 
 - Preview missing media backups with ``media_backup --dry-run``. Add
   ``--refresh-changed`` to count the backup copies that would be replaced.
