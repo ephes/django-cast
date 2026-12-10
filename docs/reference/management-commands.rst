@@ -659,7 +659,9 @@ age again and queries the database for current references. On filesystem
 storage this recheck streams file-name columns for each candidate, so large
 deletions can take longer. It compares filesystem device and inode numbers
 to preserve files referenced through another name. The inventory skips
-symbolic links to directories. Other storage backends
+directory symlinks and Windows junctions. Keep the storage root stable during
+cleanup. On Windows and with custom filesystem deletion methods, keep the
+directory layout stable throughout deletion as well. Other storage backends
 use exact file names. Files that
 became referenced are skipped. No database rows are deleted. This reduces the
 race window but cannot make a storage deletion atomic with a concurrent upload

@@ -1,5 +1,7 @@
+import errno
 import os
 from argparse import ArgumentParser
+from contextlib import ExitStack, suppress
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -11,7 +13,7 @@ from django.utils import timezone
 from wagtail.images.models import Image, Rendition
 
 from ... import appsettings
-from ...utils import StorageInventoryError, storage_walk_paths
+from ...utils import StorageInventoryError, is_directory_link, storage_walk_paths
 from .storage_backend import get_production_and_backup_storage, is_media_staging_key
 
 MANAGED_MEDIA_PREFIXES = (
@@ -33,7 +35,32 @@ def local_file_id(storage: FileSystemStorage, path: str) -> tuple[int, int] | No
         info = os.stat(storage.path(path))
     except (FileNotFoundError, NotADirectoryError):
         return None
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            return None
+        raise
     return info.st_dev, info.st_ino
+
+
+def delete_candidate(storage: Storage, path: str) -> None:
+    if isinstance(storage, FileSystemStorage):
+        parts = path.split("/")
+        if os.name == "posix" and type(storage) is FileSystemStorage:
+            # Bind each lookup to its opened parent. A renamed directory cannot
+            # redirect the final unlink through a new symlink at the old name.
+            with suppress(FileNotFoundError), ExitStack() as stack:
+                flags = os.O_RDONLY | os.O_DIRECTORY
+                parent = os.open(storage.path(""), flags)
+                stack.callback(os.close, parent)
+                for component in parts[:-1]:
+                    parent = os.open(component, flags | os.O_NOFOLLOW, dir_fd=parent)
+                    stack.callback(os.close, parent)
+                os.unlink(parts[-1], dir_fd=parent)
+            return
+        for depth in range(1, len(parts)):
+            if is_directory_link(storage.path("/".join(parts[:depth]))):
+                raise CommandError(f"Media directory changed before deletion: {path}")
+    storage.delete(path)
 
 
 def reference_aliases(model: type[models.Model]) -> list[str]:
@@ -218,7 +245,7 @@ class Command(BaseCommand):
                     skipped_newly_referenced += 1
                     print(f"Skipped newly referenced: {path}")
                     continue
-                production_storage.delete(path)
+                delete_candidate(production_storage, path)
                 deleted += 1
         print(
             f"media_stale: candidates={len(stale_production)} deleted={deleted} "

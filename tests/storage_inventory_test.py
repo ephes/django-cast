@@ -295,3 +295,76 @@ def test_scoped_cleanup_stays_out_of_symlinked_directories(tmp_path, mocker):
     listing.assert_called_once_with("cast_videos")
     assert track.read_bytes() == b"track"
     assert not (videos / "regular").exists()
+
+
+def test_directory_replaced_after_reference_check_cannot_redirect_cleanup(tmp_path, mocker):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    for name in ("cast_videos", "cast_audio"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "media").write_bytes(b"media")
+
+    def replace_parent(*args):
+        (tmp_path / "cast_videos").rename(tmp_path / "moved")
+        (tmp_path / "cast_videos").symlink_to(tmp_path / "cast_audio", target_is_directory=True)
+        return False
+
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", side_effect=replace_parent)
+
+    with pytest.raises((OSError, CommandError)):
+        call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    assert (tmp_path / "cast_audio/media").read_bytes() == b"media"
+
+
+def test_custom_filesystem_deletion_keeps_backend_semantics(tmp_path):
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands.media_stale import delete_candidate
+
+    class RecordingStorage(FileSystemStorage):
+        names = []
+
+        def delete(self, name):
+            self.names.append(name)
+
+    storage = RecordingStorage(location=tmp_path)
+    (tmp_path / "cast_videos").mkdir()
+    delete_candidate(storage, "cast_videos/movie")
+    assert storage.names == ["cast_videos/movie"]
+    (tmp_path / "alias").symlink_to(tmp_path / "cast_videos", target_is_directory=True)
+    with pytest.raises(CommandError, match="directory changed"):
+        delete_candidate(storage, "alias/movie")
+    assert storage.names == ["cast_videos/movie"]
+
+
+def test_local_reference_lookup_distinguishes_unresolvable_and_unreadable(tmp_path, mocker):
+    import errno
+
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands.media_stale import local_file_id
+
+    storage = FileSystemStorage(location=tmp_path)
+    (tmp_path / "loop").symlink_to("loop")
+    assert local_file_id(storage, "loop") is None
+    mocker.patch("os.stat", side_effect=PermissionError(errno.EACCES, "denied"))
+    with pytest.raises(PermissionError):
+        local_file_id(storage, "unreadable")
+
+
+def test_reparse_directory_is_a_link(mocker):
+    import stat
+    from types import SimpleNamespace
+
+    from cast.utils import is_directory_link
+
+    info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    mocker.patch("os.lstat", return_value=info)
+    assert is_directory_link("junction")

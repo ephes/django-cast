@@ -1,5 +1,6 @@
 import os
 import posixpath
+import stat
 from collections.abc import Iterable
 
 from django.core.files.storage import FileSystemStorage, Storage
@@ -23,6 +24,13 @@ def validate_storage_component(name: str) -> None:
         raise StorageInventoryError(f"storage inventory refused unsafe listing component {name!r}")
 
 
+def is_directory_link(path: str) -> bool:
+    info = os.lstat(path)
+    return stat.S_ISLNK(info.st_mode) or bool(
+        getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    )
+
+
 def storage_walk_paths(
     storage: Storage, cur_dir: str = "", *, unique_files: bool = False, skip_directory_symlinks: bool = False
 ) -> Iterable[str]:
@@ -30,19 +38,21 @@ def storage_walk_paths(
     if cur_dir:
         for component in cur_dir.split("/"):
             validate_storage_component(component)
+    local = storage if skip_directory_symlinks and isinstance(storage, FileSystemStorage) else None
+    if local and cur_dir and is_directory_link(local.path(cur_dir)):
+        return
     pending = [(cur_dir, 0)]
     seen_directories = {cur_dir}
     file_count = 0
     while pending:
         directory, depth = pending.pop()
-        if directory and skip_directory_symlinks and isinstance(storage, FileSystemStorage):
-            if os.path.islink(storage.path(directory)):
-                continue
         dirs, files = storage.listdir(directory)
         children = []
         for name in dirs:
             validate_storage_component(name)
             child = posixpath.join(directory, name)
+            if local and is_directory_link(local.path(child)):
+                continue
             if child in seen_directories:
                 raise StorageInventoryError(f"storage inventory repeated directory {child!r}")
             if depth >= MAX_STORAGE_DEPTH or len(seen_directories) >= MAX_STORAGE_DIRECTORIES:
