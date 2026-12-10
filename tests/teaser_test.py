@@ -28,3 +28,13 @@ def test_teaser_is_the_plain_overview_text(blog):
     post = PostFactory(owner=blog.owner, parent=blog, title="teaser", slug="teaser", body=json.dumps(body))
 
     assert post_teaser(post) == "Tom & Jerry second paragraph"
+
+
+@pytest.mark.django_db
+def test_blank_description_uses_word_boundaries_in_the_overview(blog):
+    words = " ".join(f"word{i}" for i in range(55))
+    markup = f"<p>Eins<br>Zwei<script>hidden()</script></p><ul><li>Pod<b>cast</b></li><li>Tom &amp; Jerry</li></ul><p>{words}</p>"
+    body = [{"type": "overview", "value": [{"type": "paragraph", "value": markup}]}]
+    post = PostFactory(parent=blog, title="Overview", search_description="  ", body=json.dumps(body))
+
+    assert post_teaser(post) == "Eins Zwei Podcast Tom & Jerry " + " ".join(f"word{i}" for i in range(54)) + "…"

@@ -171,8 +171,15 @@ class TestPostDetail:
 @pytest.mark.django_db
 def test_post_social_description_falls_back_to_the_overview_teaser(client, blog):
     words = " ".join(f"word{i}" for i in range(70))
-    body = [{"type": "overview", "value": [{"type": "paragraph", "value": f"<p>Tom &amp; Jerry {words}</p>"}]}]
-    post = PostFactory(owner=blog.owner, parent=blog, title="Teaser title", slug="teaser", body=json.dumps(body))
+    body = [{"type": "overview", "value": [{"type": "paragraph", "value": f"<p>Tom<br>&amp; Jerry {words}</p>"}]}]
+    post = PostFactory(
+        owner=blog.owner,
+        parent=blog,
+        title="Teaser title",
+        slug="teaser",
+        search_description="  ",
+        body=json.dumps(body),
+    )
     expected = "Tom &amp; Jerry " + " ".join(f"word{i}" for i in range(57)) + "…"
 
     content = client.get(post.get_url()).content.decode("utf-8")

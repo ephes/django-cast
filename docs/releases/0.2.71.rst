@@ -148,6 +148,10 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Social previews and newsletter teasers now use overview text when the search
+  description contains only whitespace. Line breaks and list items separate
+  words, and inline formatting within a word preserves its spelling.
+
 - ``sync_renditions`` preserves a shared file when retiring an obsolete
   rendition, even when the remaining reference belongs to an unselected image.
   The file is removed only after the writer database commits and no rendition

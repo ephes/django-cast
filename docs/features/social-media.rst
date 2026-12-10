@@ -103,9 +103,10 @@ the post nor its parent blog has a cover; empty image URLs are not emitted.
 
 The ``seo_title`` and ``search_description`` fields are standard Wagtail
 page fields. Set them in the **Promote** tab of the Wagtail editor or through
-the editor API. An empty description falls back to the post's teaser: the
-plain text of the first 60 words of the overview section, the same teaser that
-newsletter mails use (``Post.teaser``, ``cast.teaser.post_teaser``). A post
+the editor API. A blank or whitespace-only description falls back to the first
+60 words from the overview’s rich-text paragraphs. Line breaks and block
+boundaries (such as list items) separate words, while inline formatting can
+span part of a word. Newsletter emails use the same teaser (``Post.teaser``, ``cast.teaser.post_teaser``). A post
 without overview text falls back to ``page.title``, and an empty SEO title
 falls back to ``page.title`` as well, so older content never emits blank Open
 Graph or Twitter titles/descriptions. A concise explicit description remains
