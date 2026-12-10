@@ -87,6 +87,16 @@ Security and hardening
 Fixes
 ~~~~~
 
+- The public transcript endpoints (``/transcripts/vtt/<pk>/``, the Podlove
+  JSON and the podcastindex JSON) answer ``503 Service Unavailable`` with a
+  ``Retry-After`` header when the media storage cannot be reached, for example
+  during a short DNS outage in front of S3 or an S3 ``SlowDown``/5xx answer.
+  Before, botocore's ``EndpointConnectionError`` surfaced as a 500, and a
+  connection error or timeout from another storage backend was reported as a
+  missing file (404). Configuration and TLS errors, such as missing S3
+  credentials or a failed certificate check, stay server errors. Reads of
+  speaker sidecars keep their existing missing-file fallback.
+
 - A visitor whose comment is held for approval (for example with
   ``CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER``) is now told so. Before, only staff
   got ``is_moderated``, so everyone else read "Your comment has been posted!",
