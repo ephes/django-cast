@@ -134,6 +134,11 @@ them and renders their names::
         {"id": "Speaker 1", "name": "Speaker 1"}
     ]
 
+With an authorized ``post_id``, the response also includes the post teaser as
+``summary`` and its visible date as an ISO 8601 ``publicationDate``. An empty
+audio title falls back to the post title. The ``show.summary`` field uses the
+plain text of the blog description or, when empty, its search description.
+
 Audio list/detail responses include these serializer fields:
 
 .. code-block:: json

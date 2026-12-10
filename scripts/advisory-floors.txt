@@ -2,8 +2,9 @@ Django==5.2.20
 Django==6.0.11
 Django==6.1.4
 wagtail==7.0.9
-wagtail==7.4.3
-wagtail==8.0.0
+wagtail==7.4.5
+wagtail==8.0.2
+wagtail==8.1.1
 djangorestframework==3.18.2
 idna==3.15
 Pillow==13.0.0

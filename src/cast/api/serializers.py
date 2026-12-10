@@ -1,7 +1,9 @@
 import json
 import logging
+from html import unescape
 from typing import Any, Literal, Union
 
+from django.utils.html import strip_tags
 from rest_framework import serializers
 
 from cast.blog_index import create_blog_filterset
@@ -83,7 +85,12 @@ class AudioPodloveSerializer(serializers.HyperlinkedModelSerializer):
         allowed_speaker_labels = strict_public_speaker_labels_for_audio(instance, episode=episode)
         self._podlove_data = sanitize_podlove_data(raw_podlove_data, allowed_speaker_labels)
         try:
-            return super().to_representation(instance)
+            data = super().to_representation(instance)
+            if (post := self.context.get("post")) is not None:
+                data["summary"] = post.teaser
+                data["publicationDate"] = post.visible_date.isoformat()
+                data["title"] = data["title"] or post.title
+            return data
         finally:
             del self._podlove_data
 
@@ -96,7 +103,8 @@ class AudioPodloveSerializer(serializers.HyperlinkedModelSerializer):
         metadata = {
             "title": podcast.title,
             "subtitle": podcast.subtitle,
-            "summary": podcast.search_description,  # FIXME is this correct?
+            "summary": unescape(strip_tags(podcast.description.replace("</p>", "</p> "))).strip()
+            or podcast.search_description,
             "link": podcast.full_url,
         }
         request = self.context.get("request")
