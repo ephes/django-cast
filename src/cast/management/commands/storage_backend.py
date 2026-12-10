@@ -489,9 +489,12 @@ def sync_media_files(
                 continue
             try:
                 if dry_run:
-                    # Decide under the fence, but read the source without blocking publishers.
-                    with media_publication_lock():
-                        missing = path not in planned_paths and not target_storage.exists(path)
+                    if path in planned_paths:
+                        missing = False
+                    else:
+                        # Decide under the fence, but read the source without blocking publishers.
+                        with media_publication_lock():
+                            missing = not target_storage.exists(path)
                     if missing:
                         content_digest(source_storage, path)
                         planned_paths.add(path)

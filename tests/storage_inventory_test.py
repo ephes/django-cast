@@ -1,5 +1,6 @@
 """Untrusted storage listings stay inside a finite portable inventory."""
 
+from contextlib import nullcontext
 from io import StringIO
 
 import pytest
@@ -190,3 +191,20 @@ def test_restore_preview_plans_a_repeated_listing_entry_once_without_holding_the
     call_command("media_restore", "--dry-run", stdout=output, stderr=StringIO())
     assert "planned=1 unchanged=1 errors=0" in output.getvalue()
     assert backup.opened == ["missing"]
+
+
+def test_restore_preview_does_not_fence_a_repeated_planned_entry(mocker):
+    backup = StubOverwriteStorage({"missing": b"data"})
+    production = StubOverwriteStorage()
+    mocker.patch.object(backup, "listdir", return_value=([], ["missing", "missing"]))
+    lock = mocker.patch(
+        "cast.management.commands.storage_backend.media_publication_lock",
+        side_effect=[nullcontext(), RuntimeError("media publication conflict")],
+    )
+    mocker.patch(
+        "cast.management.commands.media_restore.get_production_and_backup_storage", return_value=(production, backup)
+    )
+    output = StringIO()
+    call_command("media_restore", "--dry-run", stdout=output, stderr=StringIO())
+    assert "planned=1 unchanged=1 errors=0" in output.getvalue()
+    assert lock.call_count == 1
