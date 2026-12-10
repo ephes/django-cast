@@ -767,33 +767,27 @@ def test_editor_checks_feed_formats_duration_and_cover(admin_client, episode, im
 
 
 @pytest.mark.django_db
-def test_invalid_episode_edit_keeps_saved_feed_status(admin_client, episode, image):
+@pytest.mark.parametrize("published", [False, True])
+def test_invalid_episode_edit_hides_feed_status(admin_client, episode, image, published):
     episode.cover_image = image
     episode.cover_alt_text = ""
-    episode.save_revision()
+    revision = episode.save_revision()
+    if published:
+        revision.publish()
+        episode.refresh_from_db()
+        assert not episode.has_unpublished_changes
+    url = reverse("wagtailadmin_pages:edit", args=[episode.pk])
+    assert "The episode cover has no alt text." in admin_client.get(url).content.decode()
     response = admin_client.post(
-        reverse("wagtailadmin_pages:edit", args=[episode.pk]),
+        url,
         {**episode_publish_post_data(episode), "title": "", "cover_image": image.pk, "cover_alt_text": "Unsaved"},
     )
     assert response.status_code == 200
     assert response.context["form"].errors["title"]
-    assert "The episode cover has no alt text." in response.content.decode()
-
-
-@pytest.mark.django_db
-def test_invalid_edit_of_unchanged_published_episode_keeps_saved_feed_status(admin_client, episode, image):
-    episode.cover_image = image
-    episode.cover_alt_text = ""
-    episode.save_revision().publish()
-    episode.refresh_from_db()
-    assert not episode.has_unpublished_changes
-    response = admin_client.post(
-        reverse("wagtailadmin_pages:edit", args=[episode.pk]),
-        {**episode_publish_post_data(episode), "title": "", "cover_image": image.pk, "cover_alt_text": "Unsaved"},
-    )
-    assert response.status_code == 200
-    assert response.context["form"].errors["title"]
-    assert "The episode cover has no alt text." in response.content.decode()
+    html = response.content.decode()
+    assert "The episode cover has no alt text." not in html
+    assert "Ready for all feed formats." not in html
+    assert "Eligible feeds on publication" not in html
 
 
 @pytest.mark.django_db

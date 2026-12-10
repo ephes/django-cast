@@ -54,26 +54,27 @@ class EpisodeFeedStatusPanel(Panel):
         template_name = "cast/wagtail/episode_feed_status_panel.html"
 
         def is_shown(self) -> bool:
-            return bool(self.instance.pk)
+            # The check describes the saved draft Wagtail binds on GET. A failed
+            # submission re-renders unsaved (or historical) form values, so the
+            # check stays hidden until the editor saves again.
+            return bool(self.instance.pk) and not self.form.is_bound
 
         def get_context_data(self, parent_context: Context | dict[str, Any] | None = None) -> dict[str, Any]:
+            from wagtail.models import Page, PageViewRestriction
+
             from cast.models.audio import Audio
-            from cast.transcripts.editing import episode_from_latest_revision
 
             context = super().get_context_data(parent_context)
-            # On GET Wagtail binds the saved draft. A failed POST has already
-            # applied unsaved changes to the form instance, and Wagtail may hand
-            # back that same instance as the "latest revision", so reload it.
-            if self.form.is_bound:
-                saved = type(self.instance)._default_manager.get(pk=self.instance.pk)
-                episode = episode_from_latest_revision(saved)
-            else:
-                episode = self.instance
+            episode = self.instance
+            db = episode._state.db or "default"
             audio = episode.podcast_audio
             present = [name for name, _ in audio.uploaded_audio_files] if audio else []
             context.update(
-                # Public feeds leave out episodes below a view restriction.
-                restricted=episode.get_view_restrictions().exists(),
+                # Public feeds leave out episodes below a view restriction; read
+                # restrictions from the episode's own database, as feeds do.
+                restricted=PageViewRestriction.objects.using(db)
+                .filter(page__in=Page.objects.using(db).ancestor_of(episode, inclusive=True))
+                .exists(),
                 available_formats=[name.upper() for name in present],
                 missing_formats=[name.upper() for name in Audio.audio_formats if name not in present],
                 missing_duration=audio is not None and audio.duration is None,

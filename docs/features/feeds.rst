@@ -236,7 +236,8 @@ Checking an Episode Before Publication
 
 In the Wagtail episode editor, **Feed check** lists the audio formats that
 can include the episode after publication and the formats that are missing.
-Save a draft to refresh the check after changing the audio or cover.
+Save a draft to refresh the check after changing the audio or cover; after a
+failed submission the check stays hidden until the next save.
 A missing duration omits the ``itunes:duration`` tag. The panel also flags
 episode covers without alt text. Feed artwork is configured on the podcast.
 When the episode or one of its parent pages has a view restriction, the check

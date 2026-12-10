@@ -44,7 +44,8 @@ Features
 ~~~~~~~~
 
 - The Wagtail episode editor shows per-format feed eligibility, missing duration
-  and missing episode cover alt text.
+  and missing episode cover alt text. When the episode or a parent page has a
+  view restriction, it says that public feeds leave the episode out instead.
 - Episode sharing metadata uses the first playable format, including MP3-only
   episodes. Episode structured data identifies the audio file and podcast series.
 
