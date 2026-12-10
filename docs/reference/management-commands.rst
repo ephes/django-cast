@@ -398,19 +398,24 @@ Use storage backends that preserve requested names for backup and restore.
 
 Options:
 
+``--dry-run``
+    Preview missing copies. Combine with ``--refresh-changed`` to preview
+    replacements too. The summary reports ``planned_copy``, ``planned_refresh``,
+    ``unchanged`` and ``errors``. See :doc:`../operations/backup` for counts and exit status.
+
 ``--refresh-changed``
-    Also compare every file that exists in both storages and overwrite the
-    backup copy when it differs from production. Use this after changing a
+    Also compare every file that exists in both storages. Outside a dry run,
+    overwrite the backup copy when it differs from production. Use this after changing a
     file in place, for example with ``media_replace``: without it the backup
     keeps the bytes it copied first, and a later ``media_restore`` would bring
     back the old file.
 
     Files are compared by content. Different sizes mark a file as changed
     without reading it; equal sizes prove nothing, so both copies are then read
-    completely and their SHA-256 digests compared. Every existing file is
+    completely and their SHA-256 digests compared. Every existing file
     with equal sizes is downloaded from both storages on each run, which
     costs time and transfer on remote storage. Unchanged files are not
-    rewritten. For changed files, staging verification reads the source again
+    rewritten. When applying changes, staging verification reads the source again
     and reads the staged target bytes. A digest mismatch refuses publication.
     Each verification and save stream has its own 16 GiB byte ceiling
     and a 300 second deadline that grows with the object size (at most
@@ -423,7 +428,7 @@ Options:
     See :doc:`../operations/backup` for inventory limits, synchronous I/O
     limitations and the same-host publication concurrency contract.
 
-    A changed file is first copied to a temporary key next to the target
+    In write mode a changed file is first copied to a temporary key next to the target
     (``<path>.django-cast-refresh-<random>.tmp``) in the backup storage, and
     the existing backup copy is only overwritten from that complete staged
     copy. The existing copy is never deleted first. If production cannot be
@@ -464,7 +469,7 @@ Options:
     report reserved media staging keys. Inspect and remove abandoned objects
     manually.
 
-    With this option the command prints
+    In write mode the command prints
     ``copied=<n> refreshed=<n> unchanged=<n> errors=<n>``. A path that cannot be
     checked, copied, compared or refreshed does not stop the run, but the
     command then exits with ``CommandError`` (a non-zero exit status). Without

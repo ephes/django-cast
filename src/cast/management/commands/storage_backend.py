@@ -167,6 +167,7 @@ class SyncResult:
     unchanged: int = 0
     errors: int = 0
     planned: int = 0
+    planned_refresh: int = 0
 
     def summary(self) -> str:
         return f"copied={self.copied} refreshed={self.refreshed} unchanged={self.unchanged} errors={self.errors}"
@@ -464,6 +465,26 @@ def report_sync_message(message: str, report_error: Callable[[str], None] | None
         logger.warning(message)
 
 
+def preview_media_file(
+    source: Storage, target: Storage, path: str, refresh_changed: bool, result: SyncResult, planned_paths: set[str]
+) -> None:
+    if path in planned_paths:
+        result.unchanged += 1
+        return
+    with media_publication_lock():
+        if target.exists(path):
+            if refresh_changed and content_differs(source, target, path):
+                result.planned_refresh += 1
+                planned_paths.add(path)
+            else:
+                result.unchanged += 1
+            return
+    # Reading a missing file only touches the source, so publishers can proceed.
+    content_digest(source, path)
+    result.planned += 1
+    planned_paths.add(path)
+
+
 def sync_media_files(
     source_storage: Storage,
     target_storage: Storage,
@@ -473,9 +494,8 @@ def sync_media_files(
     report_error: Callable[[str], None] | None = None,
 ) -> SyncResult:
     """
-    Copy every path that is missing in the target. A dry run only previews
-    missing paths: it reads each one from the source to prove it is readable and
-    counts it once as planned without publishing anything.
+    Copy missing paths after checking the source. A dry run counts readable
+    missing files and, when requested, differing copies without publishing.
 
     With ``refresh_changed`` paths that exist on both sides are compared by
     content and the target copy is overwritten when it differs. In every mode,
@@ -494,18 +514,7 @@ def sync_media_files(
                 continue
             try:
                 if dry_run:
-                    if path in planned_paths:
-                        missing = False
-                    else:
-                        # Decide under the fence, but read the source without blocking publishers.
-                        with media_publication_lock():
-                            missing = not target_storage.exists(path)
-                    if missing:
-                        content_digest(source_storage, path)
-                        planned_paths.add(path)
-                        result.planned += 1
-                    else:
-                        result.unchanged += 1
+                    preview_media_file(source_storage, target_storage, path, refresh_changed, result, planned_paths)
                 else:
                     # Even an unchanged decision must not observe another writer's
                     # in-flight partial final key outside the publication fence.
