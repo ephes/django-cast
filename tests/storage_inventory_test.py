@@ -243,3 +243,27 @@ def test_restore_preview_does_not_fence_a_repeated_planned_entry(mocker):
     call_command("media_restore", "--dry-run", stdout=output, stderr=StringIO())
     assert "planned=1 unchanged=1 errors=0" in output.getvalue()
     assert lock.call_count == 1
+
+
+@pytest.mark.parametrize("existing", [None, "Cast_Videos", "cast_videos"])
+def test_scoped_filesystem_inventory_uses_stored_directory_spelling(tmp_path, mocker, capsys, existing):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    if existing:
+        directory = tmp_path / existing
+        directory.mkdir()
+        (directory / "movie.mp4").write_bytes(b"movie")
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value={"Cast_Videos/movie.mp4"})
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", side_effect=lambda path: path == "Cast_Videos/movie.mp4")
+
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    deleted = int(existing == "cast_videos")
+    assert f"candidates={deleted} deleted={deleted}" in capsys.readouterr().out
+    if existing:
+        assert (directory / "movie.mp4").exists() == (not deleted)

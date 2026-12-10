@@ -1,9 +1,10 @@
+import os
 from argparse import ArgumentParser
 from datetime import datetime, timedelta
 from typing import Any
 
 from django.apps import apps
-from django.core.files.storage import Storage
+from django.core.files.storage import FileSystemStorage, Storage
 from django.core.management.base import BaseCommand, CommandError
 from django.db import models, router
 from django.utils import timezone
@@ -59,6 +60,12 @@ class Command(BaseCommand):
 
     @staticmethod
     def get_paths(storage: Storage, prefix: str = "") -> dict[str, None]:
+        if prefix and isinstance(storage, FileSystemStorage):
+            # A case-insensitive lookup could otherwise invent a key spelling
+            # that fails to match the database reference to the same file.
+            with os.scandir(storage.path("")) as entries:
+                if not any(entry.name == prefix and entry.is_dir() for entry in entries):
+                    return {}
         paths: dict[str, None] = {}
         try:
             for num, path in enumerate(storage_walk_paths(storage, prefix)):
