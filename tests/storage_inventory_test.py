@@ -70,10 +70,14 @@ def test_inventory_refusal_is_a_command_error(mocker, command):
         size.assert_not_called()
         delete.assert_not_called()
     else:
-        from cast.management.commands.media_sizes import Command
+        source._files["healthy"] = b"abc"
+        source.listdir.side_effect = [(["bad"], ["healthy"]), ([], ["a\x00b"])]
+        mocker.patch(f"{module}.storages", {"production": source})
+        output = StringIO()
 
         with pytest.raises(CommandError, match="media inventory incomplete"):
-            Command.get_paths_with_sizes_for(source)
+            call_command(command, "--top", "1", stdout=output)
+        assert output.getvalue() == ""
 
 
 def test_unicode_hierarchy_and_requested_prefix(mocker):

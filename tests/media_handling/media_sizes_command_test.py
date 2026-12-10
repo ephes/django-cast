@@ -67,8 +67,9 @@ def test_missing_production(settings):
         call_command("media_sizes")
 
 
+@pytest.mark.parametrize("args", [[], ["--top", "1"]])
 @pytest.mark.parametrize("failure", ["listdir", "size"])
-def test_storage_failure_leaves_no_output(production, tmp_path, mocker, capsys, failure):
+def test_storage_failure_leaves_no_output(production, tmp_path, mocker, capsys, failure, args):
     (tmp_path / "nested").mkdir()
     (tmp_path / "episode.mp3").touch()
     (tmp_path / "nested" / "later.mp3").touch()
@@ -84,7 +85,29 @@ def test_storage_failure_leaves_no_output(production, tmp_path, mocker, capsys, 
     mocker.patch.object(production, failure, side_effect=fail_after_first_success)
     output = StringIO()
     with pytest.raises(OSError, match="storage unavailable"):
-        call_command("media_sizes", stdout=output)
+        call_command("media_sizes", *args, stdout=output)
     assert len(calls) == 2
     assert output.getvalue() == ""
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    "limit,expected", [(1, ["a.mp3 8 bytes"]), (9, ["a.mp3 8 bytes", "z.mp3 8 bytes", "tiny 3 bytes"])]
+)
+@pytest.mark.parametrize("names", [["z.mp3", "tiny", "a.mp3"], ["a.mp3", "tiny", "z.mp3"]])
+def test_top_reports_unique_objects_and_full_totals(production, mocker, limit, expected, names):
+    mocker.patch.object(production, "listdir", return_value=([], names + ["a.mp3"]))
+    size = mocker.patch.object(production, "size", side_effect=lambda path: 3 if path == "tiny" else 8)
+    output = StringIO()
+    call_command("media_sizes", "--top", str(limit), stdout=output)
+    lines = output.getvalue().splitlines()
+    assert lines[:-5] == expected
+    assert lines[-1].endswith("(19 bytes)")
+    assert size.call_count == 3
+
+
+@pytest.mark.parametrize("args", [["--top", "0"], ["--top", "-1"], ["--top", "abc"], ["--summary-only", "--top", "2"]])
+def test_top_rejects_invalid_options_before_storage(settings, args):
+    settings.STORAGES = {}
+    with pytest.raises(CommandError, match="--top"):
+        call_command("media_sizes", *args)

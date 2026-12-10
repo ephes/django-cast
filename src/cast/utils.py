@@ -23,7 +23,7 @@ def validate_storage_component(name: str) -> None:
         raise StorageInventoryError(f"storage inventory refused unsafe listing component {name!r}")
 
 
-def storage_walk_paths(storage: Storage, cur_dir: str = "") -> Iterable[str]:
+def storage_walk_paths(storage: Storage, cur_dir: str = "", *, unique_files: bool = False) -> Iterable[str]:
     """Walk portable keys iteratively; refuse unsafe or incomplete inventories."""
     if cur_dir:
         for component in cur_dir.split("/"):
@@ -52,5 +52,5 @@ def storage_walk_paths(storage: Storage, cur_dir: str = "") -> Iterable[str]:
                 raise StorageInventoryError("storage inventory exceeded file limit")
             paths.append(posixpath.join(directory, name))
         # Validate the entire listing before exposing any of its paths to a writer.
-        yield from paths
+        yield from dict.fromkeys(paths) if unique_files else paths
         pending.extend(reversed(children))

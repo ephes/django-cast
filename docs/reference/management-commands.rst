@@ -569,9 +569,14 @@ Use ``--summary-only`` to print just the four category totals and the grand
 total. Each total includes its size in MiB (1 MiB = 1,048,576 bytes) and its
 exact byte count.
 
+Use ``--top N`` with a positive integer to list up to N objects by descending
+byte size, with equal sizes ordered by ascending storage path. The totals cover
+all objects. Both the ranking and the totals appear after the scan completes.
+
 .. code-block:: bash
 
     python manage.py media_sizes --summary-only
+    python manage.py media_sizes --top 10
 
 The categories use case-insensitive file extensions:
 
