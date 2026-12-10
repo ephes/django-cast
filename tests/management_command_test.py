@@ -17,7 +17,7 @@ from wagtail.images.models import Image, Rendition
 from cast.devdata import create_transcript
 from cast.management.commands.media_backup import Command as MediaBackupCommand
 from cast.management.commands.media_stale import Command as MediaStaleCommand
-from cast.models import Audio, Contributor, Video
+from cast.models import Audio, Contributor, TranscriptGeneration, Video
 from cast.models.contributors import ContributorVoiceReference
 from cast.voxhelm import TranscriptGenerationResult, VoxhelmError
 from tests.management_command_helpers import StubOverwriteStorage, storage_listing
@@ -1262,6 +1262,56 @@ def test_generate_transcripts_rejects_episode_without_audio(mocker):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("option", ["--episode-id", "--audio-id"])
+def test_generate_transcripts_dry_run_rejects_unknown_target(mocker, audio, option):
+    service = mocker.patch("cast.management.commands.generate_transcripts.VoxhelmTranscriptService")
+    output = StringIO()
+    with pytest.raises(CommandError, match="Unknown .* id"):
+        call_command("generate_transcripts", "--audio-id", str(audio.pk), option, "999999", "--dry-run", stdout=output)
+    assert output.getvalue() == ""
+    service.assert_not_called()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("complete", "active", "force", "expected"),
+    [
+        (False, False, False, "would start"),
+        (True, False, False, "complete"),
+        (True, False, True, "would start"),
+        (False, True, False, "active"),
+        (True, True, False, "complete"),
+        (True, True, True, "active"),
+    ],
+)
+def test_generate_transcripts_dry_run(mocker, episode, audio, complete, active, force, expected):
+    if complete:
+        create_transcript(
+            audio=audio, podlove={"transcripts": [{"text": "test"}]}, vtt="WEBVTT", dote={"lines": [{"text": "test"}]}
+        )
+    if active:
+        TranscriptGeneration.objects.create(audio=audio, task_ref="existing")
+    before = list(TranscriptGeneration.objects.values())
+    service = mocker.patch("cast.management.commands.generate_transcripts.VoxhelmTranscriptService")
+    output = StringIO()
+
+    call_command(
+        "generate_transcripts",
+        "--dry-run",
+        "--episode-id",
+        str(episode.pk),
+        "--audio-id",
+        str(audio.pk),
+        force=force,
+        stdout=output,
+    )
+
+    assert output.getvalue().splitlines() == [f"{expected} audio={audio.pk}"]
+    assert list(TranscriptGeneration.objects.values()) == before
+    service.assert_not_called()
+
+
+@pytest.mark.django_db
 def test_generate_transcripts_skips_complete_transcript(mocker, audio):
     create_transcript(
         audio=audio,
@@ -1375,15 +1425,23 @@ def test_generate_transcripts_calls_service_for_episode(mocker, audio):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("dry_run", [False, True])
 def test_generate_transcripts_rejects_conflicting_episode_contexts(
-    mocker, episode, podcast_episode_with_same_audio, audio
+    mocker, episode, podcast_episode_with_same_audio, audio, dry_run
 ):
     other_episode = podcast_episode_with_same_audio
     service = mocker.patch("cast.management.commands.generate_transcripts.VoxhelmTranscriptService")
     message = rf"Audio {audio.pk} is shared by selected episodes {episode.pk} and {other_episode.pk}"
 
     with pytest.raises(CommandError, match=message):
-        call_command("generate_transcripts", "--episode-id", str(episode.pk), "--episode-id", str(other_episode.pk))
+        call_command(
+            "generate_transcripts",
+            "--episode-id",
+            str(episode.pk),
+            "--episode-id",
+            str(other_episode.pk),
+            dry_run=dry_run,
+        )
 
     service.assert_not_called()
 

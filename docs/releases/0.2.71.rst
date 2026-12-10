@@ -43,6 +43,9 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- Preview transcript generation with ``generate_transcripts --dry-run``,
+  including forced retries and active jobs, before submitting to Voxhelm.
+
 - Podcast apps receive each chapter’s optional link and image in the Podcasting
   2.0 chapters feed.
 
