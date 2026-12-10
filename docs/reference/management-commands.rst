@@ -120,7 +120,8 @@ export_transcript_glossary
 --------------------------
 
 Write one podcast's glossary to standard output as UTF-8-compatible JSON.
-Select the podcast by page ID or unique slug. Terms and their variants are
+Select the podcast by page ID or unique slug. A numeric argument is always
+read as a page ID, so select a podcast with a numeric slug by its ID. Terms and their variants are
 sorted by spelling. Internal notes are omitted unless you pass
 ``--include-notes``. The export checks the importer's entry and byte limits
 before writing. An invalid source entry aborts the export and reports its row ID

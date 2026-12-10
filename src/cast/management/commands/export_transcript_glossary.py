@@ -39,11 +39,11 @@ class Command(BaseCommand):
             except ValidationError as exc:
                 reason = "; ".join(exc.messages)
                 raise CommandError(f"Glossary term {term.pk} fails import validation: {reason}") from exc
-            if term.term != " ".join(term.term.split()) or any(
-                importer._INVALID_DATABASE_TEXT.search(value)
-                for value in (term.term, *variants, entry.get("notes", ""))
-            ):
-                raise CommandError(f"Glossary term {term.pk} contains text the importer cannot preserve.")
+            if term.term != " ".join(term.term.split()):
+                raise CommandError(f"Glossary term {term.pk} has surrounding or repeated whitespace in its term.")
+            for field, values in (("term", [term.term]), ("variants", variants), ("notes", [entry.get("notes", "")])):
+                if any(importer._INVALID_DATABASE_TEXT.search(value) for value in values):
+                    raise CommandError(f"Glossary term {term.pk} has a NUL or lone surrogate in its {field}.")
             context.accept(term)
             # ASCII JSON also makes the byte budget independent of multibyte spellings.
             encoded = json.dumps(entry, separators=(",", ":"))

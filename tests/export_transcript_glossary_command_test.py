@@ -71,11 +71,17 @@ def test_limits_include_json_framing(podcast, monkeypatch):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
-    "fields", [{"term": ""}, {"term": " "}, {"term": "Two  Words"}, {"term": "Two", "notes": "Nul\x00"}]
+    "fields, reason",
+    [
+        ({"term": ""}, "Glossary term"),
+        ({"term": " "}, "Glossary term"),
+        ({"term": "Two  Words"}, "whitespace in its term"),
+        ({"term": "Two", "notes": "Nul\x00"}, "in its notes"),
+    ],
 )
-def test_refuse_unimportable_rows(podcast, fields):
+def test_refuse_unimportable_rows(podcast, fields, reason):
     TranscriptGlossaryTerm.objects.create(podcast=podcast, **fields)
-    with pytest.raises(CommandError, match="Glossary term"):
+    with pytest.raises(CommandError, match=reason):
         export(podcast.slug, include_notes=True)
 
 
