@@ -42,7 +42,7 @@ def local_file_id(storage: FileSystemStorage, path: str) -> tuple[int, int] | No
     return info.st_dev, info.st_ino
 
 
-def delete_candidate(storage: Storage, path: str) -> None:
+def delete_candidate(storage: Storage, path: str, expected_id: tuple[int, int] | None) -> None:
     if isinstance(storage, FileSystemStorage):
         parts = path.split("/")
         if os.name == "posix" and type(storage) is FileSystemStorage:
@@ -55,11 +55,16 @@ def delete_candidate(storage: Storage, path: str) -> None:
                 for component in parts[:-1]:
                     parent = os.open(component, flags | os.O_NOFOLLOW, dir_fd=parent)
                     stack.callback(os.close, parent)
+                current = os.stat(parts[-1], dir_fd=parent)
+                if (current.st_dev, current.st_ino) != expected_id:
+                    raise CommandError(f"Media file changed before deletion: {path}")
                 os.unlink(parts[-1], dir_fd=parent)
             return
         for depth in range(1, len(parts)):
             if is_directory_link(storage.path("/".join(parts[:depth]))):
                 raise CommandError(f"Media directory changed before deletion: {path}")
+        if local_file_id(storage, path) != expected_id:
+            raise CommandError(f"Media file changed before deletion: {path}")
     storage.delete(path)
 
 
@@ -215,7 +220,8 @@ class Command(BaseCommand):
 
         print("stale production")
         production_paths = self.get_paths(production_storage, prefix or "")
-        stale_production: dict[str, int] = {}
+        stale_production: dict[str, tuple[int, int] | None] = {}
+        total_size = 0
         for path in production_paths:
             if not self.is_managed_media_path(path):
                 continue
@@ -223,20 +229,20 @@ class Command(BaseCommand):
                 skipped_reserved += 1
                 print(f"Kept reserved media staging key: {path}")
                 continue
-            if path in paths_from_models or (
-                local_storage is not None and local_file_id(local_storage, path) in local_references
-            ):
+            file_id = local_file_id(local_storage, path) if local_storage is not None else None
+            if path in paths_from_models or file_id in local_references:
                 continue
             if not self.is_old_enough(production_storage, path, cutoff):
                 skipped_too_young += 1
                 print(f"Skipped too young or unknown age: {path}")
                 continue
-            stale_production[path] = production_storage.size(path)
+            total_size += production_storage.size(path)
+            stale_production[path] = file_id
             print(path)
-        print(f"stale production size: {sum(stale_production.values()) / 2**20} Mb")
+        print(f"stale production size: {total_size / 2**20} Mb")
 
         if options["delete"]:
-            for path in stale_production:
+            for path, file_id in stale_production.items():
                 if not self.is_old_enough(production_storage, path, cutoff):
                     skipped_too_young += 1
                     print(f"Skipped too young or unknown age: {path}")
@@ -245,7 +251,7 @@ class Command(BaseCommand):
                     skipped_newly_referenced += 1
                     print(f"Skipped newly referenced: {path}")
                     continue
-                delete_candidate(production_storage, path)
+                delete_candidate(production_storage, path, file_id)
                 deleted += 1
         print(
             f"media_stale: candidates={len(stale_production)} deleted={deleted} "

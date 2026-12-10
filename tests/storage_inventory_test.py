@@ -297,7 +297,8 @@ def test_scoped_cleanup_stays_out_of_symlinked_directories(tmp_path, mocker):
     assert not (videos / "regular").exists()
 
 
-def test_directory_replaced_after_reference_check_cannot_redirect_cleanup(tmp_path, mocker):
+@pytest.mark.parametrize("use_link", [True, False])
+def test_directory_replaced_after_reference_check_cannot_redirect_cleanup(tmp_path, mocker, use_link):
     from django.core.files.storage import FileSystemStorage
 
     storage = FileSystemStorage(location=tmp_path)
@@ -307,7 +308,10 @@ def test_directory_replaced_after_reference_check_cannot_redirect_cleanup(tmp_pa
 
     def replace_parent(*args):
         (tmp_path / "cast_videos").rename(tmp_path / "moved")
-        (tmp_path / "cast_videos").symlink_to(tmp_path / "cast_audio", target_is_directory=True)
+        if use_link:
+            (tmp_path / "cast_videos").symlink_to(tmp_path / "cast_audio", target_is_directory=True)
+        else:
+            (tmp_path / "cast_audio").rename(tmp_path / "cast_videos")
         return False
 
     mocker.patch(
@@ -320,7 +324,7 @@ def test_directory_replaced_after_reference_check_cannot_redirect_cleanup(tmp_pa
     with pytest.raises((OSError, CommandError)):
         call_command("media_stale", "--prefix", "cast_videos", "--delete")
 
-    assert (tmp_path / "cast_audio/media").read_bytes() == b"media"
+    assert (tmp_path / "cast_videos/media").read_bytes() == b"media"
 
 
 def test_custom_filesystem_deletion_keeps_backend_semantics(tmp_path):
@@ -336,11 +340,11 @@ def test_custom_filesystem_deletion_keeps_backend_semantics(tmp_path):
 
     storage = RecordingStorage(location=tmp_path)
     (tmp_path / "cast_videos").mkdir()
-    delete_candidate(storage, "cast_videos/movie")
+    delete_candidate(storage, "cast_videos/movie", None)
     assert storage.names == ["cast_videos/movie"]
     (tmp_path / "alias").symlink_to(tmp_path / "cast_videos", target_is_directory=True)
     with pytest.raises(CommandError, match="directory changed"):
-        delete_candidate(storage, "alias/movie")
+        delete_candidate(storage, "alias/movie", None)
     assert storage.names == ["cast_videos/movie"]
 
 
@@ -368,3 +372,19 @@ def test_reparse_directory_is_a_link(mocker):
     info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
     mocker.patch("os.lstat", return_value=info)
     assert is_directory_link("junction")
+
+
+def test_queued_directory_link_is_skipped_before_listing(tmp_path, mocker):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    (tmp_path / "cast_videos/sub").mkdir(parents=True)
+    (tmp_path / "cast_videos/first").touch()
+    (tmp_path / "cast_audio").mkdir()
+    listing = mocker.spy(storage, "listdir")
+    paths = iter(storage_walk_paths(storage, "cast_videos", skip_directory_symlinks=True))
+    assert next(paths) == "cast_videos/first"
+    (tmp_path / "cast_videos/sub").rmdir()
+    (tmp_path / "cast_videos/sub").symlink_to(tmp_path / "cast_audio", target_is_directory=True)
+    assert list(paths) == []
+    listing.assert_called_once_with("cast_videos")

@@ -39,13 +39,15 @@ def storage_walk_paths(
         for component in cur_dir.split("/"):
             validate_storage_component(component)
     local = storage if skip_directory_symlinks and isinstance(storage, FileSystemStorage) else None
-    if local and cur_dir and is_directory_link(local.path(cur_dir)):
-        return
     pending = [(cur_dir, 0)]
     seen_directories = {cur_dir}
     file_count = 0
     while pending:
         directory, depth = pending.pop()
+        if local and directory:
+            components = directory.split("/")
+            if any(is_directory_link(local.path("/".join(components[:n]))) for n in range(1, len(components) + 1)):
+                continue
         dirs, files = storage.listdir(directory)
         children = []
         for name in dirs:
