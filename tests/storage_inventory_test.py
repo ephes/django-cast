@@ -330,7 +330,7 @@ def test_directory_replaced_after_reference_check_cannot_redirect_cleanup(tmp_pa
 def test_custom_filesystem_deletion_keeps_backend_semantics(tmp_path):
     from django.core.files.storage import FileSystemStorage
 
-    from cast.management.commands.media_stale import delete_candidate
+    from cast.management.commands.media_stale import LocalEntry, delete_candidate
 
     class RecordingStorage(FileSystemStorage):
         names = []
@@ -340,7 +340,8 @@ def test_custom_filesystem_deletion_keeps_backend_semantics(tmp_path):
 
     storage = RecordingStorage(location=tmp_path)
     (tmp_path / "cast_videos").mkdir()
-    delete_candidate(storage, "cast_videos/movie", None)
+    (tmp_path / "cast_videos/movie").touch()
+    delete_candidate(storage, "cast_videos/movie", LocalEntry.read(storage.path("cast_videos/movie")))
     assert storage.names == ["cast_videos/movie"]
     (tmp_path / "alias").symlink_to(tmp_path / "cast_videos", target_is_directory=True)
     with pytest.raises(CommandError, match="directory changed"):
@@ -390,7 +391,8 @@ def test_queued_directory_link_is_skipped_before_listing(tmp_path, mocker):
     listing.assert_called_once_with("cast_videos")
 
 
-def test_cleanup_preserves_file_replacing_its_symlink(tmp_path, mocker):
+@pytest.mark.parametrize("replace_target", [False, True])
+def test_cleanup_preserves_replaced_symlink_or_target(tmp_path, mocker, replace_target):
     from django.core.files.storage import FileSystemStorage
 
     storage = FileSystemStorage(location=tmp_path)
@@ -401,7 +403,12 @@ def test_cleanup_preserves_file_replacing_its_symlink(tmp_path, mocker):
     entry.symlink_to(target)
 
     def replace_link(*args):
-        target.replace(entry)
+        if replace_target:
+            replacement = tmp_path / "replacement"
+            replacement.write_bytes(b"movie")
+            replacement.replace(target)
+        else:
+            target.replace(entry)
         return False
 
     mocker.patch(
