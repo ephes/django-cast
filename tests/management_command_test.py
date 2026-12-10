@@ -1673,6 +1673,23 @@ def test_filesystem_cleanup_rechecks_local_alias(mocker, tmp_path, video, alias,
 
 
 @pytest.mark.django_db
+def test_local_reference_recheck_ignores_rows_of_other_files(tmp_path, video):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    directory = tmp_path / "cast_videos"
+    directory.mkdir()
+    (directory / "movie.mp4").write_bytes(b"movie")
+    (directory / "other.mp4").write_bytes(b"other")
+    Video.objects.filter(pk=video.pk).update(original="cast_videos/other.mp4")
+    assert not MediaStaleCommand.is_referenced("cast_videos/movie.mp4", storage)
+
+    (directory / "hardlink.mp4").hardlink_to(directory / "movie.mp4")
+    Video.objects.filter(pk=video.pk).update(original="cast_videos/hardlink.mp4")
+    assert MediaStaleCommand.is_referenced("cast_videos/movie.mp4", storage)
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("rendition", [False, True])
 def test_media_stale_fresh_image_reference(image, rendition):
     referenced = image.get_rendition("fill-1x1") if rendition else image

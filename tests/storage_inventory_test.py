@@ -346,6 +346,9 @@ def test_custom_filesystem_deletion_keeps_backend_semantics(tmp_path):
     (tmp_path / "alias").symlink_to(tmp_path / "cast_videos", target_is_directory=True)
     with pytest.raises(CommandError, match="directory changed"):
         delete_candidate(storage, "alias/movie", None)
+    (tmp_path / "cast_videos/other").touch()
+    with pytest.raises(CommandError, match="file changed"):
+        delete_candidate(storage, "cast_videos/other", None)
     assert storage.names == ["cast_videos/movie"]
 
 
