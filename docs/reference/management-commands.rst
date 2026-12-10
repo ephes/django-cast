@@ -529,25 +529,26 @@ partial run. Skipped paths and ``--dry-run`` do not affect the exit status.
 media_sizes
 -----------
 
-Print the sizes of all media files on the production storage backend,
-categorized by type (video, image, misc) with totals in MiB (bytes / 2**20). Requires configured
-``production`` and ``backup`` storage backends.
+Report usage on the configured ``production`` storage backend, including nested
+directories. By default the command lists each path and its size in MiB.
+Use ``--summary-only`` to print just the four category totals and the grand
+total. Each total includes its size in MiB (1 MiB = 1,048,576 bytes) and its
+exact byte count.
 
 .. code-block:: bash
 
-    python manage.py media_sizes
+    python manage.py media_sizes --summary-only
 
-The built-in categories are extension-based:
+The categories use case-insensitive file extensions:
 
+- audio: Cast podcast formats (``.mp3``, ``.m4a``, ``.oga``, ``.opus``)
 - video: ``.mov``, ``.mp4``
 - image: ``.jpg``, ``.jpeg``, ``.png``
 - misc: everything else
 
-Extensions are matched case-insensitively. Nested production directories are
-included; the backup store is not traversed. The command reads directory listings
-and byte sizes only, without opening, saving or deleting objects. Storage failures
-propagate instead of producing a successful partial report. An empty store reports
-zero for all categories and the total.
+The command reads only directory listings and byte sizes. An incomplete
+inventory fails the command before it prints totals. An empty store reports
+zero for every total.
 
 media_stale
 -----------

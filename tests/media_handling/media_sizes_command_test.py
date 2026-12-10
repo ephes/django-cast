@@ -1,96 +1,77 @@
 """Read-only media reports against synthetic storage, without external services."""
 
-from pathlib import Path
+from io import StringIO
 
 import pytest
-from django.core.files.storage import Storage
-from django.core.management import call_command
-
-from cast.management.commands import media_sizes
+from django.core.files.storage import storages
+from django.core.management import CommandError, call_command
 
 MIB = 2**20
 
 
-@pytest.mark.parametrize(
-    "paths,expected",
-    [
-        ({}, ["video usage: 0.0", "image usage: 0.0", "misc  usage: 0.0", "total usage: 0.0"]),
-        (
-            {
-                "film.MOV": MIB,
-                "clip.Mp4": MIB // 2,
-                "cover.JPG": MIB,
-                "detail.JpEg": MIB // 2,
-                "icon.PNG": MIB // 2,
-                "notes.txt": MIB // 4,
-                "other.webp": MIB // 4,
-            },
-            ["video usage: 1.5", "image usage: 2.0", "misc  usage: 0.5", "total usage: 4.0"],
-        ),
-    ],
-)
-def test_show_usage_reports_exact_categories(paths, expected, capsys):
-    media_sizes.Command.show_usage(paths)
-    assert capsys.readouterr().out.splitlines() == expected
-
-
 @pytest.fixture
-def synthetic_storage(mocker):
-    production = mocker.create_autospec(Storage, instance=True)
-    backup = mocker.create_autospec(Storage, instance=True)
-    nested = str(Path("nested"))
-    paths = {str(Path(nested) / "clip.MP4"): MIB, "cover.JPEG": MIB // 2, "notes.bin": MIB // 4}
-    tree = {"": (["nested"], ["cover.JPEG", "notes.bin"]), nested: ([], ["clip.MP4"])}
-    production.listdir.side_effect = tree.__getitem__
-    production.size.side_effect = paths.__getitem__
-    backup.listdir.side_effect = AssertionError("Backup must not be traversed")
-    backup.size.side_effect = AssertionError("Backup must not be sized")
-    resolver = mocker.patch.object(media_sizes, "get_production_and_backup_storage", return_value=(production, backup))
-    return production, backup, resolver, paths
+def production(settings, tmp_path):
+    settings.STORAGES = {
+        "production": {"BACKEND": "django.core.files.storage.FileSystemStorage", "OPTIONS": {"location": tmp_path}}
+    }
+    return storages["production"]
 
 
-def assert_read_only(production, backup):
-    for store in (production, backup):
-        store.open.assert_not_called()
-        store.save.assert_not_called()
-        store.delete.assert_not_called()
-    backup.listdir.assert_not_called()
-    backup.size.assert_not_called()
+@pytest.mark.parametrize("summary_only", [False, True])
+def test_command_reports_usage_from_production_alone(production, tmp_path, mocker, summary_only):
+    paths = {
+        "nested/episode.MP3": MIB,
+        "alternate.m4A": 1,
+        "recording.oga": 2,
+        "voice.Opus": 4,
+        "film.MOV": 8,
+        "clip.Mp4": 16,
+        "cover.JPG": 32,
+        "detail.JpEg": 64,
+        "icon.PNG": 128,
+        "notes.bin": 256,
+        "mp3": 512,
+    }
+    (tmp_path / "nested").mkdir()
+    for path, size in paths.items():
+        with (tmp_path / path).open("wb") as file:
+            file.truncate(size)
+    size_lookup = mocker.spy(production, "size")
+    listdir = mocker.spy(production, "listdir")
+    for operation in ("open", "save", "delete"):
+        mocker.patch.object(production, operation, side_effect=AssertionError(operation))
+    output = StringIO()
+    call_command("media_sizes", *(["--summary-only"] if summary_only else []), stdout=output)
+    lines = output.getvalue().splitlines()
+    assert sorted(call.args[0] for call in size_lookup.call_args_list) == sorted(paths)
+    assert [call.args[0] for call in listdir.call_args_list] == ["", "nested"]
+    if summary_only:
+        assert len(lines) == 5
+    else:
+        assert sorted(lines[:-5]) == sorted(f"{path} {size / MIB} MiB" for path, size in paths.items())
+    totals = {"video": 24, "image": 224, "audio": MIB + 7, "misc": 768, "total": sum(paths.values())}
+    assert lines[-5:] == [f"{category} usage: {size / MIB} MiB ({size} bytes)" for category, size in totals.items()]
 
 
-def test_nested_storage_sizes_are_read_exactly_once(synthetic_storage, capsys):
-    production, backup, resolver, paths = synthetic_storage
-    assert media_sizes.Command.get_paths_with_sizes_for(production) == paths
-    assert sorted(call.args[0] for call in production.size.call_args_list) == sorted(paths)
-    assert [call.args[0] for call in production.listdir.call_args_list] == ["", str(Path("nested"))]
-    assert set(capsys.readouterr().out.splitlines()) == {f"{path} {size / MIB}" for path, size in paths.items()}
-    resolver.assert_not_called()
-    assert_read_only(production, backup)
+def test_empty_production(production):
+    output = StringIO()
+    call_command("media_sizes", stdout=output)
+    assert output.getvalue().splitlines() == [
+        f"{category} usage: 0.0 MiB (0 bytes)" for category in ("video", "image", "audio", "misc", "total")
+    ]
 
 
-@pytest.mark.parametrize("empty", [False, True])
-def test_command_reports_only_production(synthetic_storage, capsys, empty):
-    production, backup, resolver, paths = synthetic_storage
-    if empty:
-        production.listdir.side_effect = None
-        production.listdir.return_value = ([], [])
-    call_command("media_sizes")
-    resolver.assert_called_once_with()
-    expected = (
-        ["video usage: 0.0", "image usage: 0.0", "misc  usage: 0.0", "total usage: 0.0"]
-        if empty
-        else ["video usage: 1.0", "image usage: 0.5", "misc  usage: 0.25", "total usage: 1.75"]
-    )
-    assert capsys.readouterr().out.splitlines()[-4:] == expected
-    assert production.size.call_count == (0 if empty else len(paths))
-    assert_read_only(production, backup)
+def test_missing_production(settings):
+    settings.STORAGES = {}
+    with pytest.raises(CommandError, match="cannot resolve production storage"):
+        call_command("media_sizes")
 
 
 @pytest.mark.parametrize("failure", ["listdir", "size"])
-def test_command_propagates_storage_errors(synthetic_storage, failure):
-    production, backup, resolver, _paths = synthetic_storage
-    getattr(production, failure).side_effect = OSError("synthetic storage unavailable")
-    with pytest.raises(OSError, match="synthetic storage unavailable"):
-        call_command("media_sizes")
-    resolver.assert_called_once_with()
-    assert_read_only(production, backup)
+def test_storage_failure_leaves_no_totals(production, tmp_path, mocker, failure):
+    (tmp_path / "episode.mp3").touch()
+    mocker.patch.object(production, failure, side_effect=OSError("storage unavailable"))
+    output = StringIO()
+    with pytest.raises(OSError, match="storage unavailable"):
+        call_command("media_sizes", stdout=output)
+    assert output.getvalue() == ""
