@@ -52,10 +52,9 @@ class LocalEntry(NamedTuple):
         try:
             entry = os.stat(path, dir_fd=dir_fd, follow_symlinks=False)
             target = os.stat(path, dir_fd=dir_fd) if stat.S_ISLNK(entry.st_mode) else entry
-        except OSError as exc:
-            if exc.errno in {errno.ENOENT, errno.ENOTDIR, errno.ELOOP}:
-                return None
-            raise
+        except OSError:
+            # An unreadable candidate cannot be admitted or confirmed for deletion.
+            return None
         return cls((entry.st_dev, entry.st_ino), (target.st_dev, target.st_ino))
 
 

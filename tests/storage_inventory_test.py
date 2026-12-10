@@ -437,3 +437,37 @@ def test_cleanup_preserves_replaced_symlink_or_target(tmp_path, mocker, change):
         assert entry.is_symlink()
     else:
         assert entry.read_bytes() == b"movie"
+
+
+def test_unreadable_candidate_identity_does_not_stop_preview(tmp_path, mocker, capsys):
+    import errno
+    import os
+
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    directory = tmp_path / "cast_videos"
+    directory.mkdir()
+    unreadable = directory / "unreadable"
+    unreadable.touch()
+    (directory / "healthy").touch()
+    stat_path = os.stat
+
+    def read_stat(path, *args, **kwargs):
+        if path == str(unreadable) and kwargs.get("follow_symlinks") is False:
+            raise OSError(errno.EIO, "metadata unavailable")
+        return stat_path(path, *args, **kwargs)
+
+    mocker.patch("os.stat", side_effect=read_stat)
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+
+    call_command("media_stale", "--prefix", "cast_videos")
+
+    output = capsys.readouterr().out
+    assert "Skipped too young or unknown age: cast_videos/unreadable" in output
+    assert "cast_videos/healthy" in output
+    assert "candidates=1 deleted=0" in output
