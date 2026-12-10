@@ -539,11 +539,12 @@ def _posted_redirect(request: HttpRequest, fallback: str, comment: BaseComment) 
 
     allowed_hosts = {request.get_host()}
     next_url = str(request.POST.get("next") or "")
-    target = with_params(next_url)
-    if not (
-        url_has_allowed_host_and_scheme(url=next_url, allowed_hosts=allowed_hosts)
-        and url_has_allowed_host_and_scheme(url=target, allowed_hosts=allowed_hosts)
-    ):
+    # The host check parses safely (a malformed URL fails it), so only a checked
+    # URL is rebuilt; the rebuilt one is checked again.
+    target = (
+        with_params(next_url) if url_has_allowed_host_and_scheme(url=next_url, allowed_hosts=allowed_hosts) else ""
+    )
+    if not url_has_allowed_host_and_scheme(url=target, allowed_hosts=allowed_hosts):
         target = with_params(resolve_url(fallback))
     return HttpResponseRedirect(target)
 
