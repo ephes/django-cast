@@ -65,6 +65,9 @@ def test_german_catalog_is_compiled_from_current_po():
 def test_german_catalog_translates_visitor_strings():
     german = gettext.translation("django", localedir=LOCALE_DIR, languages=["de"])
 
+    clean_label = german.gettext("clean")
+    help_text = german.gettext("Choose clean to mark the content as clean in podcast feeds.")
+    assert f"„{clean_label}“" in help_text
     assert german.gettext("Hosts and Guests") == "Hosts und Gäste"
     assert german.gettext("Back to episode") == "Zurück zur Episode"
     assert german.gettext("Transcript: %(title)s") == "Transkript: %(title)s"

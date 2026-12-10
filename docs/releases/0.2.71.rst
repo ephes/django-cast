@@ -33,7 +33,8 @@ Upgrade actions
   blog's ``noindex`` field. ``cast.0097`` adds ``ItunesArtWork.feed_image``,
   the JPEG artwork for podcast feeds, and makes it for existing artwork: it
   reads each original from and writes the JPEG to the media storage, so run it
-  where the storage is configured (see the fix below).
+  where the storage is configured (see the fix below). Migration ``cast.0098``
+  updates the help text for the podcast and episode explicit fields.
 - The Voxhelm settings ``api_token_version`` value is now a SHA-256 HMAC. A
   settings page opened before the upgrade, or a programmatic client that kept an
   earlier value, gets the usual "reload settings" conflict when it replaces or
@@ -43,8 +44,7 @@ Features
 ~~~~~~~~
 
 - The Wagtail episode editor shows per-format feed eligibility, missing duration
-  and missing episode cover alt text. Migration ``cast.0098`` updates the
-  podcast and episode explicit-field help text.
+  and missing episode cover alt text.
 - Episode sharing metadata uses the first playable format, including MP3-only
   episodes. Episode structured data identifies the audio file and podcast series.
 

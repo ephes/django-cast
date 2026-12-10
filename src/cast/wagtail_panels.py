@@ -53,11 +53,15 @@ class EpisodeFeedStatusPanel(Panel):
     class BoundPanel(Panel.BoundPanel):
         template_name = "cast/wagtail/episode_feed_status_panel.html"
 
+        def is_shown(self) -> bool:
+            return bool(self.instance.pk)
+
         def get_context_data(self, parent_context: Context | dict[str, Any] | None = None) -> dict[str, Any]:
             from cast.models.audio import Audio
+            from cast.transcripts.editing import episode_from_latest_revision
 
             context = super().get_context_data(parent_context)
-            episode = self.instance
+            episode = episode_from_latest_revision(self.instance)
             audio = episode.podcast_audio
             present = [name for name, _ in audio.uploaded_audio_files] if audio else []
             context.update(

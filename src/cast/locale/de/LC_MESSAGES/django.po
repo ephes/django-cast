@@ -812,7 +812,8 @@ msgstr "explizit"
 #: models/index_pages.py models/pages.py
 msgid "Choose clean to mark the content as clean in podcast feeds."
 msgstr ""
-"Wähle „clean“, um den Inhalt in Podcast-Feeds als jugendfrei zu kennzeichnen."
+"Wähle „sauber“, um den Inhalt in Podcast-Feeds als jugendfrei zu "
+"kennzeichnen."
 
 #: models/index_pages.py
 msgid "iTunes type"
