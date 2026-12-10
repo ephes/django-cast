@@ -38,7 +38,16 @@ replacing a file in place (``media_replace``), run
 ``media_backup --refresh-changed`` so the backup does not keep the old bytes
 under the same path.
 
-Both commands report ``copied``, ``refreshed``, ``unchanged`` and ``errors``
+Run ``media_backup --dry-run`` to count readable production files missing in the
+backup (``planned_copy``). Existing backup paths count as ``unchanged``.
+Add ``--refresh-changed`` to count differing copies as ``planned_refresh``.
+Different sizes prove a change immediately. Otherwise the comparison reads
+both objects, which can incur transfer costs. The preview writes no media
+and describes the files at the time of inspection. If a check fails, the
+command reports the error, prints partial counts including ``errors``, and
+exits with a nonzero status.
+
+When copying, both commands report ``copied``, ``refreshed``, ``unchanged`` and ``errors``
 counts and continue processing independent paths after a file error.
 ``media_restore --dry-run`` copies nothing and reports ``planned``,
 ``unchanged`` and ``errors`` instead: ``planned`` counts readable backup files

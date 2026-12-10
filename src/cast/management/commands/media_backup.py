@@ -12,6 +12,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         parser.add_argument(
+            "--dry-run", action="store_true", help="Count planned copies and refreshes without writing."
+        )
+        parser.add_argument(
             "--refresh-changed",
             action="store_true",
             default=False,
@@ -22,19 +25,35 @@ class Command(BaseCommand):
         )
 
     def backup_media_files(
-        self, production_storage: Storage, backup_storage: Storage, *, refresh_changed: bool = False
+        self,
+        production_storage: Storage,
+        backup_storage: Storage,
+        *,
+        refresh_changed: bool = False,
+        dry_run: bool = False,
     ) -> SyncResult:
         return sync_media_files(
             production_storage,
             backup_storage,
             refresh_changed=refresh_changed,
+            dry_run=dry_run,
             report_error=self.stderr.write,
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        refresh_changed = options["refresh_changed"]
-        result = self.backup_media_files(*get_production_and_backup_storage(), refresh_changed=refresh_changed)
+        dry_run = options["dry_run"]
+        result = self.backup_media_files(
+            *get_production_and_backup_storage(), refresh_changed=options["refresh_changed"], dry_run=dry_run
+        )
         self.stdout.write("")
+        if dry_run:
+            self.stdout.write(
+                f"planned_copy={result.planned} planned_refresh={result.planned_refresh} "
+                f"unchanged={result.unchanged} errors={result.errors}"
+            )
+            if result.errors:
+                raise CommandError("Backup preview incomplete; see the errors above.")
+            return
         self.stdout.write(result.summary())
         if result.errors:
             raise CommandError(f"{result.errors} path(s) could not be backed up; see the errors above.")

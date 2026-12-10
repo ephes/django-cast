@@ -57,6 +57,9 @@ Features
 - Use ``media_sizes --top N`` to list the largest stored objects in bytes
   alongside category totals and the grand total for the whole inventory.
 
+- Preview missing media backups with ``media_backup --dry-run``. Add
+  ``--refresh-changed`` to count the backup copies that would be replaced.
+
 - Use ``media_restore --dry-run`` to count readable backup files missing in
   production before restoring them.
 

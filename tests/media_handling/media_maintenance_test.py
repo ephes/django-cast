@@ -39,6 +39,36 @@ def test_sync_skips_only_reserved_refresh_scratch_without_deleting_source(mocker
     assert "skipped" in errors.getvalue()
 
 
+@pytest.mark.parametrize("refresh", [False, True])
+def test_backup_preview_counts_changes_without_writing(mocker, refresh):
+    source = StubOverwriteStorage({"broken": b"x", "new": b"new", "different": b"now", "same": b"ok"})
+    backup = StubOverwriteStorage({"broken": b"x", "different": b"old", "same": b"ok"})
+    mocker.patch(
+        "cast.management.commands.media_backup.get_production_and_backup_storage", return_value=(source, backup)
+    )
+    original_open = backup.open
+
+    def open_backup(name, mode):
+        if name == "broken":
+            raise OSError("read failed")
+        return original_open(name, mode)
+
+    mocker.patch.object(backup, "open", side_effect=open_backup)
+    output, errors = StringIO(), StringIO()
+    if refresh:
+        with pytest.raises(CommandError, match="Backup preview incomplete") as failure:
+            call_command("media_backup", "--dry-run", "--refresh-changed", stdout=output, stderr=errors)
+        assert failure.value.returncode == 1
+        assert "error syncing broken: read failed" in errors.getvalue()
+        assert "planned_copy=1 planned_refresh=1 unchanged=1 errors=1" in output.getvalue()
+    else:
+        call_command("media_backup", "--dry-run", stdout=output, stderr=errors)
+        assert "planned_copy=1 planned_refresh=0 unchanged=3 errors=0" in output.getvalue()
+        assert source.opened == ["new"]
+        assert backup.open.call_count == 0
+    assert source.saved == source.deleted == backup.saved == backup.deleted == []
+
+
 def test_direct_sync_reports_reserved_leftover_without_error(caplog):
     reserved = "photo.jpg.django-cast-refresh-" + "0" * 32 + ".tmp"
     source, target = StubOverwriteStorage({reserved: b"partial"}), StubOverwriteStorage()

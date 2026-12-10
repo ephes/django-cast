@@ -398,6 +398,10 @@ Use storage backends that preserve requested names for backup and restore.
 
 Options:
 
+``--dry-run``
+    Preview missing copies. Combine with ``--refresh-changed`` to preview
+    replacements too. See :doc:`../operations/backup` for counts and exit status.
+
 ``--refresh-changed``
     Also compare every file that exists in both storages and overwrite the
     backup copy when it differs from production. Use this after changing a
@@ -407,7 +411,7 @@ Options:
 
     Files are compared by content. Different sizes mark a file as changed
     without reading it; equal sizes prove nothing, so both copies are then read
-    completely and their SHA-256 digests compared. Every existing file is
+    completely and their SHA-256 digests compared. Every existing file
     with equal sizes is downloaded from both storages on each run, which
     costs time and transfer on remote storage. Unchanged files are not
     rewritten. For changed files, staging verification reads the source again
