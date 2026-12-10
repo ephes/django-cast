@@ -1714,10 +1714,12 @@ msgstr "Bluesky"
 msgid "Email"
 msgstr "E-Mail"
 
+#: templates/cast/bootstrap4/gallery.html
 #: templates/cast/bootstrap4/gallery_htmx.html templates/cast/gallery.html
 msgid "Image gallery"
 msgstr "Bildergalerie"
 
+#: templates/cast/bootstrap4/gallery.html
 #: templates/cast/bootstrap4/gallery_htmx.html
 #: templates/cast/bootstrap4/gallery_modal.html templates/cast/gallery.html
 msgid "Close"

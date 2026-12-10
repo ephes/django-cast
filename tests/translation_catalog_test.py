@@ -126,3 +126,10 @@ def test_german_facade_and_bootstrap4_error(episode):
     assert f'aria-label="{audio.name} abspielen"' in facade
     assert "Seite nicht gefunden" in error
     assert '<meta name="robots" content="noindex, nofollow">' in error
+
+
+def test_bootstrap4_default_gallery_uses_translated_controls():
+    with translation.override("de"):
+        gallery = render_to_string("cast/bootstrap4/gallery.html")
+    assert ">Bildergalerie</h2>" in gallery
+    assert 'aria-label="Schließen"' in gallery
