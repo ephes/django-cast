@@ -97,3 +97,15 @@ def test_german_request_renders_translated_theme_texts(client, episode):
     assert "Zurück zur Episode" in transcript
     assert "Abonnieren" in feed_detail
     assert "Subscribe" not in feed_detail
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("theme", ["plain", "bootstrap4"])
+def test_german_request_translates_blog_filters_and_html_lang(client, blog, theme):
+    with translation.override("de"):
+        content = client.get(blog.get_url(), {"theme": theme}).content.decode()
+
+    assert '<html lang="de">' in content
+    assert "Suche" in content
+    assert "Zeiträume" in content
+    assert "Date Facets" not in content

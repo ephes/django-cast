@@ -168,7 +168,7 @@ msgstr ""
 msgid "All"
 msgstr "Alle"
 
-#: filters.py
+#: filters.py templates/cast/plain/_filter_form.html
 msgid "Date"
 msgstr "Datum"
 
@@ -179,6 +179,38 @@ msgstr "Schlagwort"
 #: filters.py
 msgid "Category"
 msgstr "Kategorie"
+
+#: filters.py templates/cast/audio/chooser_chooser.html
+#: templates/cast/bootstrap4/blog_list_of_posts.html
+#: templates/cast/bootstrap4/styleguide/sections.html
+#: templates/cast/plain/_filter_form.html
+#: templates/cast/transcript/chooser_chooser.html
+#: templates/cast/video/chooser_chooser.html
+#: templates/cast/vue/styleguide/sections.html
+msgid "Search"
+msgstr "Suche"
+
+#: filters.py
+msgid "Categories"
+msgstr "Kategorien"
+
+#: filters.py
+msgid "Tags"
+msgstr "Schlagwörter"
+
+#: filters.py templates/cast/plain/_filter_form.html
+msgid "Date Facets"
+msgstr "Zeiträume"
+
+#: forms.py
+#, python-format
+msgid "Invalid chaptermark start: %(start)s"
+msgstr "Ungültiger Beginn der Kapitelmarke: %(start)s"
+
+#: forms.py
+#, python-format
+msgid "Invalid chaptermark line: %(line)s"
+msgstr "Ungültige Zeile für Kapitelmarken: %(line)s"
 
 #: forms.py
 msgid "Chapter input exceeds 1000 chapters or 262144 characters"
@@ -887,6 +919,10 @@ msgid ""
 "blank to use LANGUAGE_CODE. German and English texts are included; other "
 "languages fall back to English unless the project provides its own templates."
 msgstr ""
+"Sprache der Newsletter-Seiten und -Mails, zum Beispiel „de“ oder „en“. Leer "
+"lassen, um LANGUAGE_CODE zu verwenden. Deutsche und englische Texte sind "
+"enthalten; andere Sprachen fallen auf Englisch zurück, sofern das Projekt "
+"keine eigenen Vorlagen mitbringt."
 
 #: models/newsletter.py
 msgid "Imprint URL"
@@ -1418,15 +1454,6 @@ msgid "Choose a audio file"
 msgstr "Audiodatei auswählen"
 
 #: templates/cast/audio/chooser_chooser.html
-#: templates/cast/bootstrap4/blog_list_of_posts.html
-#: templates/cast/bootstrap4/styleguide/sections.html
-#: templates/cast/transcript/chooser_chooser.html
-#: templates/cast/video/chooser_chooser.html
-#: templates/cast/vue/styleguide/sections.html
-msgid "Search"
-msgstr "Suche"
-
-#: templates/cast/audio/chooser_chooser.html
 msgid "Upload Audio"
 msgstr "Audio hochladen"
 
@@ -1560,6 +1587,10 @@ msgid ""
 msgstr ""
 "Du hast noch keine Audios hochgeladen. Du kannst <a "
 "href=\"%(castaudio_add_audio_url)s\">Audiodateien</a> hochladen."
+
+#: templates/cast/bootstrap4/blog_list_of_posts.html
+msgid "Filters & Search"
+msgstr "Filter & Suche"
 
 #: templates/cast/bootstrap4/feed_detail.html
 #: templates/cast/plain/feed_detail.html
@@ -1873,6 +1904,19 @@ msgstr ""
 "Wir erfassen solche Fehler automatisch. Wenn das Problem bleibt, melde dich "
 "gern bei uns. Lade die Seite bis dahin einfach neu."
 
+#: templates/cast/plain/_filter_form.html
+msgid "Ordering"
+msgstr "Sortierung"
+
+#: templates/cast/plain/_filter_form.html
+msgid "Date (descending)"
+msgstr "Datum (absteigend)"
+
+#: templates/cast/plain/_filter_form.html
+#: templates/cast/transcript/_passages.html
+msgid "Filter"
+msgstr "Filter"
+
 #: templates/cast/plain/post.html
 msgid "Return to blog"
 msgstr "Zurück zum Blog"
@@ -2057,10 +2101,6 @@ msgstr "Entscheidung erforderlich"
 #: templates/cast/transcript/_passages.html
 msgid "All passages"
 msgstr "Alle Passagen"
-
-#: templates/cast/transcript/_passages.html
-msgid "Filter"
-msgstr "Filter"
 
 #: templates/cast/transcript/_passages.html
 msgid "Time"

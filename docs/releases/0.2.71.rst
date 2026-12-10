@@ -82,11 +82,20 @@ Fixes
   (``*.mo`` was git-ignored), so even the existing translations were never
   used and German sites such as python-podcast showed "Hosts and Guests",
   "Transcript", "Back to episode" and "Subscribe" in English. The catalog is
-  now extracted from the current sources (404 entries translated: all template
-  texts, the public contributor roles, filter labels and the newsletter), and
+  now extracted from the current sources (413 entries translated: all template
+  texts, the public contributor roles, the blog filter and the newsletter), and
   the compiled ``django.mo`` is committed and included in the wheel and the
   sdist. Wagtail admin users who chose German see German labels where the
-  catalog has them; the remaining admin and model strings stay English.
+  catalog has them; the remaining admin and model strings stay English. The
+  blog filter labels (search, date, categories, tags, date facets, ordering)
+  and the texts of the ``plain`` filter form are now translatable, the
+  ``bootstrap4`` theme sets ``<html lang>`` from the active language instead of
+  ``en``, and the chapter mark validation messages are translatable (they were
+  f-strings inside ``gettext``).
+- ``itunes:explicit`` in podcast feeds is always ``yes``, ``no`` or ``clean``.
+  The feed wrote the choice label, so with a translated catalog a German
+  request would have produced ``ja``, ``nein`` or ``sauber``, which podcast
+  clients do not understand.
 - The ``plain`` theme shows real content on every page. Its transcript page
   (also the fallback for themes without ``transcript.html``) and its five error
   pages filled a ``content`` block that ``plain/base.html`` does not have, so

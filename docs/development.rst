@@ -387,9 +387,16 @@ example ``brew install gettext``). ``scripts/messages.py`` extracts from a copy
 of ``src/cast`` only (never ``build/``, ``example/`` or ``tests/``), keeps new
 messages untranslated instead of guessing fuzzy matches, drops obsolete ones,
 and keeps the ``POT-Creation-Date`` header so an unchanged tree regenerates the
-same ``django.po``. ``just check`` runs ``check-messages``, and
+same ``django.po``. ``check-messages`` compares what the catalogs say, not
+their bytes (``.po`` files without wrapping and locations, ``.mo`` files as
+parsed message tables), so another gettext version that wraps lines
+differently does not make the check fail; it still fails when it extracts
+different messages. ``just check`` runs ``check-messages``, and
 ``tests/translation_catalog_test.py`` fails when ``django.mo`` no longer matches
-``django.po``. Translations use the informal "du".
+``django.po``. Translations use the informal "du". Never interpolate into a
+message before translating it (``_(f"...")``): use a placeholder such as
+``_("Invalid line: %(line)s")``. Machine-readable output, such as feed values,
+must not use translated choice labels.
 
 Podlove Performance Data
 ------------------------

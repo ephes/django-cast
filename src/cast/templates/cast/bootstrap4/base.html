@@ -1,7 +1,8 @@
 {% load static i18n %}
 {% load wagtailcore_tags %}
+{% get_current_language as CURRENT_LANGUAGE %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ CURRENT_LANGUAGE|default:"en" }}">
   <head>
     <title>{% block title %}{% endblock title %}</title>
     {% block meta %}

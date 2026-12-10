@@ -1,26 +1,27 @@
+{% load i18n %}
 {{ form.non_field_errors }}
 <form action="{{ page.url }}" method="get">
   <p>
-    <label for="id_search">Search:</label>
+    <label for="id_search">{% translate "Search" %}:</label>
     {{ form.search }}
   </p>
   <p>
-    <label>Date:</label>
+    <label>{% translate "Date" %}:</label>
     <input type="date" name="date_after" id="id_date_0">
     -<input type="date" name="date_before" id="id_date_1">
   </p>
   <p>
     {{ form.date_facets.errors }}
-    <label>Date Facets:</label>
+    <label>{% translate "Date Facets" %}:</label>
     {{ form.date_facets }}
   </p>
   <p>
-    <label for="id_o">Ordering:</label>
+    <label for="id_o">{% translate "Ordering" %}:</label>
     <select name="o" id="id_o">
       <option value="" selected="">---------</option>
-      <option value="visible_date">Date</option>
-      <option value="-visible_date">Date (descending)</option>
+      <option value="visible_date">{% translate "Date" %}</option>
+      <option value="-visible_date">{% translate "Date (descending)" %}</option>
     </select>
   </p>
-  <button type="submit">Filter</button>
+  <button type="submit">{% translate "Filter" %}</button>
 </form>

@@ -19,7 +19,7 @@ from django.utils.datastructures import MultiValueDict
 from django.utils.encoding import force_str
 from django.utils.html import format_html
 from django.utils.safestring import SafeText, mark_safe
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy
 from django_filters.fields import ChoiceField as FilterChoiceField
 from taggit.models import Tag
 from wagtail.models import PageQuerySet
@@ -363,10 +363,10 @@ class PostFilterset(django_filters.FilterSet):
     after the queryset is filtered.
     """
 
-    search = django_filters.CharFilter(field_name="search", method="fulltext_search", label="Search")
+    search = django_filters.CharFilter(field_name="search", method="fulltext_search", label=gettext_lazy("Search"))
     date = django_filters.DateFromToRangeFilter(
         field_name="visible_date",
-        label="Date",
+        label=gettext_lazy("Date"),
         widget=django_filters.widgets.DateRangeWidget(attrs={"type": "date"}),  # type: ignore
     )
     # Note: this deliberately does not use ModelMultipleChoiceFilter for categories.
@@ -375,26 +375,26 @@ class PostFilterset(django_filters.FilterSet):
     #   populated from the facet counts (via CountChoicesMixin) after the queryset is filtered.
     category_facets = CategoryFacetFilter(
         field_name="category_facets",
-        label="Categories",
+        label=gettext_lazy("Categories"),
         # choices do not need to be set, since they are transported from facet counts
         # into the extra dict of the field via CountChoicesMixin
         widget=CountFacetWidget(attrs={"class": "cast-date-facet-container"}),
     )
     tag_facets = TagFacetFilter(
         field_name="tag_facets",
-        label="Tags",
+        label=gettext_lazy("Tags"),
         # choices do not need to be set, since they are transported from facet counts
         # into the extra dict of the field via CountChoicesMixin
         widget=CountFacetWidget(attrs={"class": "cast-date-facet-container"}),
     )
     date_facets = DateFacetFilter(
         field_name="date_facets",
-        label="Date Facets",
+        label=gettext_lazy("Date Facets"),
         widget=CountFacetWidget(attrs={"class": "cast-date-facet-container"}),
     )
     o = StableDateOrderingFilter(
         fields=(("visible_date", "visible_date"),),
-        field_labels={"visible_date": "Date"},
+        field_labels={"visible_date": gettext_lazy("Date")},
     )
 
     class Meta:

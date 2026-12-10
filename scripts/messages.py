@@ -8,12 +8,18 @@ Extraction runs on a copy of ``src/cast`` so a check never touches the tree and
 only the package's own sources are scanned (never ``build/``, ``example/`` or
 ``tests/``). The volatile ``POT-Creation-Date`` header is kept from the
 committed catalog, so an unchanged source tree yields an identical ``.po``.
+
+The check compares what the catalogs say, not their bytes: ``.po`` files after
+``msgcat --no-location --no-wrap --sort-output`` and ``.mo`` files as parsed
+message tables. Line wrapping, reference comments and ``msgfmt``'s layout differ
+between gettext versions without changing a translation.
 """
 
 import gettext
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -42,11 +48,19 @@ def catalog_paths(package: Path, locale: str) -> tuple[Path, Path]:
 
 
 def compiled_catalog(path: Path) -> dict | None:
-    """Return the messages of a compiled catalog, independent of msgfmt's byte layout."""
-    if not path.exists():
+    """Return the messages of a compiled catalog, or None if it is missing or unreadable."""
+    try:
+        with path.open("rb") as handle:
+            return dict(gettext.GNUTranslations(handle)._catalog)  # type: ignore[attr-defined]
+    except (OSError, UnicodeDecodeError):
         return None
-    with path.open("rb") as handle:
-        return dict(gettext.GNUTranslations(handle)._catalog)  # type: ignore[attr-defined]
+
+
+def normalized_po(path: Path) -> bytes | None:
+    """Return the entries of a .po file without wrapping and locations, or None if unreadable."""
+    command = ["msgcat", "--no-location", "--no-wrap", "--sort-output", str(path)]
+    result = subprocess.run(command, capture_output=True, check=False)
+    return result.stdout if path.exists() and result.returncode == 0 else None
 
 
 def generate(staged: Path) -> None:
@@ -89,11 +103,14 @@ def main(check: bool) -> int:
         generate(staged)
         for locale in LOCALES:
             (new_po, new_mo), (po, mo) = catalog_paths(staged, locale), catalog_paths(PACKAGE, locale)
-            if not po.exists() or po.read_bytes() != new_po.read_bytes():
-                stale.append(po)
-            if compiled_catalog(mo) != compiled_catalog(new_mo):
-                stale.append(mo)
-            if not check:
+            if check:
+                current_po = normalized_po(po)
+                if current_po is None or current_po != normalized_po(new_po):
+                    stale.append(po)
+                current_mo = compiled_catalog(mo)
+                if current_mo is None or current_mo != compiled_catalog(new_mo):
+                    stale.append(mo)
+            else:
                 po.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(new_po, po)
                 shutil.copyfile(new_mo, mo)
