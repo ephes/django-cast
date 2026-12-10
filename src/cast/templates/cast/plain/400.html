@@ -1,7 +1,21 @@
 {% extends "./base.html" %}
+{% load i18n %}
 
-{% block title %}Page not found{% endblock %}
+{% block robots %}
+  <meta name="robots" content="noindex, nofollow">
+{% endblock robots %}
 
-{% block content %}
-  {% include "cast/errors/error_content.html" with title="Bad Request" heading="Bad request!" message="Something in your request was just not right." %}
-{% endblock content %}
+{% block title %}
+  <title>{% translate "Bad Request" %}</title>
+{% endblock title %}
+
+{% block description %}{% endblock description %}
+
+{% block main %}
+  <main>
+    {% translate "Bad Request" as error_title %}
+    {% translate "Bad request!" as error_heading %}
+    {% translate "Something in your request was just not right." as error_message %}
+    {% include "cast/errors/error_content.html" with title=error_title heading=error_heading message=error_message %}
+  </main>
+{% endblock main %}

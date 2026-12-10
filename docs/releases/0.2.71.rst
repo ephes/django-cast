@@ -72,6 +72,22 @@ Security and hardening
 Fixes
 ~~~~~
 
+- The ``plain`` theme shows real content on every page. Its transcript page
+  (also the fallback for themes without ``transcript.html``) and its five error
+  pages filled a ``content`` block that ``plain/base.html`` does not have, so
+  visitors saw the skeleton text "Use this document as a way to quick start any
+  new project." instead of the transcript or the error message. These pages now
+  fill ``main`` and put a real ``<title>`` element into ``title``, following the
+  documented block contract. The error pages have their own titles (400 and 403
+  no longer say "Page not found"), are ``noindex, nofollow`` and translatable,
+  and ``500.html`` still renders without a request context. ``plain/base.html``
+  drops the placeholder header, footer, title and description: the header shows
+  the blog title, the description comes from the page or blog, and
+  ``<html lang>`` follows the active language instead of ``en-US``. The post
+  page wraps its content in ``<main>``. Sites whose templates extend
+  ``cast/plain/base.html`` and relied on the placeholder header or footer now
+  get the blog header and an empty footer; override ``header`` and ``footer``
+  to keep your own.
 - Comment posts no longer collapse a same-day duplicate into the stored
   comment. ``django-contrib-comments`` answered a submission with the same
   author fields and text with the stored row, and both post views then moderated

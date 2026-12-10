@@ -1,7 +1,20 @@
 {% extends "./base.html" %}
+{% load i18n %}
 
-{% block title %}Forbidden (403){% endblock %}
+{% block robots %}
+  <meta name="robots" content="noindex, nofollow">
+{% endblock robots %}
 
-{% block content %}
-  {% include "cast/errors/error_content.html" with title="Forbidden (403)" heading="Forbidden (403)" message="CSRF verification failed. Request aborted." %}
-{% endblock content %}
+{% block title %}
+  <title>{% translate "Forbidden (403)" %}</title>
+{% endblock title %}
+
+{% block description %}{% endblock description %}
+
+{% block main %}
+  <main>
+    {% translate "Forbidden (403)" as error_title %}
+    {% translate "CSRF verification failed. Request aborted." as error_message %}
+    {% include "cast/errors/error_content.html" with title=error_title heading=error_title message=error_message %}
+  </main>
+{% endblock main %}
