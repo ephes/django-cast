@@ -621,10 +621,22 @@ Requires configured ``production`` and ``backup`` storage backends.
     # Show stale files
     python manage.py media_stale
 
+    # Preview stale video files
+    python manage.py media_stale --prefix cast_videos
+
     # Show and delete stale files
     python manage.py media_stale --delete
 
 Options:
+
+``--prefix DIRECTORY``
+    List only this managed storage directory and its descendants. Both the
+    reported size and ``--delete`` apply to that selection. See ``--help`` for
+    the available directory names. Omit the option for a full inventory.
+    On filesystem storage the directory must exist on disk with exactly this
+    name, so a storage subclass must not rename directories, and the command
+    needs read access to the storage root. A directory that does not exist yet
+    selects nothing.
 
 ``--delete``
     Delete the stale files under managed media prefixes instead of only listing
@@ -646,7 +658,17 @@ Configure the age setting in your project settings::
     CAST_MEDIA_STALE_MIN_AGE_DAYS = 7
 
 Listing remains the default dry run. Before each deletion, the command checks
-age again and runs fresh database queries for that exact file name. Files that
+age again and queries the database for current references. On filesystem
+storage this recheck streams file-name columns for each candidate, so large
+deletions can take longer. It compares filesystem device and inode numbers
+to preserve files referenced through another name inside the production
+storage. Files of separate storages, such as private transcript storage, are
+not inventoried; do not link them into the managed media directories. The inventory skips
+directory symlinks and Windows junctions. Keep the directory layout stable during inventory and deletion,
+including on Windows and when using a filesystem storage subclass. On
+POSIX, the standard filesystem backend also verifies the candidate's identity
+through its open parent directory immediately before unlinking it. Other storage backends
+use exact file names. Files that
 became referenced are skipped. No database rows are deleted. This reduces the
 race window but cannot make a storage deletion atomic with a concurrent upload
 or database write; schedule cleanup when uploads are quiet and retain backups.

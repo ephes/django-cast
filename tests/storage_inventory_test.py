@@ -1,11 +1,14 @@
 """Untrusted storage listings stay inside a finite portable inventory."""
 
 from contextlib import nullcontext
+from datetime import timedelta
 from io import StringIO
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.utils import timezone
 
+from cast.management.commands.media_stale import Command as MediaStaleCommand
 from cast.management.commands.storage_backend import media_publication_lock
 from cast.utils import storage_walk_paths
 from tests.management_command_helpers import StubOverwriteStorage
@@ -78,6 +81,117 @@ def test_inventory_refusal_is_a_command_error(mocker, command):
         with pytest.raises(CommandError, match="media inventory incomplete"):
             call_command(command, "--top", "1", stdout=output)
         assert output.getvalue() == ""
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_media_stale_lists_and_sizes_only_selected_tree(mocker, capsys, delete):
+    orphan = "cast_videos/nested/orphan.mp4"
+    young = "cast_videos/new.mp4"
+    reserved = "cast_videos/active.django-cast-refresh-" + "0" * 32 + ".tmp"
+    files = dict.fromkeys([orphan, young, reserved, "cast_audio/orphan.mp3", "cast_videos_old/old.mp4"], b"media")
+    storage = StubOverwriteStorage(files)
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+    now = timezone.now()
+    mocker.patch.object(
+        storage, "get_modified_time", side_effect=lambda path: now if path == young else now - timedelta(days=8)
+    )
+    listing = mocker.spy(storage, "listdir")
+    size = mocker.spy(storage, "size")
+
+    call_command("media_stale", "--prefix", "cast_videos", delete=delete)
+
+    # The first listing only checks that the selected directory exists.
+    assert [args[0] for args, _ in listing.call_args_list] == ["cast_videos", "cast_videos", "cast_videos/nested"]
+    size.assert_called_once_with(orphan)
+    assert storage.saved == []
+    assert storage.deleted == ([orphan] if delete else [])
+    assert f"candidates=1 deleted={int(delete)} skipped-reserved=1 skipped-too-young=1" in capsys.readouterr().out
+
+
+def test_unreadable_filesystem_root_refuses_a_scoped_run(tmp_path, mocker):
+    import errno
+
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch("os.scandir", side_effect=PermissionError(errno.EACCES, "denied"))
+
+    with pytest.raises(CommandError, match="needs to list the media storage root"):
+        call_command("media_stale", "--prefix", "cast_videos")
+
+
+def test_linked_selected_directory_is_never_listed_on_a_storage_subclass(tmp_path, mocker, capsys):
+    from django.core.files.storage import FileSystemStorage
+
+    class MediaStorage(FileSystemStorage):
+        pass
+
+    (tmp_path / "cast_audio").mkdir()
+    (tmp_path / "cast_audio/track.mp3").write_bytes(b"track")
+    (tmp_path / "cast_videos").symlink_to(tmp_path / "cast_audio", target_is_directory=True)
+    storage = MediaStorage(location=tmp_path)
+    listing = mocker.spy(storage, "listdir")
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    listing.assert_not_called()
+    assert "candidates=0 deleted=0" in capsys.readouterr().out
+    assert (tmp_path / "cast_audio/track.mp3").exists()
+
+
+def test_uncreated_filesystem_root_is_an_empty_selection(tmp_path, mocker, capsys):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path / "never-created")
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+
+    call_command("media_stale", "--prefix", "cast_videos")
+    assert "candidates=0 deleted=0" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("backend", ["memory", "filesystem-subclass"])
+def test_missing_selected_directory_is_an_empty_selection(tmp_path, mocker, capsys, backend):
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import FileSystemStorage, InMemoryStorage
+
+    class MediaStorage(FileSystemStorage):
+        pass
+
+    storage = InMemoryStorage() if backend == "memory" else MediaStorage(location=tmp_path)
+    storage.save("cast_audio/track.mp3", ContentFile(b"track"))
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+    assert "candidates=0 deleted=0" in capsys.readouterr().out
+    assert storage.exists("cast_audio/track.mp3")
+
+    storage.save("cast_videos/movie.mp4", ContentFile(b"movie"))
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+    assert "candidates=1 deleted=1" in capsys.readouterr().out
+    assert not storage.exists("cast_videos/movie.mp4")
+    assert storage.exists("cast_audio/track.mp3")
 
 
 def test_unicode_hierarchy_and_requested_prefix(mocker):
@@ -212,3 +326,238 @@ def test_restore_preview_does_not_fence_a_repeated_planned_entry(mocker):
     call_command("media_restore", "--dry-run", stdout=output, stderr=StringIO())
     assert "planned=1 unchanged=1 errors=0" in output.getvalue()
     assert lock.call_count == 1
+
+
+@pytest.mark.parametrize("subclass", [False, True])
+@pytest.mark.parametrize("existing", [None, "Cast_Videos", "cast_videos"])
+def test_scoped_filesystem_inventory_uses_stored_directory_spelling(tmp_path, mocker, capsys, existing, subclass):
+    from django.core.files.storage import FileSystemStorage
+
+    class MediaStorage(FileSystemStorage):
+        pass
+
+    storage = (MediaStorage if subclass else FileSystemStorage)(location=tmp_path)
+    if existing:
+        directory = tmp_path / existing
+        directory.mkdir()
+        (directory / "movie.mp4").write_bytes(b"movie")
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value={"Cast_Videos/movie.mp4"})
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+
+    alias_exists = (tmp_path / "Cast_Videos/movie.mp4").exists()
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    deleted = int(existing == "cast_videos" and not alias_exists)
+    assert f"candidates={deleted} deleted={deleted}" in capsys.readouterr().out
+    if existing:
+        assert (directory / "movie.mp4").exists() == (not deleted)
+
+
+def test_scoped_cleanup_stays_out_of_symlinked_directories(tmp_path, mocker):
+    from django.core.files.storage import FileSystemStorage
+
+    videos = tmp_path / "cast_videos"
+    videos.mkdir()
+    audio = tmp_path / "cast_audio"
+    audio.mkdir()
+    track = audio / "track.mp3"
+    track.write_bytes(b"track")
+    (videos / "neighbor").symlink_to(audio, target_is_directory=True)
+    (videos / "regular").write_bytes(b"video")
+    storage = FileSystemStorage(location=tmp_path)
+    listing = mocker.spy(storage, "listdir")
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value={"cast_videos/regular/missing"})
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    listing.assert_called_once_with("cast_videos")
+    assert track.read_bytes() == b"track"
+    assert not (videos / "regular").exists()
+
+
+@pytest.mark.parametrize("use_link", [True, False])
+def test_directory_replaced_after_reference_check_cannot_redirect_cleanup(tmp_path, mocker, use_link):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    for name in ("cast_videos", "cast_audio"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "media").write_bytes(b"media")
+
+    def replace_parent(*args):
+        (tmp_path / "cast_videos").rename(tmp_path / "moved")
+        if use_link:
+            (tmp_path / "cast_videos").symlink_to(tmp_path / "cast_audio", target_is_directory=True)
+        else:
+            (tmp_path / "cast_audio").rename(tmp_path / "cast_videos")
+        return False
+
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", side_effect=replace_parent)
+
+    with pytest.raises((OSError, CommandError)):
+        call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    assert (tmp_path / "cast_videos/media").read_bytes() == b"media"
+
+
+def test_custom_filesystem_deletion_keeps_backend_semantics(tmp_path):
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands.media_stale import LocalEntry, delete_candidate
+
+    class RecordingStorage(FileSystemStorage):
+        names = []
+
+        def delete(self, name):
+            self.names.append(name)
+
+    storage = RecordingStorage(location=tmp_path)
+    (tmp_path / "cast_videos").mkdir()
+    (tmp_path / "cast_videos/movie").touch()
+    delete_candidate(storage, "cast_videos/movie", LocalEntry.read(storage.path("cast_videos/movie")))
+    assert storage.names == ["cast_videos/movie"]
+    (tmp_path / "alias").symlink_to(tmp_path / "cast_videos", target_is_directory=True)
+    with pytest.raises(CommandError, match="directory changed"):
+        delete_candidate(storage, "alias/movie", None)
+    (tmp_path / "cast_videos/other").touch()
+    with pytest.raises(CommandError, match="file changed"):
+        delete_candidate(storage, "cast_videos/other", None)
+    assert storage.names == ["cast_videos/movie"]
+
+
+def test_local_reference_lookup_distinguishes_unresolvable_and_unreadable(tmp_path, mocker):
+    import errno
+
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands.media_stale import local_file_id
+
+    storage = FileSystemStorage(location=tmp_path)
+    (tmp_path / "loop").symlink_to("loop")
+    assert local_file_id(storage, "loop") is None
+    mocker.patch("os.stat", side_effect=PermissionError(errno.EACCES, "denied"))
+    with pytest.raises(PermissionError):
+        local_file_id(storage, "unreadable")
+
+
+def test_reparse_directory_is_a_link(mocker):
+    import stat
+    from types import SimpleNamespace
+
+    from cast.utils import is_directory_link
+
+    info = SimpleNamespace(st_mode=stat.S_IFDIR, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    mocker.patch("os.lstat", return_value=info)
+    assert is_directory_link("junction")
+
+
+def test_queued_directory_link_is_skipped_before_listing(tmp_path, mocker):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    (tmp_path / "cast_videos/sub").mkdir(parents=True)
+    (tmp_path / "cast_videos/first").touch()
+    (tmp_path / "cast_audio").mkdir()
+    listing = mocker.spy(storage, "listdir")
+    paths = iter(storage_walk_paths(storage, "cast_videos", skip_directory_symlinks=True))
+    assert next(paths) == "cast_videos/first"
+    (tmp_path / "cast_videos/sub").rmdir()
+    (tmp_path / "cast_videos/sub").symlink_to(tmp_path / "cast_audio", target_is_directory=True)
+    assert list(paths) == []
+    listing.assert_called_once_with("cast_videos")
+
+
+@pytest.mark.parametrize("change", ["entry", "target", "missing-target", "during-age-check"])
+def test_cleanup_preserves_replaced_symlink_or_target(tmp_path, mocker, change):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    (tmp_path / "cast_videos").mkdir()
+    target = tmp_path / "target"
+    target.write_bytes(b"movie")
+    entry = tmp_path / "cast_videos/movie"
+    entry.symlink_to(target)
+
+    def replace_link(*args):
+        if change == "missing-target":
+            target.unlink()
+        elif change == "target":
+            replacement = tmp_path / "replacement"
+            replacement.write_bytes(b"movie")
+            replacement.replace(target)
+        else:
+            target.replace(entry)
+        return False
+
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    if change == "during-age-check":
+
+        def check_age(*args):
+            if entry.is_symlink():
+                replace_link()
+            return True
+
+        mocker.patch.object(MediaStaleCommand, "is_old_enough", side_effect=check_age)
+        mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+    else:
+        mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+        mocker.patch.object(MediaStaleCommand, "is_referenced", side_effect=replace_link)
+
+    with pytest.raises(CommandError, match="file changed"):
+        call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    if change == "missing-target":
+        assert entry.is_symlink()
+    else:
+        assert entry.read_bytes() == b"movie"
+
+
+def test_unreadable_candidate_identity_does_not_stop_preview(tmp_path, mocker, capsys):
+    import errno
+    import os
+
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    directory = tmp_path / "cast_videos"
+    directory.mkdir()
+    unreadable = directory / "unreadable"
+    unreadable.touch()
+    (directory / "healthy").touch()
+    stat_path = os.stat
+
+    def read_stat(path, *args, **kwargs):
+        if path == str(unreadable) and kwargs.get("follow_symlinks") is False:
+            raise OSError(errno.EIO, "metadata unavailable")
+        return stat_path(path, *args, **kwargs)
+
+    mocker.patch("os.stat", side_effect=read_stat)
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+
+    call_command("media_stale", "--prefix", "cast_videos")
+
+    output = capsys.readouterr().out
+    assert "Skipped too young or unknown age: cast_videos/unreadable" in output
+    assert "cast_videos/healthy" in output
+    assert "candidates=1 deleted=0" in output

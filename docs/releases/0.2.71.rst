@@ -43,6 +43,11 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- ``media_stale --prefix cast_videos`` previews stale files in the video
+  directory. Use ``--prefix`` with ``--delete`` to clean a single managed directory.
+  Filesystem inventories skip directory symlinks and Windows junctions. Keep
+  the directory layout stable while running the command.
+
 - Preview transcript generation with ``generate_transcripts --dry-run``,
   including forced retries and active jobs, before submitting to Voxhelm.
 
