@@ -115,12 +115,16 @@ class Command(BaseCommand):
 
     @staticmethod
     def get_paths(storage: Storage, prefix: str = "") -> dict[str, None]:
-        if prefix and type(storage) is FileSystemStorage:
+        if prefix and isinstance(storage, FileSystemStorage):
             # A case-insensitive lookup could otherwise invent a key spelling
             # that fails to match the database reference to the same file.
-            with os.scandir(storage.path("")) as entries:
-                if not any(entry.name == prefix and entry.is_dir(follow_symlinks=False) for entry in entries):
-                    return {}
+            try:
+                with os.scandir(storage.path("")) as entries:
+                    found = any(entry.name == prefix and entry.is_dir(follow_symlinks=False) for entry in entries)
+            except FileNotFoundError:  # The storage root was never created.
+                found = False
+            if not found:
+                return {}
         elif prefix:
             # A selected directory that was never created is an empty selection;
             # errors deeper in the walk still abort the inventory.

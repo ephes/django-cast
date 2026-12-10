@@ -112,6 +112,19 @@ def test_media_stale_lists_and_sizes_only_selected_tree(mocker, capsys, delete):
     assert f"candidates=1 deleted={int(delete)} skipped-reserved=1 skipped-too-young=1" in capsys.readouterr().out
 
 
+def test_uncreated_filesystem_root_is_an_empty_selection(tmp_path, mocker, capsys):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path / "never-created")
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+
+    call_command("media_stale", "--prefix", "cast_videos")
+    assert "candidates=0 deleted=0" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("backend", ["memory", "filesystem-subclass"])
 def test_missing_selected_directory_is_an_empty_selection(tmp_path, mocker, capsys, backend):
     from django.core.files.base import ContentFile
@@ -274,11 +287,15 @@ def test_restore_preview_does_not_fence_a_repeated_planned_entry(mocker):
     assert lock.call_count == 1
 
 
+@pytest.mark.parametrize("subclass", [False, True])
 @pytest.mark.parametrize("existing", [None, "Cast_Videos", "cast_videos"])
-def test_scoped_filesystem_inventory_uses_stored_directory_spelling(tmp_path, mocker, capsys, existing):
+def test_scoped_filesystem_inventory_uses_stored_directory_spelling(tmp_path, mocker, capsys, existing, subclass):
     from django.core.files.storage import FileSystemStorage
 
-    storage = FileSystemStorage(location=tmp_path)
+    class MediaStorage(FileSystemStorage):
+        pass
+
+    storage = (MediaStorage if subclass else FileSystemStorage)(location=tmp_path)
     if existing:
         directory = tmp_path / existing
         directory.mkdir()
