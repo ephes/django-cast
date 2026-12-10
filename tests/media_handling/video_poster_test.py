@@ -20,7 +20,8 @@ from cast.models import Video, get_video_dimensions
 
 
 @pytest.mark.django_db(databases={"default", "migration_other"})
-def test_recalc_counts_and_repairs_videos_on_writer(settings, mocker):
+@pytest.mark.parametrize("targeted", [False, True])
+def test_recalc_counts_and_repairs_videos_on_writer(settings, mocker, targeted):
     writer = "migration_other"
     user = get_user_model().objects.using(writer).create(username="synthetic-poster-editor")
     collection, _ = Collection.objects.using(writer).get_or_create(
@@ -48,7 +49,8 @@ def test_recalc_counts_and_repairs_videos_on_writer(settings, mocker):
     mocker.patch.object(Video, "_create_poster", generate)
     progress = mocker.spy(recalc_video_posters, "track")
     output = StringIO()
-    call_command("recalc_video_posters", stdout=output, stderr=StringIO())
+    args = ["--video", str(video.pk)] if targeted else []
+    call_command("recalc_video_posters", *args, stdout=output, stderr=StringIO())
 
     assert "processed=1 errors=0" in output.getvalue()
     assert progress.call_args.kwargs["total"] == 1

@@ -1831,6 +1831,29 @@ def test_refresh_retains_verified_recovery_after_partial_final_write(mocker):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("unknown", [False, True])
+def test_recalc_video_posters_validates_all_selected_ids_before_publication(video, mocker, unknown):
+    from cast.management.commands import recalc_video_posters
+
+    _, other = Video.objects.bulk_create(
+        [Video(user=video.user, collection=video.collection, original=f"{i}.mp4") for i in range(2)]
+    )
+    mocker.patch.object(recalc_video_posters, "VIDEO_BATCH_SIZE", 1)
+    publish = mocker.patch.object(Video, "publish_missing_poster", autospec=True)
+    args = ["--video", str(other.pk), "--video", str(video.pk), "--video", str(other.pk)]
+    output = StringIO()
+    if unknown:
+        missing = other.pk + 1
+        with pytest.raises(CommandError, match=f"Unknown video IDs: {missing}"):
+            call_command("recalc_video_posters", *args, "--video", str(missing), stdout=output)
+        publish.assert_not_called()
+    else:
+        call_command("recalc_video_posters", *args, stdout=output)
+        assert [call.args[0].pk for call in publish.call_args_list] == [video.pk, other.pk]
+        assert "processed=2 errors=0" in output.getvalue()
+
+
+@pytest.mark.django_db
 def test_recalc_video_posters_closes_bounded_pages_before_publication(video, mocker, tmp_path):
     from cast.management.commands import recalc_video_posters
 

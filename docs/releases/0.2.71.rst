@@ -46,6 +46,9 @@ Features
 - Use ``media_restore --dry-run`` to count readable backup files missing in
   production before restoring them.
 
+- Retry individual videos with ``recalc_video_posters --video ID``. Repeat the
+  option to select several videos. Unknown IDs stop the run before publication.
+
 - The Wagtail episode editor shows per-format feed eligibility, missing duration
   and missing episode cover alt text. When the episode or a parent page has a
   view restriction, it says that public feeds leave the episode out instead.

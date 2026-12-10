@@ -313,7 +313,7 @@ Regenerate poster images for all videos from the video files. Requires
 ``ffmpeg`` to be installed. The command keeps going if one video fails and
 prints a final ``processed=<n> errors=<n>`` summary. It counts and scans videos
 on the write database selected by Django's router for ``Video`` and publishes
-posters on that same database. A single startup query sets the progress total
+posters on that same database. For a full scan, a single startup query sets the progress total
 and highest primary key. The scan reads pages of up to 200 rows in primary-key
 order and closes each page's cursor before generating posters. Higher IDs are
 picked up on a later run.
@@ -336,8 +336,11 @@ and keeps posters already published. The progress bar is shown on a terminal.
 .. code-block:: bash
 
     python manage.py recalc_video_posters
+    python manage.py recalc_video_posters --video 17 --video 42
 
-This command takes no options.
+Repeat ``--video ID`` to retry the IDs from a failed run. The command checks
+that every selected ID exists on the write database before generating any
+posters. Duplicate IDs count once. Omit the option to scan all videos.
 
 Media Backup and Restore
 ========================
