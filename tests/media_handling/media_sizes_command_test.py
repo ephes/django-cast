@@ -68,10 +68,23 @@ def test_missing_production(settings):
 
 
 @pytest.mark.parametrize("failure", ["listdir", "size"])
-def test_storage_failure_leaves_no_totals(production, tmp_path, mocker, failure):
+def test_storage_failure_leaves_no_output(production, tmp_path, mocker, capsys, failure):
+    (tmp_path / "nested").mkdir()
     (tmp_path / "episode.mp3").touch()
-    mocker.patch.object(production, failure, side_effect=OSError("storage unavailable"))
+    (tmp_path / "nested" / "later.mp3").touch()
+    original = getattr(production, failure)
+    calls = []
+
+    def fail_after_first_success(path):
+        calls.append(path)
+        if len(calls) > 1:
+            raise OSError("storage unavailable")
+        return original(path)
+
+    mocker.patch.object(production, failure, side_effect=fail_after_first_success)
     output = StringIO()
     with pytest.raises(OSError, match="storage unavailable"):
         call_command("media_sizes", stdout=output)
+    assert len(calls) == 2
     assert output.getvalue() == ""
+    assert capsys.readouterr().out == ""
