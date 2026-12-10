@@ -24,6 +24,7 @@ MANAGED_MEDIA_PREFIXES = (
     "images/",
     "original_images/",
 )
+MANAGED_MEDIA_DIRECTORIES = tuple(prefix.removesuffix("/") for prefix in MANAGED_MEDIA_PREFIXES)
 
 
 def reference_aliases(model: type[models.Model]) -> list[str]:
@@ -39,6 +40,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         parser.add_argument(
+            "--prefix",
+            choices=MANAGED_MEDIA_DIRECTORIES,
+            help="Limit the storage inventory and cleanup to one managed directory",
+        )
+        parser.add_argument(
             "--delete",
             action="store_true",
             dest="delete",
@@ -49,13 +55,13 @@ class Command(BaseCommand):
     @staticmethod
     def is_managed_media_path(path: str) -> bool:
         normalized_path = path.lstrip("/")
-        return any(normalized_path.startswith(prefix) for prefix in MANAGED_MEDIA_PREFIXES)
+        return normalized_path.startswith(MANAGED_MEDIA_PREFIXES)
 
     @staticmethod
-    def get_paths(storage: Storage) -> dict[str, None]:
+    def get_paths(storage: Storage, prefix: str = "") -> dict[str, None]:
         paths: dict[str, None] = {}
         try:
-            for num, path in enumerate(storage_walk_paths(storage)):
+            for num, path in enumerate(storage_walk_paths(storage, prefix)):
                 paths[path] = None
                 if num % 100 == 0:
                     print(".", end="", flush=True)
@@ -132,6 +138,10 @@ class Command(BaseCommand):
         return bool(timestamps) and max(timestamps) <= cutoff
 
     def handle(self, *args: Any, **options: Any) -> None:
+        prefix = options["prefix"]
+        # call_command() keyword arguments bypass argparse's choices.
+        if prefix is not None and prefix not in MANAGED_MEDIA_DIRECTORIES:
+            raise CommandError(f"Unknown managed media prefix: {prefix!r}")
         production_storage, _ = get_production_and_backup_storage()
         paths_from_models = self.get_models_paths()
         min_age_days = appsettings.CAST_MEDIA_STALE_MIN_AGE_DAYS
@@ -144,7 +154,7 @@ class Command(BaseCommand):
         deleted = 0
 
         print("stale production")
-        production_paths = self.get_paths(production_storage)
+        production_paths = self.get_paths(production_storage, prefix or "")
         stale_production: dict[str, int] = {}
         for path in production_paths:
             if not self.is_managed_media_path(path):

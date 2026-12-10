@@ -703,6 +703,17 @@ def test_media_stale_handle_ignores_unmanaged_files(mocker, capsys):
     assert "unrelated/stale.jpg" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("use_keyword", [False, True])
+def test_media_stale_rejects_unknown_prefix_before_storage_access(mocker, use_keyword):
+    resolve = mocker.patch("cast.management.commands.media_stale.get_production_and_backup_storage")
+    with pytest.raises(CommandError, match="cast_videos_old"):
+        if use_keyword:
+            call_command("media_stale", prefix="cast_videos_old", delete=True)
+        else:
+            call_command("media_stale", "--prefix", "cast_videos_old", "--delete")
+    resolve.assert_not_called()
+
+
 def test_media_stale_parser_registers_delete_flag():
     parser = MediaStaleCommand().create_parser("manage.py", "media_stale")
     option_strings = {option for action in parser._actions for option in action.option_strings}
@@ -1604,7 +1615,8 @@ def test_media_stale_unknown_age_is_reported(mocker, capsys):
 
 
 @pytest.mark.django_db
-def test_media_stale_reference_created_after_selection(mocker, video, capsys):
+@pytest.mark.parametrize("options", [{}, {"prefix": "cast_videos"}])
+def test_media_stale_reference_created_after_selection(mocker, video, capsys, options):
     path = "cast_videos/in-flight.mp4"
     storage = StubWalkStorage({path: b"upload"})
     mocker.patch(
@@ -1612,14 +1624,14 @@ def test_media_stale_reference_created_after_selection(mocker, video, capsys):
     )
     original_get_paths = MediaStaleCommand.get_paths
 
-    def select_and_reference(production):
-        paths = original_get_paths(production)
+    def select_and_reference(production, prefix):
+        paths = original_get_paths(production, prefix)
         # Candidate snapshot has already been taken; the upload now saves its file name.
         Video.objects.filter(pk=video.pk).update(original=path)
         return paths
 
     mocker.patch.object(MediaStaleCommand, "get_paths", side_effect=select_and_reference)
-    call_command("media_stale", delete=True)
+    call_command("media_stale", delete=True, **options)
     assert storage.deleted == []
     assert "skipped-newly-referenced=1" in capsys.readouterr().out
 

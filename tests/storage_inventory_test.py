@@ -1,11 +1,14 @@
 """Untrusted storage listings stay inside a finite portable inventory."""
 
 from contextlib import nullcontext
+from datetime import timedelta
 from io import StringIO
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.utils import timezone
 
+from cast.management.commands.media_stale import Command as MediaStaleCommand
 from cast.management.commands.storage_backend import media_publication_lock
 from cast.utils import storage_walk_paths
 from tests.management_command_helpers import StubOverwriteStorage
@@ -78,6 +81,34 @@ def test_inventory_refusal_is_a_command_error(mocker, command):
         with pytest.raises(CommandError, match="media inventory incomplete"):
             call_command(command, "--top", "1", stdout=output)
         assert output.getvalue() == ""
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_media_stale_lists_and_sizes_only_selected_tree(mocker, capsys, delete):
+    orphan = "cast_videos/nested/orphan.mp4"
+    young = "cast_videos/new.mp4"
+    reserved = "cast_videos/active.django-cast-refresh-" + "0" * 32 + ".tmp"
+    files = dict.fromkeys([orphan, young, reserved, "cast_audio/orphan.mp3", "cast_videos_old/old.mp4"], b"media")
+    storage = StubOverwriteStorage(files)
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+    now = timezone.now()
+    mocker.patch.object(
+        storage, "get_modified_time", side_effect=lambda path: now if path == young else now - timedelta(days=8)
+    )
+    listing = mocker.spy(storage, "listdir")
+    size = mocker.spy(storage, "size")
+
+    call_command("media_stale", "--prefix", "cast_videos", delete=delete)
+
+    assert [args[0] for args, _ in listing.call_args_list] == ["cast_videos", "cast_videos/nested"]
+    size.assert_called_once_with(orphan)
+    assert storage.saved == []
+    assert storage.deleted == ([orphan] if delete else [])
+    assert f"candidates=1 deleted={int(delete)} skipped-reserved=1 skipped-too-young=1" in capsys.readouterr().out
 
 
 def test_unicode_hierarchy_and_requested_prefix(mocker):

@@ -621,10 +621,18 @@ Requires configured ``production`` and ``backup`` storage backends.
     # Show stale files
     python manage.py media_stale
 
+    # Preview stale video files
+    python manage.py media_stale --prefix cast_videos
+
     # Show and delete stale files
     python manage.py media_stale --delete
 
 Options:
+
+``--prefix DIRECTORY``
+    List only this managed storage directory and its descendants. Both the
+    reported size and ``--delete`` apply to that selection. See ``--help`` for
+    the available directory names. Omit the option for a full inventory.
 
 ``--delete``
     Delete the stale files under managed media prefixes instead of only listing
