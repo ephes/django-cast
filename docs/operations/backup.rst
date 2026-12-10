@@ -47,6 +47,12 @@ and describes the files at the time of inspection. If a check fails, the
 command reports the error, prints partial counts including ``errors``, and
 exits with a nonzero status.
 
+Schedule refresh previews outside active backup and restore runs on the same
+host. The preview holds the shared publication lock while comparing each
+existing pair, including while reading both files. A concurrent command that
+needs the lock during that comparison can report a conflict on an unrelated
+path.
+
 When copying, both commands report ``copied``, ``refreshed``, ``unchanged`` and ``errors``
 counts and continue processing independent paths after a file error.
 ``media_restore --dry-run`` copies nothing and reports ``planned``,
