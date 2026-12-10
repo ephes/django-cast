@@ -88,6 +88,8 @@ class AudioPodloveSerializer(serializers.HyperlinkedModelSerializer):
         try:
             data = super().to_representation(instance)
             if (post := self.context.get("post")) is not None:
+                # An editor's preview of an unpublished episode shows its latest authorized draft.
+                post = self.context.get("speaker_episode") or post
                 data["summary"] = post.teaser
                 data["publicationDate"] = post.visible_date.isoformat()
                 data["title"] = data["title"] or post.title

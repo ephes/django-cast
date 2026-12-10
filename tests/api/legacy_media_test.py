@@ -484,6 +484,41 @@ class TestPodcastAudio:
         assert data["title"] == (title or episode.title)
         assert data["show"]["summary"] == ("Listen Music & news weekly A B" if title is None else "Search summary")
 
+    def test_podlove_episode_metadata_uses_the_authorized_snapshot(self, api_client, episode, mocker):
+        from cast.api import views as api_views
+        from cast.models import Post
+
+        audio = episode.podcast_audio
+        audio.title = None
+        audio.save(update_fields=["title"])
+        authorized_teaser, authorized_title = episode.teaser, episode.title
+        authorize = api_views.authorize_audio_access
+
+        def authorize_then_change(*args, **kwargs):
+            page = authorize(*args, **kwargs)
+            # A concurrent edit after the access check must not reach the response.
+            Post.objects.filter(pk=episode.pk).update(search_description="Changed later", title="Changed later")
+            return page
+
+        mocker.patch.object(api_views, "authorize_audio_access", side_effect=authorize_then_change)
+        url = reverse("cast:api:audio_podlove_detail", kwargs={"pk": audio.pk, "post_id": episode.pk})
+        data = api_client.get(url).json()
+        assert (data["summary"], data["title"]) == (authorized_teaser, authorized_title)
+
+    def test_podlove_episode_metadata_previews_the_latest_draft_for_editors(self, client, admin_user, episode):
+        audio = episode.podcast_audio
+        audio.title = None
+        audio.save(update_fields=["title"])
+        episode.live = False
+        episode.save(update_fields=["live"])
+        episode.search_description = "Draft teaser"
+        episode.title = "Draft title"
+        episode.save_revision()
+        client.force_login(admin_user)
+        url = reverse("cast:api:audio_podlove_detail", kwargs={"pk": audio.pk, "post_id": episode.pk})
+        data = client.get(url).json()
+        assert (data["summary"], data["title"]) == ("Draft teaser", "Draft title")
+
     def test_podlove_podlove_detail_endpoint_show_metadata_with_cover_image(self, image, episode, mocker):
         mock_rendition = mocker.MagicMock(url="/media/podlove.jpg")
         mocker.patch.object(image, "get_rendition", return_value=mock_rendition)

@@ -195,10 +195,10 @@ class AudioPodloveDetailView(generics.RetrieveAPIView):
             self.request = request
             self.format_kwarg = None
         context = self.get_serializer_context()
-        post_id = kwargs.get("post_id")
-        if post_id:
-            post = get_object_or_404(Post, pk=post_id)
-            context["post"] = post
+        if post_id is not None:
+            # Serialize the page that passed authorization: a second lookup could see a
+            # different (e.g. unpublished) snapshot than the one the access check approved.
+            context["post"] = granting_pages[0]
         if speaker_episode is not None:
             context["speaker_episode"] = speaker_episode
 
