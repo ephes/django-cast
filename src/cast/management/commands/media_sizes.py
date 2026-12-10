@@ -1,10 +1,11 @@
+import os
 from argparse import ArgumentParser
 from collections.abc import Iterator
 from heapq import nsmallest
 from pathlib import PurePosixPath
 from typing import Any
 
-from django.core.files.storage import InvalidStorageError, Storage, storages
+from django.core.files.storage import FileSystemStorage, InvalidStorageError, Storage, storages
 from django.core.management.base import BaseCommand, CommandError
 
 from cast.models import Audio
@@ -25,8 +26,13 @@ def category_for(path: str) -> str:
 
 
 def inventory(storage: Storage, totals: dict[str, int], prefix: str = "") -> Iterator[tuple[str, int]]:
+    local = storage if prefix and isinstance(storage, FileSystemStorage) else None
+    if local and not os.path.lexists(local.path(prefix)):
+        return  # An unknown directory is an empty selection, as on object stores.
     try:
         for path in storage_walk_paths(storage, prefix, unique_files=True, skip_directory_symlinks=bool(prefix)):
+            if local and os.path.islink(local.path(path)):
+                continue  # A linked file can point outside the selected directory.
             size = storage.size(path)
             totals[category_for(path)] += size
             yield path, size

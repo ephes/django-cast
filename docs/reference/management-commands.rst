@@ -595,12 +595,16 @@ Use ``--prefix DIR`` in any mode to start the scan at a storage-relative
 directory. For example, ``audio/2026`` includes its descendants and excludes
 its sibling ``audio/20260``. The output names the selected directory before
 the totals. Separate components with a single forward slash and omit leading
-and trailing slashes. Scoped filesystem scans skip directory symlinks and
-junctions.
+and trailing slashes. Scoped filesystem scans skip symlinked files, directory
+symlinks and junctions, so linked objects outside the directory are not
+counted.
 
-A backend that returns an empty listing for an unknown directory gives the
-same zero totals as an empty directory. A backend that raises a lookup error
-ends the report without totals.
+Zero totals for a selected directory mean it is empty or does not exist:
+Django's ``FileSystemStorage`` treats a missing directory as an empty
+selection, and object stores such as django-storages S3 return an empty
+listing for an unknown prefix. Check the spelling of the directory before
+reading zero totals as "no media". A backend that raises a lookup error ends
+the report without totals.
 
 The categories use case-insensitive file extensions:
 

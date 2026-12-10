@@ -132,6 +132,7 @@ def test_prefix_scopes_listing_ranking_and_totals(production, tmp_path, mocker, 
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"x" * size)
     (tmp_path / folder / "linked").symlink_to(tmp_path / "video", target_is_directory=True)
+    (tmp_path / folder / "sibling.mp3").symlink_to(tmp_path / "audio/20260/large.mp3")
     listing = mocker.spy(production, "listdir")
     sizes = mocker.spy(production, "size")
     output = StringIO()
@@ -154,3 +155,17 @@ def test_invalid_prefix_fails_before_storage(settings, prefix):
     settings.STORAGES = {}
     with pytest.raises(CommandError, match="invalid --prefix"):
         call_command("media_sizes", "--prefix", prefix)
+
+
+@pytest.mark.parametrize("args", [[], ["--summary-only"], ["--top", "1"]])
+def test_unknown_prefix_on_filesystem_reports_zero_totals(production, tmp_path, mocker, args):
+    (tmp_path / "audio").mkdir()
+    (tmp_path / "audio" / "episode.mp3").write_bytes(b"x")
+    listing = mocker.spy(production, "listdir")
+    output = StringIO()
+    call_command("media_sizes", "--prefix", "audio/2026", *args, stdout=output)
+    assert listing.call_count == 0
+    assert output.getvalue().splitlines() == [
+        "Directory: audio/2026",
+        *(f"{category} usage: 0.0 MiB (0 bytes)" for category in ("video", "image", "audio", "misc", "total")),
+    ]
