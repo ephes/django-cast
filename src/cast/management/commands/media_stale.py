@@ -71,11 +71,8 @@ class Command(BaseCommand):
 
     @staticmethod
     def get_image_paths() -> set[str]:
-        paths: set[str] = set()
-        for image in Image.objects.all():
-            paths.add(image.file.name)
-            for rendition in image.renditions.all():
-                paths.add(rendition.file.name)
+        paths = set(Image.objects.values_list("file", flat=True).iterator())
+        paths.update(Rendition.objects.values_list("file", flat=True).iterator())
         return paths
 
     def get_models_paths(self) -> set[str]:

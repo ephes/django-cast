@@ -230,6 +230,9 @@ Fixes
 Internal
 ~~~~~~~~
 
+- ``media_stale`` collects Wagtail original and rendition file names in two
+  queries, eliminating one query per image during the reference scan.
+
 - ``just messages`` regenerates the German catalog and compiles
   ``django.mo``; ``just check-messages`` (part of ``just check``) fails when the
   committed pair is stale. Both need GNU gettext. A catalog test compares

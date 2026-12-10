@@ -12,6 +12,7 @@ from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from wagtail.images.models import Image
 
 from cast.devdata import create_transcript
 from cast.management.commands.media_backup import Command as MediaBackupCommand
@@ -597,13 +598,40 @@ def test_media_stale_projects_only_audio_file_columns(audio):
 
 
 @pytest.mark.django_db
-def test_media_stale_get_image_paths_includes_renditions(image):
-    rendition = image.get_rendition("fill-1x1")
+@pytest.mark.parametrize("image_count", [1, 4])
+def test_media_stale_get_image_paths_uses_two_queries(image, image_count, django_assert_max_num_queries):
+    expected = {image.file.name, image.get_rendition("fill-1x1").file.name}
+    for index in range(1, image_count):
+        original = f"original_images/test-{index}.jpg"
+        thumbnail = f"images/test-{index}.jpg"
+        extra = Image.objects.create(title="Test", file=original, width=1, height=1, collection=image.collection)
+        extra.renditions.create(filter_spec="fill-1x1", file=thumbnail, width=1, height=1)
+        expected.update((original, thumbnail))
 
-    paths = MediaStaleCommand.get_image_paths()
+    with django_assert_max_num_queries(2):
+        paths = MediaStaleCommand.get_image_paths()
 
-    assert image.file.name in paths
-    assert rendition.file.name in paths
+    assert expected <= paths
+
+
+@pytest.mark.django_db
+def test_media_stale_preview_keeps_shared_and_distinct_image_paths(image, mocker, capsys):
+    thumbnail = image.get_rendition("fill-1x1").file.name
+    image.renditions.create(filter_spec="original", file=image.file.name, width=1, height=1)
+    orphan = "images/orphan.jpg"
+    storage = StubWalkStorage({image.file.name: b"original", thumbnail: b"thumbnail", orphan: b"orphan"})
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+
+    call_command("media_stale")
+
+    output = capsys.readouterr().out
+    assert image.file.name not in output
+    assert thumbnail not in output
+    assert orphan in output
+    assert "candidates=1 deleted=0" in output
+    assert storage.deleted == []
 
 
 @pytest.mark.django_db
