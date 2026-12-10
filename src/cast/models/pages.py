@@ -49,7 +49,7 @@ from cast.presenters import render_post_description
 from cast.publication import PublicationRejected, PublicationViolation, episode_audio_violation
 from cast.robots import apply_blog_robots_header
 from cast.teaser import post_teaser
-from cast.wagtail_panels import EpisodeTranscriptStatusPanel
+from cast.wagtail_panels import EpisodeFeedStatusPanel, EpisodeTranscriptStatusPanel
 
 from .image_renditions import ImagesWithType
 from .repository import (
@@ -226,7 +226,7 @@ class Post(Page):
                 FieldPanel("cover_image"),
                 FieldPanel("cover_alt_text"),
             ],
-            heading="Cover Image",
+            heading=_("Cover Image"),
             classname="collapsed",
             help_text=_(
                 "The cover image for this post. It will be used in the feed, "
@@ -787,7 +787,7 @@ class Episode(Post):
     EXPLICIT_CHOICES = ((1, _("yes")), (2, _("no")), (3, _("clean")))
     explicit: models.PositiveSmallIntegerField = models.PositiveSmallIntegerField(
         choices=EXPLICIT_CHOICES,
-        help_text=_("``Clean`` will put the clean iTunes graphic by it."),
+        help_text=_("Choose clean to mark the content as clean in podcast feeds."),
         default=1,
     )
     block: models.BooleanField = models.BooleanField(
@@ -832,6 +832,7 @@ class Episode(Post):
                 "Hosts and guests of this episode. Speaker names in the transcript can only be chosen from this list."
             ),
         ),
+        EpisodeFeedStatusPanel(heading=_("Feed check")),
         EpisodeTranscriptStatusPanel(heading=_("Transcript")),
         MultiFieldPanel(
             [
@@ -848,7 +849,7 @@ class Episode(Post):
         ),
         MultiFieldPanel(
             [FieldPanel("categories", widget=forms.CheckboxSelectMultiple)],
-            heading="Categories",
+            heading=_("Categories"),
             classname="collapsed",
         ),
         FieldPanel("tags"),
@@ -857,12 +858,9 @@ class Episode(Post):
                 FieldPanel("cover_image"),
                 FieldPanel("cover_alt_text"),
             ],
-            heading="Cover Image",
+            heading=_("Cover Image"),
             classname="collapsed",
-            help_text=_(
-                "The cover image for this episode. It will be used in the podcast feed, "
-                "in the twitter player card and maybe on the blog index page."
-            ),
+            help_text=_("Used on episode pages and social cards. Podcast feeds use the podcast artwork."),
         ),
         FieldPanel("body"),
         FieldPanel("keywords"),

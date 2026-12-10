@@ -159,7 +159,7 @@ class Blog(Page):
                 FieldPanel("cover_image"),
                 FieldPanel("cover_alt_text"),
             ],
-            heading="Cover Image",
+            heading=_("Cover Image"),
             classname="collapsed",
             help_text=_(
                 "The cover image for this post. It will be used in the feed, "
@@ -414,7 +414,7 @@ class Podcast(Blog):
         _("explicit"),
         default=1,
         choices=EXPLICIT_CHOICES,
-        help_text=_("``Clean`` will put the clean iTunes graphic by it."),
+        help_text=_("Choose clean to mark the content as clean in podcast feeds."),
     )
     itunes_type: models.CharField = models.CharField(
         _("iTunes type"),
@@ -468,7 +468,7 @@ class Podcast(Blog):
                 FieldPanel("cover_image"),
                 FieldPanel("cover_alt_text"),
             ],
-            heading="Cover Image",
+            heading=_("Cover Image"),
             classname="collapsed",
             help_text=_(
                 "The cover image for this post. It will be used in the feed, "

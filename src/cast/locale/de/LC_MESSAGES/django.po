@@ -195,7 +195,7 @@ msgstr "Kategorie"
 msgid "Search"
 msgstr "Suche"
 
-#: filters.py
+#: filters.py models/pages.py
 msgid "Categories"
 msgstr "Kategorien"
 
@@ -750,6 +750,10 @@ msgid "The page subtitle as you'd like it to be seen by the public"
 msgstr ""
 
 #: models/index_pages.py models/pages.py
+msgid "Cover Image"
+msgstr "Titelbild"
+
+#: models/index_pages.py models/pages.py
 msgid ""
 "The cover image for this post. It will be used in the feed, in the twitter "
 "card and maybe on the blog index page."
@@ -806,8 +810,9 @@ msgid "explicit"
 msgstr "explizit"
 
 #: models/index_pages.py models/pages.py
-msgid "``Clean`` will put the clean iTunes graphic by it."
+msgid "Choose clean to mark the content as clean in podcast feeds."
 msgstr ""
+"Wähle „clean“, um den Inhalt in Podcast-Feeds als jugendfrei zu kennzeichnen."
 
 #: models/index_pages.py
 msgid "iTunes type"
@@ -1126,6 +1131,10 @@ msgstr ""
 "Hosts und Gäste dieser Episode. Sprechernamen im Transkript können nur aus "
 "dieser Liste gewählt werden."
 
+#: models/pages.py
+msgid "Feed check"
+msgstr "Feed-Check"
+
 #: models/pages.py templates/cast/bootstrap4/styleguide/_transcript.html
 #: templates/cast/bootstrap4/styleguide/sections.html
 #: templates/cast/bootstrap4/transcript.html
@@ -1150,9 +1159,11 @@ msgstr ""
 
 #: models/pages.py
 msgid ""
-"The cover image for this episode. It will be used in the podcast feed, in "
-"the twitter player card and maybe on the blog index page."
+"Used on episode pages and social cards. Podcast feeds use the podcast "
+"artwork."
 msgstr ""
+"Erscheint auf Episodenseiten und in der Linkvorschau. Podcast-Feeds "
+"verwenden das Podcast-Cover."
 
 #: models/pages.py
 msgid "The selected season must belong to this episode's podcast."
@@ -2708,6 +2719,27 @@ msgstr "Entwurf"
 #: templates/cast/wagtail/confirm_regenerate_transcript.html
 msgid "Replace and generate transcript"
 msgstr "Transkript ersetzen und erzeugen"
+
+#: templates/cast/wagtail/episode_feed_status_panel.html
+msgid "Eligible feeds on publication:"
+msgstr "Bei Veröffentlichung in diesen Feeds verfügbar:"
+
+#: templates/cast/wagtail/episode_feed_status_panel.html
+msgid "Missing audio formats for feeds:"
+msgstr "Fehlende Audioformate für Feeds:"
+
+#: templates/cast/wagtail/episode_feed_status_panel.html
+msgid "Missing audio duration. Feed items will omit itunes:duration."
+msgstr ""
+"Die Audiodauer fehlt. Feed-Einträge enthalten daher kein itunes:duration."
+
+#: templates/cast/wagtail/episode_feed_status_panel.html
+msgid "The episode cover has no alt text."
+msgstr "Dem Episoden-Cover fehlt der Alternativtext."
+
+#: templates/cast/wagtail/episode_feed_status_panel.html
+msgid "Ready for all feed formats."
+msgstr "Bereit für alle Feed-Formate."
 
 #: templates/cast/wagtail/episode_transcript_status_panel.html
 msgid "Choose the podcast audio and save first."

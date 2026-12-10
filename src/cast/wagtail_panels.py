@@ -45,3 +45,25 @@ class EpisodeTranscriptStatusPanel(Panel):
             context = super().get_context_data(parent_context)
             context.update(self.transcript_generation_context)
             return context
+
+
+class EpisodeFeedStatusPanel(Panel):
+    """Show which format-specific feeds can include the episode on publication."""
+
+    class BoundPanel(Panel.BoundPanel):
+        template_name = "cast/wagtail/episode_feed_status_panel.html"
+
+        def get_context_data(self, parent_context: Context | dict[str, Any] | None = None) -> dict[str, Any]:
+            from cast.models.audio import Audio
+
+            context = super().get_context_data(parent_context)
+            episode = self.instance
+            audio = episode.podcast_audio
+            present = [name for name, _ in audio.uploaded_audio_files] if audio else []
+            context.update(
+                available_formats=[name.upper() for name in present],
+                missing_formats=[name.upper() for name in Audio.audio_formats if name not in present],
+                missing_duration=audio is not None and audio.duration is None,
+                missing_cover_alt=bool(episode.cover_image_id and not episode.cover_alt_text.strip()),
+            )
+            return context

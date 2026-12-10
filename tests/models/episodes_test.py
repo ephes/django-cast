@@ -737,3 +737,30 @@ def test_video_save_propagates_using_on_poster_update(mocker, user):
     assert save_calls[0]["using"] == "default"
     assert save_calls[1]["using"] == "default"
     assert save_calls[1]["update_fields"] == ["poster"]
+
+
+@pytest.mark.django_db
+def test_editor_checks_feed_formats_duration_and_cover(admin_client, episode, image):
+    audio = episode.podcast_audio
+    type(audio).objects.filter(pk=audio.pk).update(m4a="", mp3="episode.mp3", duration=None)
+    episode.cover_image = image
+    episode.cover_alt_text = " "
+    episode.save_revision()
+    url = reverse("wagtailadmin_pages:edit", args=[episode.pk])
+    response = admin_client.get(url)
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "Eligible feeds on publication: MP3" in html
+    assert "Missing audio formats for feeds: M4A, OGA, OPUS" in html
+    assert "Missing audio duration." in html
+    assert "The episode cover has no alt text." in html
+    assert "Ready for all feed formats." not in html
+
+    type(audio).objects.filter(pk=audio.pk).update(
+        m4a="a.m4a", oga="a.oga", opus="a.opus", duration=timezone.timedelta(seconds=0)
+    )
+    episode.cover_alt_text = "A sailboat"
+    episode.save_revision()
+    response = admin_client.get(url)
+    assert response.status_code == 200
+    assert "Ready for all feed formats." in response.content.decode()

@@ -37,6 +37,9 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- The Wagtail episode editor shows per-format feed eligibility, missing duration
+  and missing episode cover alt text. Migration ``cast.0098`` updates the
+  podcast and episode explicit-field help text.
 - Episode sharing metadata uses the first playable format, including MP3-only
   episodes. Episode structured data identifies the audio file and podcast series.
 

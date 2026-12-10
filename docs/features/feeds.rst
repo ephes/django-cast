@@ -231,6 +231,15 @@ RSS item GUIDs remain based on the episode UUID with
 ``isPermaLink="false"``. Episode numbers, episode types, and seasons are
 publishing metadata only; changing them does not change feed identity.
 
+Checking an Episode Before Publication
+--------------------------------------
+
+In the Wagtail episode editor, **Feed check** lists the audio formats that
+can include the episode after publication and the formats that are missing.
+Save a draft to refresh the check after changing the audio or cover.
+A missing duration omits the ``itunes:duration`` tag. The panel also flags
+episode covers without alt text. Feed artwork is configured on the podcast.
+
 Backfilling Podcast Metadata
 ----------------------------
 
