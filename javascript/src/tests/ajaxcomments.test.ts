@@ -349,4 +349,74 @@ describe("ajaxcomments", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  const postAndAnswer = async (answer: Record<string, unknown>, extraBody = "") => {
+    document.body.innerHTML = `
+      <div id="comments-1" class="comments empty"></div>
+      <span id="comment-added-message-1" style="display:none"></span>
+      ${extraBody}
+      <form class="js-comments-form" action="/ajax" id="comment-form-1">
+        <input type="hidden" name="object_pk" value="1" />
+        <textarea name="comment">hello</textarea>
+        <button type="submit" name="post">Post</button>
+      </form>
+    `;
+    const fetchMock = vi.fn(async () => ({
+      json: async () => ({
+        success: true,
+        object_id: "1",
+        parent_id: null,
+        comment_id: "42",
+        use_threadedcomments: false,
+        html: `<div id="c42" class="comment">held</div>`,
+        ...answer,
+      }),
+    }) as Response);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).fetch = fetchMock;
+    Object.defineProperty(document, "readyState", { value: "complete", configurable: true });
+    vi.resetModules();
+    await import("../comments/ajaxcomments");
+    const form = document.querySelector("form.js-comments-form") as HTMLFormElement;
+    const button = form.querySelector('button[name="post"]') as HTMLButtonElement;
+    form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: button }));
+    await flush();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    return form;
+  };
+
+  const moderatedMessage = '<div id="comment-moderated-message-1" style="display:none"></div>';
+
+  it("shows the approval notice and does not insert a held comment for visitors", async () => {
+    const form = await postAndAnswer({ awaiting_approval: true }, moderatedMessage);
+    expect(document.getElementById("comment-moderated-message-1")?.style.display).toBe("inline");
+    expect(document.getElementById("comment-added-message-1")?.style.display).toBe("none");
+    expect(document.getElementById("c42")).toBeNull();
+    expect(document.getElementById("comments-1")?.classList.contains("empty")).toBe(true);
+    expect((form.elements.namedItem("comment") as HTMLTextAreaElement).value).toBe("");
+    // The notice itself is scrolled into view, at its own offset.
+    const notice = document.getElementById("comment-moderated-message-1") as HTMLElement;
+    vi.spyOn(notice, "getBoundingClientRect").mockReturnValue({ top: 777 } as DOMRect);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((window as any).scrollTo).toHaveBeenCalledWith({ top: 777 + window.scrollY - 40, behavior: "smooth" });
+  });
+
+  it("never falls back to the posted message for a held comment", async () => {
+    await postAndAnswer({ awaiting_approval: true });
+    expect(document.getElementById("comment-added-message-1")?.style.display).toBe("none");
+    expect(document.getElementById("c42")).toBeNull();
+  });
+
+  it("inserts a held comment for staff, marked by the approval notice", async () => {
+    await postAndAnswer({ awaiting_approval: true, is_moderated: true }, moderatedMessage);
+    expect(document.getElementById("comment-moderated-message-1")?.style.display).toBe("inline");
+    expect(document.getElementById("c42")).not.toBeNull();
+  });
+
+  it("shows the posted message for a published comment", async () => {
+    await postAndAnswer({ awaiting_approval: false }, moderatedMessage);
+    expect(document.getElementById("comment-added-message-1")?.style.display).toBe("inline");
+    expect(document.getElementById("comment-moderated-message-1")?.style.display).toBe("none");
+    expect(document.getElementById("c42")).not.toBeNull();
+  });
 });

@@ -401,11 +401,14 @@ Update selected theme::
 
     POST /api/update_theme/
     Content-Type: application/json
+    X-CSRFToken: <token>
 
     {"theme_slug": "bootstrap5"}
 
 The theme-update endpoint is session-based and does not require
-authentication with django-cast's default DRF configuration. It validates the
+authentication with django-cast's default DRF configuration. It does require
+Django's CSRF token (``X-CSRFToken`` header and ``csrftoken`` cookie), also for
+anonymous visitors, and answers ``403`` without it. It validates the
 submitted theme slug and stores the selection using the same theme-selection
 flow as the frontend theme switcher.
 

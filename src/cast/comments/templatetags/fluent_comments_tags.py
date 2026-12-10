@@ -77,13 +77,16 @@ class AjaxCommentTagsNode(template.Node):
 
     def render(self, context: template.Context) -> str:
         target_object = self.target_object_expr.resolve(context)
+        request = context.get("request")
         return render_to_string(
             "fluent_comments/templatetags/ajax_comment_tags.html",
             {
                 "USE_THREADEDCOMMENTS": appsettings.USE_THREADEDCOMMENTS,
                 "target_object": target_object,
+                # Set by the stock post view's redirect for a held comment.
+                "awaiting_approval": request is not None and request.GET.get("awaiting_approval") == "1",
             },
-            request=context.get("request"),
+            request=request,
         )
 
 

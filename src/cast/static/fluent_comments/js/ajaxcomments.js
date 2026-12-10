@@ -1,5 +1,5 @@
 (function() {
-	// \0@oxc-project+runtime@0.160.0/helpers/esm/asyncToGenerator.js
+	//#region \0@oxc-project+runtime@0.153.0/helpers/esm/asyncToGenerator.js
 	function asyncGeneratorStep(n, t, e, r, o, a, c) {
 		try {
 			var i = n[a](c), u = i.value;
@@ -24,7 +24,8 @@
 			});
 		};
 	}
-	// src/comments/ajaxcomments.ts
+	//#endregion
+	//#region src/comments/ajaxcomments.ts
 	(() => {
 		const COMMENT_SCROLL_TOP_OFFSET = 40;
 		const PREVIEW_SCROLL_TOP_OFFSET = 20;
@@ -207,18 +208,22 @@
 			previewArea.classList.add("has-preview-loaded");
 			setTimeout(() => scrollToElement(previewArea, 500, PREVIEW_SCROLL_TOP_OFFSET), 200);
 		};
+		const awaitsApproval = (data) => data.awaiting_approval === true || data.is_moderated === true;
 		const showMessage = (objectId, isModerated) => {
 			const id = isModerated ? `comment-moderated-message-${objectId}` : `comment-added-message-${objectId}`;
-			const el = document.getElementById(id) || document.getElementById(`comment-added-message-${objectId}`);
-			if (!el) return;
+			const el = document.getElementById(id) || (isModerated ? null : document.getElementById(`comment-added-message-${objectId}`));
+			if (!el) return null;
 			el.style.display = "inline";
 			setTimeout(() => {
 				el.style.display = "none";
-			}, 4e3);
+			}, isModerated ? 1e4 : 4e3);
+			return el;
 		};
-		const onCommentPosted = (data) => {
-			showMessage(data.object_id, data.is_moderated === true);
-			if (data.comment_id) setTimeout(() => scrollToComment(data.comment_id), 250);
+		const onCommentPosted = (data, inserted) => {
+			const message = showMessage(data.object_id, awaitsApproval(data));
+			if (inserted) {
+				if (data.comment_id) setTimeout(() => scrollToComment(data.comment_id), 250);
+			} else if (message) setTimeout(() => scrollToElement(message, 500, COMMENT_SCROLL_TOP_OFFSET), 250);
 		};
 		const ajaxComment = function() {
 			var _ref = _asyncToGenerator(function* (form, { preview }) {
@@ -249,9 +254,10 @@
 								if (comment instanceof HTMLTextAreaElement) comment.value = "";
 							}
 							const hadPreview = removePreview(data);
-							const newComment = addComment(data);
+							const insert = data.awaiting_approval !== true || data.is_moderated === true;
+							const newComment = insert ? addComment(data) : null;
 							if (hadPreview && newComment) newComment.style.display = "";
-							onCommentPosted(data);
+							onCommentPosted(data, insert);
 						}
 					} else showErrors(form, data.errors || {});
 				} catch (err) {
@@ -533,4 +539,5 @@
 		if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
 		else init();
 	})();
+	//#endregion
 })();

@@ -75,9 +75,30 @@ Security and hardening
   these fetches (styleguide remote media). Callers and
   ``CAST_STYLEGUIDE_REMOTE_ALLOW_PRIVATE`` are unchanged.
 
+- The theme-update API endpoint (``POST /api/update_theme/``) checks Django's
+  CSRF token for every visitor. DRF skipped the check for anonymous requests,
+  so another site could switch a visitor's theme. The cast-vue theme
+  switcher already sends ``X-CSRFToken``; other clients answered with ``403``
+  must send it too (:doc:`/reference/api`).
+
 Fixes
 ~~~~~
 
+- A visitor whose comment is held for approval (for example with
+  ``CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER``) is now told so. Before, only staff
+  got ``is_moderated``, so everyone else read "Your comment has been posted!",
+  the bundled script inserted the comment into the page and it was gone after
+  a reload, which invited double posts. The AJAX response has a new field
+  ``awaiting_approval`` for every poster: ``true`` when the saved comment is
+  not public and not removed. Spam is removed, so the field does not reveal the
+  spam filter's verdict; ``is_moderated`` stays staff-only. The script then
+  shows the approval notice (now rendered for every visitor, in German on
+  German sites) and inserts the comment only for staff. Without JavaScript, the
+  stock post view adds ``awaiting_approval=1`` to its redirect, the comment
+  form shows the notice and ``comments/posted.html`` says the comment awaits
+  approval. Sites that override ``fluent_comments/templatetags/ajax_comment_tags.html``
+  or ``comments/posted.html`` should take over the change
+  (:ref:`comments_ajax_response`).
 - A blog's ``noindex`` setting applies in every theme. Every HTML page under
   such a blog (blog index, posts, episodes, transcript pages, the feed page,
   the newsletter pages and the Twitter player card) now carries the header

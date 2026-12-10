@@ -107,8 +107,21 @@ msgid "Preview"
 msgstr "Vorschau"
 
 #: comments/templates/comments/posted.html
+msgid "Comment awaiting approval"
+msgstr "Kommentar wartet auf Freigabe"
+
+#: comments/templates/comments/posted.html
 msgid "Comment posted"
 msgstr "Kommentar veröffentlicht"
+
+#: comments/templates/comments/posted.html
+#: comments/templates/fluent_comments/templatetags/ajax_comment_tags.html
+msgid ""
+"Your comment has been posted, it will be visible for other users after "
+"approval."
+msgstr ""
+"Dein Kommentar wurde abgeschickt und ist nach der Freigabe für andere "
+"sichtbar."
 
 #: comments/templates/comments/posted.html
 msgid "Thanks — your comment has been posted."
@@ -155,14 +168,6 @@ msgstr "Bitte warten …"
 #: comments/templates/fluent_comments/templatetags/ajax_comment_tags.html
 msgid "Your comment has been posted!"
 msgstr "Dein Kommentar wurde veröffentlicht!"
-
-#: comments/templates/fluent_comments/templatetags/ajax_comment_tags.html
-msgid ""
-"Your comment has been posted, it will be visible for other users after "
-"approval."
-msgstr ""
-"Dein Kommentar wurde abgeschickt und ist nach der Freigabe für andere "
-"sichtbar."
 
 #: filters.py
 msgid "All"
