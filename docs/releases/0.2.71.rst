@@ -123,6 +123,9 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Audio and video files imported with the same timestamp now keep a stable
+  order when paging through the admin lists and choosers.
+
 - The audio editor shows a file size for MP3-only uploads and tries other
   attached formats when a size lookup fails. Audio and video editors only
   suggest deletion when the media file is missing.

@@ -154,6 +154,11 @@ class MediaAdminConfig:
     get_files_for_size: Callable[[Any], Iterable[Any]] = field(default=lambda obj: ())
     extra_edit_context: Callable[[HttpRequest, Any], dict[str, Any]] = field(default=lambda request, obj: {})
 
+    def order_items(self, items: models.QuerySet[Any]) -> models.QuerySet[Any]:
+        if self.ordering is None:
+            return items
+        return items.order_by(self.ordering, "-pk")
+
 
 class MediaAdminViews:
     def __init__(self, config: MediaAdminConfig) -> None:
@@ -208,8 +213,7 @@ class MediaAdminViews:
         user_can_add = config.permission_policy.user_has_permission(request.user, "add")
         base_items = config.permission_policy.instances_user_has_any_permission_for(request.user, ["change", "delete"])
         base_items = config.prepare_queryset(base_items)
-        if config.ordering is not None:
-            base_items = base_items.order_by(config.ordering)
+        base_items = config.order_items(base_items)
         if not user_can_add and not base_items.exists():
             raise PermissionDenied
         items: models.QuerySet[Any] | BaseSearchResults = base_items
@@ -388,8 +392,7 @@ class MediaAdminViews:
             raise PermissionDenied
         base_items = config.permission_policy.instances_user_has_permission_for(request.user, "choose")
         base_items = config.prepare_queryset(base_items)
-        if config.ordering is not None:
-            base_items = base_items.order_by(config.ordering)
+        base_items = config.order_items(base_items)
         items: models.QuerySet[Any] | BaseSearchResults = base_items
 
         form_class = cast(Any, config.get_form())
@@ -484,8 +487,7 @@ class MediaAdminViews:
                 messages.error(request, config.chooser_upload_error_message)
 
         items = config.permission_policy.instances_user_has_permission_for(request.user, "choose")
-        if config.ordering is not None:
-            items = items.order_by(config.ordering)
+        items = config.order_items(items)
 
         search_form = NonEmptySearchForm()
 

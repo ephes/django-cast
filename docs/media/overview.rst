@@ -15,6 +15,10 @@ Media handling features:
 - **Performance optimized**: Rendition caching, metadata storage, bulk operations
 - **API access**: Full REST API for media operations
 
+The Wagtail audio and video lists and their choosers show the newest files first.
+When files share a creation time, the file with the higher ID appears first.
+Search results use the search backend's relevance order.
+
 Media Types
 -----------
 
