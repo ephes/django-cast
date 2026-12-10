@@ -42,13 +42,6 @@ This is the canonical planning backlog for django-cast. Keep it small and action
   - Done when: Wagtail 9 support is decided with the contract test green, or the public read API has moved to a
     Cast-owned endpoint with the same contract.
 
-- [ ] Complete external browser/PostgreSQL acceptance from rounds 91 and 97
-  - Integration is finished; the handoffs still record sandbox-blocked browser and PostgreSQL checks.
-  - Run the two-editor comment journey and the publication/comment locking checks outside the sandbox.
-  - Evidence: [round 91](backlog/2026-11-14-round91-recoverable-edits.md) and
-    [round 97](backlog/2026-11-15-scout-round97.md).
-  - Done when: both checks pass and their acceptance is recorded.
-
 - [ ] Gallery signature after a concurrent add during an image clear or delete (PostgreSQL)
   - Evidence: [backlog/2026-12-09-gallery-signature-race.md](backlog/2026-12-09-gallery-signature-race.md)
     (section "Open: reverse clear and image delete").
@@ -57,6 +50,8 @@ This is the canonical planning backlog for django-cast. Keep it small and action
   - Locking the image row (and its membership rows) first was tried and dropped: Django's PostgreSQL foreign keys
     are deferred, so it forms lock cycles with `set(..., clear=True)`, with an add committed between the two lock
     statements, and with bulk image deletes against `gallery.images.clear()`.
+  - Unimplemented sketch: lock image rows first in every membership change (section "Design sketch: image rows
+    first" in the same note).
   - Done when: a design closes the window without new lock cycles (for example refreshing from the rows the
     DELETE actually removed), with a two-connection oracle like the existing gallery race test.
 

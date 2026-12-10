@@ -51,3 +51,46 @@ Locking the membership rows first removed that cycle but left others (an add com
 between the two lock statements; bulk image deletes, whose `pre_delete` handlers all run
 before the through rows are deleted, against `gallery.images.clear()`). Both locks were
 dropped to keep this change free of new deadlocks; the window is tracked in `BACKLOG.md`.
+
+## Design sketch: image rows first (2026-12-10, not implemented)
+
+Goal: the gallery IDs that `pre_clear`/`pre_delete` read must be the galleries whose memberships
+the following DELETE removes. Idea: on PostgreSQL every membership change first locks all image rows
+it will touch, in one statement in ascending primary-key order, then touches through rows, then locks
+the affected galleries once, in ascending order, for the whole operation.
+`get_or_create_galleries()` already starts this way (`FOR NO KEY UPDATE` on its images).
+
+- Reverse clear and image delete take `FOR UPDATE` on the image rows before reading their galleries.
+  That mode conflicts with `FOR KEY SHARE`, so an add of such an image that has not committed yet
+  finishes first and is then part of the read; a later add waits until the clear or delete commits.
+- Adds, removes and forward clears take `FOR KEY SHARE` on their image rows before touching the
+  through table. The deferred foreign-key check at commit needs the same lock, so it no longer
+  waits there for the first time; that removes the cycle with `set(..., clear=True)` that sank the
+  earlier attempt (it deleted the old row first and waited for the image only at commit).
+- A clear takes no second lock statement on the through rows, so the "add committed between the
+  two lock statements" window does not arise.
+- A forward clear (and the clear inside `set(..., clear=True)`) deletes only the images it locked
+  (`remove(*locked_ids)` instead of `clear()`), so its DELETE cannot remove a membership whose image
+  it never locked. That makes the clear a snapshot ("remove what was there when I read"), not a
+  serializable clear: if the gallery holds A and `add(A, B)` commits in between, the result is B
+  alone, which matches neither serial order. The guarantee is only that the signature matches the
+  committed rows, because the refresh reads them under the gallery lock.
+- Multi-step changes need the whole image set up front. `set()` runs a clear or remove and then an
+  add; m2m signals do not see the new IDs before the first step. If the old images are locked in
+  `pre_clear` and the new ones only in `pre_add`, a bulk delete that locks a new image with a lower
+  key and then waits for an old one forms a cycle. So `set()` (and any other multi-step change) has
+  to go through a Cast helper that locks old and new images together first; signal handlers alone
+  are not enough, and writes that bypass the helper or the m2m signals (raw `bulk_create` on the
+  through model) are outside the guarantee.
+- Deletes: Django's `Collector.delete()` sends `pre_delete` in ascending primary-key order per model,
+  so the image locks of one deletion are already ordered. The gallery refresh is not: today each
+  `post_delete` sorts only its own image's galleries, so two bulk deletes with shared galleries can
+  lock them in opposite orders (this also applies to the current code). Collect the affected
+  galleries of the whole deletion and refresh them once, ascending, after the last membership delete.
+
+To check before implementing: the two-connection oracle for clear and delete (open window), deadlock
+oracles for `set()` with and without `clear=True` against a reverse clear and against a bulk image
+delete (new image with a lower key than the old one), a bulk image delete against
+`gallery.images.clear()` while `add(A, B)` to that gallery (holding A) commits between the clear's read and its DELETE,
+and two bulk deletes with shared galleries. SQLite needs nothing new: its
+database write lock already serializes writers.

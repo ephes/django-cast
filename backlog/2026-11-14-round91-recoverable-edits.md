@@ -67,13 +67,13 @@ Blocked PostgreSQL bootstrap (no race result):
 
 Sandbox rejects `shmget`: `could not create shared memory segment: Operation not permitted`.
 Outside the sandbox, start a disposable PostgreSQL and run with its connection
-settings: `uv run --with 'psycopg[binary]' pytest tests/comment_database_races_test.py tests/replacement_ownership_test.py` (set `CAST_TEST_DB_ENGINE=django.db.backends.postgresql`
+settings: `uv run --with 'psycopg[binary]' pytest tests/comments/comment_database_races_test.py tests/replacement_ownership_test.py` (set `CAST_TEST_DB_ENGINE=django.db.backends.postgresql`
 and disposable `CAST_TEST_DB`, host/port/user/password as documented).
 
 Blocked browser journey, with workspace-local installed Chromium:
 
 ```sh
-PLAYWRIGHT_BROWSERS_PATH=/Users/jochen/workspaces/ws-cx-cx-r91-django-cast/.cache/ms-playwright CAST_TEST_DB=tests/r91-browser.sqlite3 CAST_RUN_BROWSER=1 uv run pytest tests/comment_browser_test.py -q
+PLAYWRIGHT_BROWSERS_PATH=/Users/jochen/workspaces/ws-cx-cx-r91-django-cast/.cache/ms-playwright CAST_TEST_DB=tests/r91-browser.sqlite3 CAST_RUN_BROWSER=1 uv run pytest tests/comments/comment_browser_test.py -q
 ```
 
 Chromium is terminated at `bootstrap_check_in … MachPortRendezvousServer` with
@@ -83,3 +83,36 @@ against the actual Django HTTP edit route and shipped bundle.
 
 No owner decision is needed; the external clerk must complete browser/PostgreSQL
 acceptance and review before merging. Do not merge this parked branch automatically.
+
+## External acceptance (2026-12-10)
+
+Both sandbox-blocked checks passed outside the sandbox on `develop` `cfc70a1f`
+(macOS arm64, Python 3.15.2, Django 6.1.4, Wagtail 8.1.1, PostgreSQL 17.12, Google Chrome 158).
+The test paths above now point at `tests/comments/`, where the comment tests live today.
+
+Disposable PostgreSQL (trust auth, port 55432, data directory deleted afterwards):
+
+```sh
+PG="$PWD/.cache/pg"
+initdb -D "$PG" -U postgres -A trust --locale=en_US.UTF-8
+pg_ctl -D "$PG" -o "-p 55432 -k '$PG' -c listen_addresses=127.0.0.1" -w start
+pg_env() { PYTHONPATH=. CAST_TEST_DB_ENGINE=django.db.backends.postgresql CAST_TEST_DB=cast_pg CAST_TEST_DB_PORT=55432 "$@"; }
+pg_env uv run --with 'psycopg[binary]>=3.3,<4' pytest -p tests.postgres_check --create-db -rs \
+  tests/comments/comment_database_races_test.py tests/replacement_ownership_test.py \
+  tests/gallery_database_test.py tests/contributor_write_race_test.py
+```
+
+Result: 61 passed, 0 skipped (`tests.postgres_check` refuses a non-PostgreSQL backend).
+
+Two-editor browser journey, first on SQLite, then on the same PostgreSQL:
+
+```sh
+export CAST_RUN_BROWSER=1 CAST_BROWSER_EXECUTABLE='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+uv run pytest --create-db tests/comments/comment_browser_test.py
+pg_env uv run --with 'psycopg[binary]>=3.3,<4' pytest -p tests.postgres_check --create-db \
+  tests/comments/comment_browser_test.py
+```
+
+Result: 1 passed on each backend. The pinned Playwright 1.65.3 Chromium headless shell was not installed
+on the host, so the local Chrome was used through `CAST_BROWSER_EXECUTABLE`.
+No red finding; the acceptance item is closed in `BACKLOG.md`.
