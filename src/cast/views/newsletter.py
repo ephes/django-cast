@@ -55,8 +55,12 @@ def _render_page(
     context: dict[str, Any] | None = None,
     *,
     status: int = 200,
+    robots_blog: Blog | None = None,
 ) -> HttpResponse:
     """Render a newsletter page in the site's theme and newsletter language.
+
+    ``robots_blog`` is the subscriber's blog when ``newsletter_site`` is ``None``
+    because that blog is no longer under a site; its ``noindex`` still applies.
 
     ``newsletter_site`` is ``None`` only for links whose subscriber is gone;
     those pages use the request's site settings and no blog.
@@ -93,7 +97,7 @@ def _render_page(
     response["Referrer-Policy"] = "same-origin"
     response["X-Robots-Tag"] = "noindex"
     # The pages of a noindex blog also keep crawlers from following their links.
-    return apply_blog_robots_header(response, blog)
+    return apply_blog_robots_header(response, blog if blog is not None else robots_blog)
 
 
 @never_cache
@@ -128,9 +132,9 @@ def newsletter_confirm(request: HttpRequest, token: str) -> HttpResponse:
         return _render_page(request, None, "confirm_invalid.html", status=404)
     newsletter_site = newsletter_site_for(subscriber.blog)
     if request.method == "POST" or subscriber.status == subscriber.Status.CONFIRMED:
-        return _render_page(request, newsletter_site, "confirm_done.html")
+        return _render_page(request, newsletter_site, "confirm_done.html", robots_blog=subscriber.blog)
     context = {"confirm_url": request.path, "subscriber": subscriber}
-    return _render_page(request, newsletter_site, "confirm.html", context)
+    return _render_page(request, newsletter_site, "confirm.html", context, robots_blog=subscriber.blog)
 
 
 @csrf_exempt  # RFC 8058 one-click requests come from mail providers, without cookies or a CSRF token.
@@ -145,9 +149,12 @@ def newsletter_unsubscribe(request: HttpRequest, token: str) -> HttpResponse:
     """
     subscriber = find_subscriber(token)
     newsletter_site = newsletter_site_for(subscriber.blog) if subscriber is not None else None
+    robots_blog = subscriber.blog if subscriber is not None else None
     if request.method == "POST":
         unsubscribe(token)
-        return _render_page(request, newsletter_site, "unsubscribe_done.html")
+        return _render_page(request, newsletter_site, "unsubscribe_done.html", robots_blog=robots_blog)
     if subscriber is None:
         return _render_page(request, None, "unsubscribe_done.html")
-    return _render_page(request, newsletter_site, "unsubscribe.html", {"unsubscribe_url": request.path})
+    return _render_page(
+        request, newsletter_site, "unsubscribe.html", {"unsubscribe_url": request.path}, robots_blog=robots_blog
+    )

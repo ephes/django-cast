@@ -217,6 +217,27 @@ def test_pages_of_a_noindex_blog_also_say_nofollow(client, blog, newsletter_sett
         assert client.get(url)["X-Robots-Tag"] == "noindex, nofollow", url
 
 
+def test_links_of_a_noindex_blog_without_site_also_say_nofollow(
+    client, blog, newsletter_settings, subscribe_to, mocker
+):
+    blog.noindex = True
+    blog.save()
+    pending = subscribe_to("pending@example.org", status=Status.PENDING)
+    subscriber = subscribe_to("reader@example.org")
+    mocker.patch("cast.views.newsletter.newsletter_site_for", return_value=None)
+
+    responses = [
+        client.get(confirm_url(pending)),
+        client.get(confirm_url(subscriber)),
+        client.get(unsubscribe_url(subscriber)),
+        client.post(unsubscribe_url(subscriber)),
+    ]
+
+    for response in responses:
+        assert response.status_code == 200
+        assert response["X-Robots-Tag"] == "noindex, nofollow"
+
+
 def test_one_click_unsubscribe_needs_no_cookie_or_csrf_token(newsletter_settings, subscribe_to):
     subscriber = subscribe_to("reader@example.org")
     mail_provider = Client(enforce_csrf_checks=True)
