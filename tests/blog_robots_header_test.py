@@ -124,6 +124,24 @@ def test_noindex_of_one_blog_leaves_other_blogs_alone(client, post_with_audio, e
 
 
 @pytest.mark.django_db
+def test_transcript_follows_the_blog_of_its_route(client, post_with_audio, episode_with_transcript):
+    """Post and episode share one audio: each transcript route answers for its own blog."""
+    set_noindex(post_with_audio.blog, True)
+    transcript = episode_with_transcript.podcast_audio.transcript
+
+    via_post = client.get(
+        reverse("cast:html-transcript", kwargs={"transcript_pk": transcript.pk, "post_pk": post_with_audio.pk})
+    )
+    via_episode = client.get(episode_with_transcript.get_transcript_url())
+    without_post = client.get(reverse("cast:html-transcript-no-post", kwargs={"transcript_pk": transcript.pk}))
+
+    assert via_post["X-Robots-Tag"] == BLOG_NOINDEX_ROBOTS
+    assert "X-Robots-Tag" not in via_episode
+    assert without_post.context["blog"] is not None
+    assert without_post.get("X-Robots-Tag") == (BLOG_NOINDEX_ROBOTS if without_post.context["blog"].noindex else None)
+
+
+@pytest.mark.django_db
 def test_feeds_of_noindex_blog_have_no_header(client, post, episode):
     set_noindex(post.blog, True)
     set_noindex(episode.blog, True)

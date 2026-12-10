@@ -120,7 +120,8 @@ class Blog(Page):
         "noindex",
         default=False,
         help_text=_(
-            "Whether to add a noindex meta tag to this page and all subpages excluding them from search engines."
+            "Exclude this page and all its subpages from search engines. Their HTML pages are sent with an "
+            "X-Robots-Tag header; themes may also add a robots meta tag."
         ),
     )
     # callable choices defer evaluation until the app registry is ready (see theme.py)

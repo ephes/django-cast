@@ -36,6 +36,7 @@ from ..newsletter.subscriptions import (
     subscribe,
     unsubscribe,
 )
+from ..robots import apply_blog_robots_header
 from ..site_lookup import get_site_specific_unrestricted_page_or_404
 
 HONEYPOT_FIELD = "topic"
@@ -91,7 +92,8 @@ def _render_page(
     # and Django's CSRF check then rejects them.
     response["Referrer-Policy"] = "same-origin"
     response["X-Robots-Tag"] = "noindex"
-    return response
+    # The pages of a noindex blog also keep crawlers from following their links.
+    return apply_blog_robots_header(response, blog)
 
 
 @never_cache

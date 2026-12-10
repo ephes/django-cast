@@ -723,9 +723,12 @@ msgstr ""
 
 #: models/index_pages.py
 msgid ""
-"Whether to add a noindex meta tag to this page and all subpages excluding "
-"them from search engines."
+"Exclude this page and all its subpages from search engines. Their HTML pages "
+"are sent with an X-Robots-Tag header; themes may also add a robots meta tag."
 msgstr ""
+"Diese Seite und alle Unterseiten von Suchmaschinen ausschließen. Ihre HTML-"
+"Seiten werden mit dem Header X-Robots-Tag ausgeliefert; Themes können "
+"zusätzlich ein Robots-Meta-Tag ausgeben."
 
 #: models/index_pages.py
 msgid ""

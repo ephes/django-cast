@@ -14,7 +14,8 @@ Upgrade actions
   catalog under ``LOCALE_PATHS``.
 - Run ``python manage.py migrate``: migration ``cast.0095`` adds the newsletter
   tables. The newsletter stays off until a site enables it, and no new package
-  or setting is required.
+  or setting is required. ``cast.0096`` only updates the help text of the
+  blog's ``noindex`` field.
 - The Voxhelm settings ``api_token_version`` value is now a SHA-256 HMAC. A
   settings page opened before the upgrade, or a programmatic client that kept an
   earlier value, gets the usual "reload settings" conflict when it replaces or
@@ -78,15 +79,17 @@ Fixes
 ~~~~~
 
 - A blog's ``noindex`` setting applies in every theme. Every HTML page under
-  such a blog (blog index, posts, episodes, transcript pages, the feed page and
-  the Twitter player card) now carries the header
-  ``X-Robots-Tag: noindex, nofollow``. Before, only a robots meta tag in some
+  such a blog (blog index, posts, episodes, transcript pages, the feed page,
+  the newsletter pages and the Twitter player card) now carries the header
+  ``X-Robots-Tag: noindex, nofollow``; the newsletter pages of other blogs keep
+  ``noindex``. Before, only a robots meta tag in some
   templates excluded the pages: cast-vue wrote none, bootstrap4 and
   cast-bootstrap5 missed it on transcript and feed pages, and site templates
   that override these pages dropped it. The bootstrap4 transcript and feed
   pages now also write the meta tag, and the bootstrap4 meta tag says
-  ``noindex, nofollow`` like the header and the ``plain`` theme. RSS and Atom
-  feeds are unchanged.
+  ``noindex, nofollow`` like the header and the ``plain`` theme. The field's
+  help text in the editor names the header instead of only the meta tag. RSS
+  and Atom feeds are unchanged.
 - The German translations take effect. The package shipped only
   ``locale/de/LC_MESSAGES/django.po`` from 2019, never a compiled ``django.mo``
   (``*.mo`` was git-ignored), so even the existing translations were never
