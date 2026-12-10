@@ -212,15 +212,18 @@
 		const showMessage = (objectId, isModerated) => {
 			const id = isModerated ? `comment-moderated-message-${objectId}` : `comment-added-message-${objectId}`;
 			const el = document.getElementById(id) || (isModerated ? null : document.getElementById(`comment-added-message-${objectId}`));
-			if (!el) return;
+			if (!el) return null;
 			el.style.display = "inline";
 			setTimeout(() => {
 				el.style.display = "none";
 			}, isModerated ? 1e4 : 4e3);
+			return el;
 		};
 		const onCommentPosted = (data, inserted) => {
-			showMessage(data.object_id, awaitsApproval(data));
-			if (data.comment_id && inserted) setTimeout(() => scrollToComment(data.comment_id), 250);
+			const message = showMessage(data.object_id, awaitsApproval(data));
+			if (inserted) {
+				if (data.comment_id) setTimeout(() => scrollToComment(data.comment_id), 250);
+			} else if (message) setTimeout(() => scrollToElement(message, 500, COMMENT_SCROLL_TOP_OFFSET), 250);
 		};
 		const ajaxComment = function() {
 			var _ref = _asyncToGenerator(function* (form, { preview }) {

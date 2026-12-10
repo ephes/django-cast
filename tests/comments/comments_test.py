@@ -461,6 +461,20 @@ class TestAwaitingApproval:
             notice = re.search(r'<div class="comment-moderated-message"[^>]*>', content).group(0)
             assert "display: none" not in notice
 
+    def test_redirect_replaces_an_earlier_flag(self, client, post, comments_enabled):
+        stale = f"{post.get_url()}?page=2&c=1&awaiting_approval=1#comments"
+        with patch("cast.comments.receivers.default_moderator", new=Moderator(None)):
+            response = client.post(reverse("comments-post-comment"), self.comment_data(post, next=stale))
+        comment = get_comments_model().objects.get(comment="Synthetic comment awaiting approval")
+        assert comment.is_public is True
+        assert response["Location"] == f"{post.get_url()}?page=2&c={comment.pk}#comments"
+
+    def test_unsaved_comment_never_awaits_approval(self, post):
+        from cast.comments.views import comment_awaits_approval
+
+        comment = get_comments_model()(pk=12345, content_object=post, site_id=1, is_public=False, is_removed=False)
+        assert comment_awaits_approval(comment) is False
+
     def test_post_page_hides_notice_without_flag(self, client, post, comments_enabled):
         content = client.get(post.get_url()).content.decode("utf-8")
         notice = re.search(r'<div class="comment-moderated-message"[^>]*>', content).group(0)

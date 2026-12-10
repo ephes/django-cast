@@ -393,6 +393,9 @@ describe("ajaxcomments", () => {
     expect(document.getElementById("c42")).toBeNull();
     expect(document.getElementById("comments-1")?.classList.contains("empty")).toBe(true);
     expect((form.elements.namedItem("comment") as HTMLTextAreaElement).value).toBe("");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((window as any).scrollTo).toHaveBeenCalled();
   });
 
   it("never falls back to the posted message for a held comment", async () => {

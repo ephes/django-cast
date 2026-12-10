@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING, Any, cast
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import django_comments
 from django.apps import apps
@@ -22,9 +23,10 @@ from django.http import (
     JsonResponse,
     QueryDict,
 )
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, render, resolve_url
 from django.template.loader import render_to_string
 from django.utils.html import escape
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 from django_comments import signals
@@ -302,7 +304,7 @@ def _ajax_result(
 def comment_awaits_approval(comment: BaseComment) -> bool:
     """True for a saved comment held for approval: not public and not removed (spam)."""
     return (
-        getattr(comment, "pk", None) is not None
+        not comment._state.adding
         and not bool(getattr(comment, "is_public", True))
         and not bool(getattr(comment, "is_removed", False))
     )
@@ -512,9 +514,25 @@ def post_comment(request: HttpRequest, next: str | None = None, using: str | Non
         comment.save(using=using)
         record_owned_comment(sender=comment.__class__, comment=comment, request=request)
         transaction.on_commit(lambda: _notify_comment_observers(comment, request), using=using)
+    return _posted_redirect(request, next or "comments-comment-done", comment)
+
+
+def _posted_redirect(request: HttpRequest, fallback: str, comment: BaseComment) -> HttpResponse:
+    """Like the stock ``next_redirect(..., c=pk)``, with this post's held flag.
+
+    The bundled form posts its current URL as ``next``. That URL may still carry
+    ``c`` and ``awaiting_approval`` from an earlier post on the page; they are
+    replaced, so a published comment never inherits an earlier approval notice.
+    """
+    next_url = str(request.POST.get("next") or "")
+    if not url_has_allowed_host_and_scheme(url=next_url, allowed_hosts={request.get_host()}):
+        next_url = resolve_url(fallback)
+    parts = urlsplit(next_url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in ("c", "awaiting_approval")]
+    query.append(("c", str(comment.pk)))
     if comment_awaits_approval(comment):
-        return next_redirect(request, fallback=next or "comments-comment-done", c=comment.pk, awaiting_approval=1)
-    return next_redirect(request, fallback=next or "comments-comment-done", c=comment.pk)
+        query.append(("awaiting_approval", "1"))
+    return HttpResponseRedirect(urlunsplit(parts._replace(query=urlencode(query))))
 
 
 @csrf_protect

@@ -237,16 +237,23 @@
     const id = isModerated ? `comment-moderated-message-${objectId}` : `comment-added-message-${objectId}`;
     // A held comment never falls back to the "posted" text.
     const el = document.getElementById(id) || (isModerated ? null : document.getElementById(`comment-added-message-${objectId}`));
-    if (!el) return;
+    if (!el) return null;
     el.style.display = "inline";
     setTimeout(() => {
       el.style.display = "none";
     }, isModerated ? 10000 : 4000);
+    return el;
   };
 
   const onCommentPosted = (data: AjaxCommentResult, inserted: boolean) => {
-    showMessage(data.object_id, awaitsApproval(data));
-    if (data.comment_id && inserted) setTimeout(() => scrollToComment(data.comment_id!), 250);
+    const message = showMessage(data.object_id, awaitsApproval(data));
+    if (inserted) {
+      if (data.comment_id) setTimeout(() => scrollToComment(data.comment_id!), 250);
+    } else if (message) {
+      // Nothing was inserted (held reply): the form went back below the list,
+      // so bring its notice into view.
+      setTimeout(() => scrollToElement(message, 500, COMMENT_SCROLL_TOP_OFFSET), 250);
+    }
   };
 
   const ajaxComment = async (form: HTMLFormElement, { preview }: { preview: boolean }) => {

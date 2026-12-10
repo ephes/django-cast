@@ -447,7 +447,8 @@ filters for rendering comments in templates.
 
 ``{% ajax_comment_tags object %}``
     Renders the AJAX helper markup (cancel-reply link, loading spinner,
-    success message, moderation notice for staff). Accepts both
+    success message, and the approval notice for held comments, rendered for
+    every visitor and shown after a held post). Accepts both
     ``{% ajax_comment_tags object %}`` and ``{% ajax_comment_tags for object %}``
     syntax.
 
