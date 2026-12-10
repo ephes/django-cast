@@ -112,6 +112,47 @@ def test_media_stale_lists_and_sizes_only_selected_tree(mocker, capsys, delete):
     assert f"candidates=1 deleted={int(delete)} skipped-reserved=1 skipped-too-young=1" in capsys.readouterr().out
 
 
+def test_unreadable_filesystem_root_refuses_a_scoped_run(tmp_path, mocker):
+    import errno
+
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch("os.scandir", side_effect=PermissionError(errno.EACCES, "denied"))
+
+    with pytest.raises(CommandError, match="needs to list the media storage root"):
+        call_command("media_stale", "--prefix", "cast_videos")
+
+
+def test_linked_selected_directory_is_never_listed_on_a_storage_subclass(tmp_path, mocker, capsys):
+    from django.core.files.storage import FileSystemStorage
+
+    class MediaStorage(FileSystemStorage):
+        pass
+
+    (tmp_path / "cast_audio").mkdir()
+    (tmp_path / "cast_audio/track.mp3").write_bytes(b"track")
+    (tmp_path / "cast_videos").symlink_to(tmp_path / "cast_audio", target_is_directory=True)
+    storage = MediaStorage(location=tmp_path)
+    listing = mocker.spy(storage, "listdir")
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    listing.assert_not_called()
+    assert "candidates=0 deleted=0" in capsys.readouterr().out
+    assert (tmp_path / "cast_audio/track.mp3").exists()
+
+
 def test_uncreated_filesystem_root_is_an_empty_selection(tmp_path, mocker, capsys):
     from django.core.files.storage import FileSystemStorage
 

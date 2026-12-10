@@ -123,6 +123,8 @@ class Command(BaseCommand):
                     found = any(entry.name == prefix and entry.is_dir(follow_symlinks=False) for entry in entries)
             except FileNotFoundError:  # The storage root was never created.
                 found = False
+            except OSError as exc:
+                raise CommandError(f"--prefix needs to list the media storage root: {exc}") from exc
             if not found:
                 return {}
         elif prefix:

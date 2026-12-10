@@ -634,8 +634,9 @@ Options:
     reported size and ``--delete`` apply to that selection. See ``--help`` for
     the available directory names. Omit the option for a full inventory.
     On filesystem storage the directory must exist on disk with exactly this
-    name, so a storage subclass must not rename directories. A directory that
-    does not exist yet selects nothing.
+    name, so a storage subclass must not rename directories, and the command
+    needs read access to the storage root. A directory that does not exist yet
+    selects nothing.
 
 ``--delete``
     Delete the stale files under managed media prefixes instead of only listing
