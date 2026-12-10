@@ -169,3 +169,12 @@ def test_unknown_prefix_on_filesystem_reports_zero_totals(production, tmp_path, 
         "Directory: audio/2026",
         *(f"{category} usage: 0.0 MiB (0 bytes)" for category in ("video", "image", "audio", "misc", "total")),
     ]
+
+
+def test_prefix_lookup_errors_other_than_missing_propagate(production, tmp_path, capsys):
+    (tmp_path / "audio").write_bytes(b"not a directory")
+    output = StringIO()
+    with pytest.raises(NotADirectoryError):
+        call_command("media_sizes", "--prefix", "audio/2026", stdout=output)
+    assert output.getvalue() == ""
+    assert capsys.readouterr().out == ""

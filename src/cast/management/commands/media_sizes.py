@@ -27,8 +27,11 @@ def category_for(path: str) -> str:
 
 def inventory(storage: Storage, totals: dict[str, int], prefix: str = "") -> Iterator[tuple[str, int]]:
     local = storage if prefix and isinstance(storage, FileSystemStorage) else None
-    if local and not os.path.lexists(local.path(prefix)):
-        return  # An unknown directory is an empty selection, as on object stores.
+    if local:
+        try:
+            os.lstat(local.path(prefix))
+        except FileNotFoundError:
+            return  # An unknown directory is an empty selection, as on object stores.
     try:
         for path in storage_walk_paths(storage, prefix, unique_files=True, skip_directory_symlinks=bool(prefix)):
             if local and os.path.islink(local.path(path)):

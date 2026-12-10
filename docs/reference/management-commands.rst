@@ -599,12 +599,14 @@ and trailing slashes. Scoped filesystem scans skip symlinked files, directory
 symlinks and junctions, so linked objects outside the directory are not
 counted.
 
-Zero totals for a selected directory mean it is empty or does not exist:
-Django's ``FileSystemStorage`` treats a missing directory as an empty
+Zero totals mean that no bytes were counted under the selected directory. A
+directory that does not exist also reports zero totals: on Django's
+``FileSystemStorage`` ``media_sizes`` treats a missing directory as an empty
 selection, and object stores such as django-storages S3 return an empty
 listing for an unknown prefix. Check the spelling of the directory before
-reading zero totals as "no media". A backend that raises a lookup error ends
-the report without totals.
+reading zero totals as "no media". Any other lookup error, such as a denied
+permission or a file in place of a parent directory, ends the report without
+totals.
 
 The categories use case-insensitive file extensions:
 
