@@ -7,8 +7,8 @@ from uuid import uuid4
 
 from django.core.management.base import BaseCommand, CommandError
 
-from ...models import Audio, Episode
-from ...transcripts.generation_status import get_transcript_generation, transcript_complete
+from ...models import Audio, Episode, Transcript, TranscriptGeneration
+from ...transcripts.generation_status import transcript_complete
 from ...voxhelm import VoxhelmError, VoxhelmTranscriptService
 from ...voxhelm.service import TranscriptAlreadyComplete, TranscriptGenerationActive, generation_failure_diagnostic
 
@@ -111,9 +111,12 @@ class Command(BaseCommand):
 
     @staticmethod
     def _preview_status(audio: Audio, *, force: bool) -> str:
-        if not force and hasattr(audio, "transcript") and transcript_complete(audio.transcript):
-            return "complete"
-        generation = get_transcript_generation(audio)
+        using = audio._state.db or "default"
+        if not force:
+            transcript = Transcript.objects.using(using).filter(audio=audio).first()
+            if transcript is not None and transcript_complete(transcript):
+                return "complete"
+        generation = TranscriptGeneration.objects.using(using).filter(audio=audio).first()
         if generation is not None and generation.is_active:
             return "active"
         return "would start"

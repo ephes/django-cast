@@ -17,7 +17,7 @@ from wagtail.images.models import Image, Rendition
 from cast.devdata import create_transcript
 from cast.management.commands.media_backup import Command as MediaBackupCommand
 from cast.management.commands.media_stale import Command as MediaStaleCommand
-from cast.models import Audio, Contributor, TranscriptGeneration, Video
+from cast.models import Audio, Contributor, Transcript, TranscriptGeneration, Video
 from cast.models.contributors import ContributorVoiceReference
 from cast.voxhelm import TranscriptGenerationResult, VoxhelmError
 from tests.management_command_helpers import StubOverwriteStorage, storage_listing
@@ -1272,7 +1272,7 @@ def test_generate_transcripts_dry_run_rejects_unknown_target(mocker, audio, opti
     service.assert_not_called()
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(databases=["default", "migration_other"])
 @pytest.mark.parametrize(
     ("complete", "active", "force", "expected"),
     [
@@ -1284,7 +1284,7 @@ def test_generate_transcripts_dry_run_rejects_unknown_target(mocker, audio, opti
         (True, True, True, "active"),
     ],
 )
-def test_generate_transcripts_dry_run(mocker, episode, audio, complete, active, force, expected):
+def test_generate_transcripts_dry_run(mocker, settings, episode, audio, complete, active, force, expected):
     if complete:
         create_transcript(
             audio=audio, podlove={"transcripts": [{"text": "test"}]}, vtt="WEBVTT", dote={"lines": [{"text": "test"}]}
@@ -1292,6 +1292,12 @@ def test_generate_transcripts_dry_run(mocker, episode, audio, complete, active, 
     if active:
         TranscriptGeneration.objects.create(audio=audio, task_ref="existing")
     before = list(TranscriptGeneration.objects.values())
+    # A replica without the claim or artifacts must not decide the preview.
+    router = mocker.Mock()
+    router.db_for_read.side_effect = lambda model, **hints: (
+        "migration_other" if model in (Transcript, TranscriptGeneration) else "default"
+    )
+    settings.DATABASE_ROUTERS = [router]
     service = mocker.patch("cast.management.commands.generate_transcripts.VoxhelmTranscriptService")
     output = StringIO()
 
@@ -1307,7 +1313,7 @@ def test_generate_transcripts_dry_run(mocker, episode, audio, complete, active, 
     )
 
     assert output.getvalue().splitlines() == [f"{expected} audio={audio.pk}"]
-    assert list(TranscriptGeneration.objects.values()) == before
+    assert list(TranscriptGeneration.objects.using("default").values()) == before
     service.assert_not_called()
 
 
