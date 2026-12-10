@@ -556,8 +556,14 @@ Find media files in production storage that are not referenced by any
 database record. The command checks paths referenced by image, video,
 audio, transcript and contributor voice-reference records before classifying
 anything as stale. For django-cast models, this scan reads only the stored
-file-name columns. Only known django-cast/Wagtail-managed media prefixes are
-eligible for stale reporting or deletion, so unrelated objects in the same
+file-name columns. For Wagtail images, it reads original and rendition file
+names in two queries (three with a separate rendition write database),
+regardless of the number of images. Renditions, and
+every model in the check right before ``--delete`` removes a file, are read on
+the model's read database and, where the router names a different one, on its
+write database, so a lagging read replica cannot hide a reference. Only known
+django-cast/Wagtail-managed media prefixes are eligible for stale reporting
+or deletion, so unrelated objects in the same
 storage backend are ignored by default. Leftover uploads of the removed
 ``File`` model under ``cast_files/`` are no longer reported.
 Requires configured ``production`` and ``backup`` storage backends.

@@ -5,7 +5,7 @@ from typing import Any
 from django.apps import apps
 from django.core.files.storage import Storage
 from django.core.management.base import BaseCommand, CommandError
-from django.db import models
+from django.db import models, router
 from django.utils import timezone
 from wagtail.images.models import Image, Rendition
 
@@ -24,6 +24,11 @@ MANAGED_MEDIA_PREFIXES = (
     "images/",
     "original_images/",
 )
+
+
+def reference_aliases(model: type[models.Model]) -> list[str]:
+    """Read alias of ``model`` and, where it differs, its write alias."""
+    return list(dict.fromkeys((router.db_for_read(model), router.db_for_write(model))))
 
 
 class Command(BaseCommand):
@@ -71,11 +76,12 @@ class Command(BaseCommand):
 
     @staticmethod
     def get_image_paths() -> set[str]:
-        paths: set[str] = set()
-        for image in Image.objects.all():
-            paths.add(image.file.name)
-            for rendition in image.renditions.all():
-                paths.add(rendition.file.name)
+        # Rendition reads may be routed apart from image reads and a read
+        # replica may lag, so renditions are read on their read and write
+        # databases: an extra reference only keeps a file.
+        paths = set(Image.objects.values_list("file", flat=True).iterator())
+        for alias in reference_aliases(Rendition):
+            paths.update(Rendition.objects.using(alias).values_list("file", flat=True).iterator())
         return paths
 
     def get_models_paths(self) -> set[str]:
@@ -85,11 +91,14 @@ class Command(BaseCommand):
 
     @staticmethod
     def is_referenced(path: str) -> bool:
+        # The last check before a deletion: a read replica may lag behind a
+        # reference saved meanwhile.
         for model in (*apps.get_app_config("cast").get_models(), Image, Rendition):
-            for field in model._meta.get_fields():
-                if isinstance(field, models.FileField):
-                    if model._default_manager.filter(**{field.name: path}).exists():
-                        return True
+            file_fields = [field.name for field in model._meta.get_fields() if isinstance(field, models.FileField)]
+            for alias in reference_aliases(model):
+                manager = model._default_manager.db_manager(alias)
+                if any(manager.filter(**{name: path}).exists() for name in file_fields):
+                    return True
         return False
 
     @staticmethod
