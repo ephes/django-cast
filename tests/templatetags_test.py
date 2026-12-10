@@ -240,3 +240,13 @@ def test_feed_alternates_skip_routes_missing_from_the_urlconf(podcast, rf, mocke
     context = {"request": rf.get("/"), "blog": Blog.objects.get(pk=podcast.pk)}
     labels = [label for _, label, _ in cast_feed_alternates(context)["feeds"]]
     assert labels == ["Podcast, MP3", "Podcast, M4A", "Blog, RSS"]
+
+
+@pytest.mark.django_db
+def test_feed_alternates_ignore_blogs_from_another_database(blog, rf):
+    from cast.site_lookup import public_feed_alternates
+
+    request = rf.get("/")
+    assert public_feed_alternates(request, blog) is not None
+    blog._state.db = "migration_other"  # same pk, but not the row the feed routes would serve
+    assert public_feed_alternates(request, blog) is None

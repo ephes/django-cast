@@ -4,6 +4,7 @@ from collections.abc import Callable
 from functools import wraps
 from typing import Any, TypeVar, cast
 
+from django.db import router
 from django.db.models import Model, QuerySet
 from django.http import Http404, HttpRequest
 from django.shortcuts import get_object_or_404
@@ -88,7 +89,8 @@ def public_feed_alternates(request: HttpRequest, blog: Any) -> dict[str, Any] | 
     list the MP3 and M4A feeds first; feed routes missing from the URLconf are skipped.
     """
     slug = getattr(blog, "slug", None)
-    if not slug:
+    # The feed routes read through the router; a blog from another database is not theirs.
+    if not slug or getattr(getattr(blog, "_state", None), "db", None) != router.db_for_read(Blog):
         return None
     try:
         public_blog = get_site_specific_unrestricted_page_or_404(Blog, request, slug=slug)
