@@ -2722,6 +2722,11 @@ msgid "Replace and generate transcript"
 msgstr "Transkript ersetzen und erzeugen"
 
 #: templates/cast/wagtail/episode_feed_status_panel.html
+msgid "A view restriction keeps this episode out of public feeds."
+msgstr ""
+"Eine Zugriffsbeschränkung hält diese Episode aus öffentlichen Feeds heraus."
+
+#: templates/cast/wagtail/episode_feed_status_panel.html
 msgid "Eligible feeds on publication:"
 msgstr "Bei Veröffentlichung in diesen Feeds verfügbar:"
 

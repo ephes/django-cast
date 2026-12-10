@@ -62,11 +62,18 @@ class EpisodeFeedStatusPanel(Panel):
 
             context = super().get_context_data(parent_context)
             # On GET Wagtail binds the saved draft. A failed POST has already
-            # applied unsaved changes to the form instance.
-            episode = episode_from_latest_revision(self.instance) if self.form.is_bound else self.instance
+            # applied unsaved changes to the form instance, and Wagtail may hand
+            # back that same instance as the "latest revision", so reload it.
+            if self.form.is_bound:
+                saved = type(self.instance)._default_manager.get(pk=self.instance.pk)
+                episode = episode_from_latest_revision(saved)
+            else:
+                episode = self.instance
             audio = episode.podcast_audio
             present = [name for name, _ in audio.uploaded_audio_files] if audio else []
             context.update(
+                # Public feeds leave out episodes below a view restriction.
+                restricted=episode.get_view_restrictions().exists(),
                 available_formats=[name.upper() for name in present],
                 missing_formats=[name.upper() for name in Audio.audio_formats if name not in present],
                 missing_duration=audio is not None and audio.duration is None,

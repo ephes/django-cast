@@ -9,10 +9,11 @@
     <meta name="twitter:player:stream:content_type" content="{{ podcast_audio_mime_type }}">
     <meta name="twitter:player:width" content="480">
     <meta name="twitter:player:height" content="240">
-  {% else %}
-    {% include "cast/includes/post_social_meta.html" with structured_data_type="PodcastEpisode" %}
-  {% endif %}
-  {% if podcast_audio_url %}
     <meta property="og:audio" content="{{ podcast_audio_url }}">
+  {% elif episode.podcast_audio %}
+    {% include "cast/includes/post_social_meta.html" with structured_data_type="PodcastEpisode" %}
+    {% if podcast_audio_url %}<meta property="og:audio" content="{{ podcast_audio_url }}">{% endif %}
+  {% else %}
+    {{ block.super }}
   {% endif %}
 {% endblock social_meta %}

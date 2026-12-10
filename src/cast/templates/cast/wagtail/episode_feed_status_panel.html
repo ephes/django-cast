@@ -1,5 +1,7 @@
 {% load i18n %}
-{% if available_formats %}
+{% if restricted %}
+  <p>{% translate "A view restriction keeps this episode out of public feeds." %}</p>
+{% elif available_formats %}
   <p>{% translate "Eligible feeds on publication:" %} {{ available_formats|join:", " }}</p>
 {% endif %}
 {% if missing_formats %}
@@ -11,6 +13,6 @@
 {% if missing_cover_alt %}
   <p>{% translate "The episode cover has no alt text." %}</p>
 {% endif %}
-{% if not missing_formats and not missing_duration and not missing_cover_alt %}
+{% if not restricted and not missing_formats and not missing_duration and not missing_cover_alt %}
   <p>{% translate "Ready for all feed formats." %}</p>
 {% endif %}

@@ -33,6 +33,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -165,9 +166,7 @@ def build_chapters(audio: Any) -> list[dict[str, Any]]:
     return chapters
 
 
-def build_sources(audio: Any, request: Any) -> list[dict[str, str]]:
-    """Return one ``{"type", "src"}`` entry per present format, in preference order."""
-    sources: list[dict[str, str]] = []
+def _iter_sources(audio: Any, request: Any) -> Iterator[dict[str, str]]:
     for field_name, mime_type in SOURCE_FORMATS:
         field = getattr(audio, field_name, None)
         if field is None or not getattr(field, "name", ""):
@@ -176,8 +175,17 @@ def build_sources(audio: Any, request: Any) -> list[dict[str, str]]:
             url = field.url
         except (ValueError, NotImplementedError):  # pragma: no cover - storage-backend dependent
             continue
-        sources.append({"type": mime_type, "src": _absolute_uri(request, url)})
-    return sources
+        yield {"type": mime_type, "src": _absolute_uri(request, url)}
+
+
+def build_sources(audio: Any, request: Any) -> list[dict[str, str]]:
+    """Return one ``{"type", "src"}`` entry per present format, in preference order."""
+    return list(_iter_sources(audio, request))
+
+
+def first_source(audio: Any, request: Any) -> dict[str, str] | None:
+    """Return the preferred playable source without resolving the URLs of later formats."""
+    return next(_iter_sources(audio, request), None)
 
 
 def _absolute_uri(request: Any, url: str) -> str:

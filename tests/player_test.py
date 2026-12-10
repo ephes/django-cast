@@ -913,3 +913,20 @@ def test_relative_permalink_without_request_is_omitted(audio):
 
     assert "permalink" not in build_player_payload(audio, post=SimpleNamespace(page_url="/synthetic/"), request=None)
     assert "permalink" not in build_player_payload(audio, post=SimpleNamespace(pk=1), request=None)
+
+
+def test_first_source_does_not_resolve_later_formats():
+    from types import SimpleNamespace
+
+    from cast.player import first_source
+
+    class BrokenUrl:
+        name = "episode.mp3"
+
+        @property
+        def url(self):
+            raise RuntimeError("storage unavailable")
+
+    audio = SimpleNamespace(m4a=SimpleNamespace(name="episode.m4a", url="/media/episode.m4a"), mp3=BrokenUrl())
+    assert first_source(audio, None) == {"type": "audio/mp4", "src": "/media/episode.m4a"}
+    assert first_source(SimpleNamespace(), None) is None

@@ -778,3 +778,32 @@ def test_invalid_episode_edit_keeps_saved_feed_status(admin_client, episode, ima
     assert response.status_code == 200
     assert response.context["form"].errors["title"]
     assert "The episode cover has no alt text." in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_invalid_edit_of_unchanged_published_episode_keeps_saved_feed_status(admin_client, episode, image):
+    episode.cover_image = image
+    episode.cover_alt_text = ""
+    episode.save_revision().publish()
+    episode.refresh_from_db()
+    assert not episode.has_unpublished_changes
+    response = admin_client.post(
+        reverse("wagtailadmin_pages:edit", args=[episode.pk]),
+        {**episode_publish_post_data(episode), "title": "", "cover_image": image.pk, "cover_alt_text": "Unsaved"},
+    )
+    assert response.status_code == 200
+    assert response.context["form"].errors["title"]
+    assert "The episode cover has no alt text." in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_feed_status_names_inherited_view_restriction(admin_client, episode):
+    from wagtail.models import PageViewRestriction
+
+    PageViewRestriction.objects.create(page=episode.get_parent(), restriction_type=PageViewRestriction.LOGIN)
+    response = admin_client.get(reverse("wagtailadmin_pages:edit", args=[episode.pk]))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert "A view restriction keeps this episode out of public feeds." in html
+    assert "Eligible feeds on publication" not in html
+    assert "Ready for all feed formats." not in html
