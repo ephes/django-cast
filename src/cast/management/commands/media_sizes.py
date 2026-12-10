@@ -50,6 +50,8 @@ class Command(BaseCommand):
         top = options["top"]
         if top is not None and (type(top) is not int or top < 1):
             raise CommandError("--top requires a positive integer")
+        if top is not None and options["summary_only"]:
+            raise CommandError("--top and --summary-only cannot be combined")
         try:
             production = storages["production"]
         except InvalidStorageError as exc:

@@ -111,3 +111,9 @@ def test_top_rejects_invalid_options_before_storage(settings, args):
     settings.STORAGES = {}
     with pytest.raises(CommandError, match="--top"):
         call_command("media_sizes", *args)
+
+
+def test_top_rejects_summary_only_keyword_before_storage(settings):
+    settings.STORAGES = {}
+    with pytest.raises(CommandError, match="--top and --summary-only"):
+        call_command("media_sizes", top=1, summary_only=True)
