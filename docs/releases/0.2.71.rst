@@ -9,6 +9,11 @@ Upgrade actions
   and totals also include exact byte counts. Use ``--summary-only`` to omit
   individual paths. Only the ``production`` storage alias is required.
 
+- Themes overriding ``episode.html`` should check ``podcast_audio_url`` before
+  emitting stream tags, require a social cover for the Player Card, and use
+  ``podcast_audio_mime_type`` for its stream type. An MP3 stream now has a URL
+  even when the episode has no M4A.
+
 - Update Wagtail to at least 7.4.5, 8.0.2 or 8.1.1 on the corresponding
   branch for the December security fixes. The 7.0 LTS compatibility floor
   remains 7.0.9. The December fixes were not released for that branch.

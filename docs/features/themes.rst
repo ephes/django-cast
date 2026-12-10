@@ -475,6 +475,11 @@ templates:
 ``player_url``
     Absolute URL to the Twitter Player view for this episode.
 
+``podcast_audio_url``, ``podcast_audio_mime_type``
+    Absolute stream URL and MIME type of the first playable M4A, MP3, OGA
+    or Opus source. Emit the Player Card when both the URL and social cover
+    are present. Open Graph audio requires only the URL.
+
 Data Attributes for JavaScript Components
 ------------------------------------------
 
