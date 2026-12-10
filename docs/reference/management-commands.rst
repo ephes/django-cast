@@ -116,6 +116,21 @@ other targets continue, and the command exits with an error after the summary.
 The command prints per-audio status lines and a final summary in the form
 ``processed=<n> created=<n> updated=<n> skipped=<n> errors=<n>``.
 
+export_transcript_glossary
+--------------------------
+
+Write one podcast's glossary to standard output as UTF-8-compatible JSON.
+Select the podcast by page ID or unique slug. Terms and their variants are
+sorted by spelling. Internal notes are omitted unless you pass
+``--include-notes``. The export checks the importer's entry and byte limits
+before writing. On the destination, preview the import to check its existing
+terms and transcript language for conflicts.
+
+.. code-block:: bash
+
+    python manage.py export_transcript_glossary my-podcast > glossary.json
+    python manage.py import_transcript_glossary 42 glossary.json --dry-run
+
 import_transcript_glossary
 --------------------------
 
