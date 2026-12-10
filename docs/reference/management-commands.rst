@@ -634,8 +634,6 @@ Options:
     reported size and ``--delete`` apply to that selection. See ``--help`` for
     the available directory names. Omit the option for a full inventory.
     On filesystem storage the directory name must match the listing exactly.
-    References with a different case or Unicode spelling are preserved when
-    they resolve to the same file.
 
 ``--delete``
     Delete the stale files under managed media prefixes instead of only listing
@@ -657,7 +655,11 @@ Configure the age setting in your project settings::
     CAST_MEDIA_STALE_MIN_AGE_DAYS = 7
 
 Listing remains the default dry run. Before each deletion, the command checks
-age again and runs fresh database queries for that exact file name. Files that
+age again and queries the database for current references. On filesystem
+storage this recheck streams file-name columns for each candidate, so large
+deletions can take longer. It also checks alternate case, Unicode spellings
+and normalized paths that identify the same file. Other storage backends
+use exact file names. Files that
 became referenced are skipped. No database rows are deleted. This reduces the
 race window but cannot make a storage deletion atomic with a concurrent upload
 or database write; schedule cleanup when uploads are quiet and retain backups.

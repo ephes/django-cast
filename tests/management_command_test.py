@@ -1637,7 +1637,9 @@ def test_media_stale_reference_created_after_selection(mocker, video, capsys, op
 
 
 @pytest.mark.django_db
-def test_scoped_filesystem_cleanup_rechecks_local_alias(mocker, tmp_path, video):
+@pytest.mark.parametrize("options", [{}, {"prefix": "cast_videos"}])
+@pytest.mark.parametrize("alias", ["Cast_Videos/movie.mp4", "caſt_videos/movie.mp4", "cast_videos/./movie.mp4"])
+def test_filesystem_cleanup_rechecks_local_alias(mocker, tmp_path, video, alias, options):
     from django.core.files.storage import FileSystemStorage
 
     storage = FileSystemStorage(location=tmp_path)
@@ -1645,7 +1647,6 @@ def test_scoped_filesystem_cleanup_rechecks_local_alias(mocker, tmp_path, video)
     directory.mkdir()
     movie = directory / "movie.mp4"
     movie.write_bytes(b"movie")
-    alias = "Cast_Videos/movie.mp4"
     aliases_match = (tmp_path / alias).exists()
     mocker.patch(
         "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
@@ -1657,7 +1658,7 @@ def test_scoped_filesystem_cleanup_rechecks_local_alias(mocker, tmp_path, video)
         return len(b"movie")
 
     mocker.patch.object(storage, "size", side_effect=save_reference_and_size)
-    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+    call_command("media_stale", "--delete", **options)
     assert movie.exists() == aliases_match
 
 

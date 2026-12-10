@@ -31,7 +31,7 @@ MANAGED_MEDIA_DIRECTORIES = tuple(prefix.removesuffix("/") for prefix in MANAGED
 
 
 def folded_path(path: str) -> str:
-    return unicodedata.normalize("NFD", path).casefold()
+    return unicodedata.normalize("NFD", os.path.normpath(path)).casefold()
 
 
 def same_local_file(storage: FileSystemStorage, path: str, reference: str) -> bool:
@@ -126,18 +126,16 @@ class Command(BaseCommand):
             file_fields = [field.name for field in model._meta.get_fields() if isinstance(field, models.FileField)]
             for alias in reference_aliases(model):
                 manager = model._default_manager.db_manager(alias)
-                for name in file_fields:
-                    if local_storage is None:
-                        if manager.filter(**{name: path}).exists():
-                            return True
-                    else:
-                        # The managed directory names are ASCII. Compare the rest in
-                        # Python since database collations need not match the volume.
-                        prefix = path.partition("/")[0] + "/"
-                        refs = manager.filter(**{f"{name}__istartswith": prefix}).values_list(name, flat=True)
+                if local_storage is None:
+                    if any(manager.filter(**{name: path}).exists() for name in file_fields):
+                        return True
+                elif file_fields:
+                    # Database collations can miss filesystem aliases. Stream only
+                    # file columns and check their spelling before touching storage.
+                    for row in manager.values_list(*file_fields).iterator():
                         if any(
-                            folded_path(ref) == folded and same_local_file(local_storage, path, ref)
-                            for ref in refs.iterator()
+                            ref and folded_path(ref) == folded and same_local_file(local_storage, path, ref)
+                            for ref in row
                         ):
                             return True
         return False
@@ -179,7 +177,7 @@ class Command(BaseCommand):
             raise CommandError(f"Unknown managed media prefix: {prefix!r}")
         production_storage, _ = get_production_and_backup_storage()
         paths_from_models = self.get_models_paths()
-        local_storage = production_storage if prefix and isinstance(production_storage, FileSystemStorage) else None
+        local_storage = production_storage if isinstance(production_storage, FileSystemStorage) else None
         local_references: dict[str, list[str]] = defaultdict(list)
         if local_storage is not None:
             for reference in paths_from_models:
