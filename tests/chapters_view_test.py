@@ -53,6 +53,7 @@ class TestPodcastChaptersJsonView:
             (4, "Image", "ftp://example.org/file", "https://example.org/cover.png"),
             (5, "Link", "https://example.org/page", "https://"),
             (6, "Plain", "", None),
+            (7, "Port", "https://example.org:65535", "https://example.org:65536/image.png"),
         ]:
             ChapterMark.objects.create(audio=audio, start=time(second=second), title=title, link=link, image=image)
 
@@ -74,6 +75,7 @@ class TestPodcastChaptersJsonView:
             {"startTime": 4, "title": "Image", "img": "https://example.org/cover.png"},
             {"startTime": 5, "title": "Link", "url": "https://example.org/page"},
             {"startTime": 6, "title": "Plain"},
+            {"startTime": 7, "title": "Port", "url": "https://example.org:65535"},
         ]
 
     @pytest.mark.parametrize("method", ["get", "head"])

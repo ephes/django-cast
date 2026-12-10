@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.http import HttpRequest, HttpResponse, JsonResponse
@@ -27,7 +29,9 @@ def chapters_json(request: HttpRequest, pk: int) -> HttpResponse:
                 continue
             try:
                 validate_chapter_url(value)
-            except ValidationError:
+                # Accessing port also checks that its number is in range.
+                _ = urlsplit(value).port
+            except (ValidationError, ValueError):
                 continue
             chapter[field] = value
         chapter_data.append(chapter)
