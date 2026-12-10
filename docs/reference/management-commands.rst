@@ -589,7 +589,18 @@ error before reading storage.
 .. code-block:: bash
 
     python manage.py media_sizes --summary-only
-    python manage.py media_sizes --top 10
+    python manage.py media_sizes --top 10 --prefix audio/2026
+
+Use ``--prefix DIR`` in any mode to start the scan at a storage-relative
+directory. For example, ``audio/2026`` includes its descendants and excludes
+its sibling ``audio/20260``. The output names the selected directory before
+the totals. Separate components with a single forward slash and omit leading
+and trailing slashes. Scoped filesystem scans skip directory symlinks and
+junctions.
+
+A backend that returns an empty listing for an unknown directory gives the
+same zero totals as an empty directory. A backend that raises a lookup error
+ends the report without totals.
 
 The categories use case-insensitive file extensions:
 

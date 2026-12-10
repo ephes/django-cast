@@ -8,7 +8,7 @@ from django.core.files.storage import InvalidStorageError, Storage, storages
 from django.core.management.base import BaseCommand, CommandError
 
 from cast.models import Audio
-from cast.utils import StorageInventoryError, storage_walk_paths
+from cast.utils import StorageInventoryError, storage_walk_paths, validate_storage_component
 
 MIB = 2**20
 
@@ -24,9 +24,9 @@ def category_for(path: str) -> str:
     return "misc"
 
 
-def inventory(storage: Storage, totals: dict[str, int]) -> Iterator[tuple[str, int]]:
+def inventory(storage: Storage, totals: dict[str, int], prefix: str = "") -> Iterator[tuple[str, int]]:
     try:
-        for path in storage_walk_paths(storage, unique_files=True):
+        for path in storage_walk_paths(storage, prefix, unique_files=True, skip_directory_symlinks=bool(prefix)):
             size = storage.size(path)
             totals[category_for(path)] += size
             yield path, size
@@ -38,6 +38,7 @@ class Command(BaseCommand):
     help = "Show media sizes and usage by file type on production storage."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
+        parser.add_argument("--prefix", metavar="DIR", help="Report only objects under this storage directory.")
         modes = parser.add_mutually_exclusive_group()
         modes.add_argument(
             "--summary-only", action="store_true", help="Only show category totals and the grand total."
@@ -52,13 +53,20 @@ class Command(BaseCommand):
             raise CommandError("--top requires a positive integer")
         if top is not None and options["summary_only"]:
             raise CommandError("--top and --summary-only cannot be combined")
+        prefix = options["prefix"]
+        if prefix is not None:
+            try:
+                for component in prefix.split("/"):
+                    validate_storage_component(component)
+            except StorageInventoryError as exc:
+                raise CommandError(f"invalid --prefix: {exc}") from exc
         try:
             production = storages["production"]
         except InvalidStorageError as exc:
             raise CommandError(f"cannot resolve production storage: {exc}") from exc
 
         totals = dict.fromkeys(("video", "image", "audio", "misc"), 0)
-        objects = inventory(production, totals)
+        objects = inventory(production, totals, prefix or "")
         if top is not None:
             largest = nsmallest(top, objects, key=lambda item: (-item[1], item[0]))
             for path, size in largest:
@@ -69,6 +77,8 @@ class Command(BaseCommand):
         else:
             for path, size in list(objects):
                 self.stdout.write(f"{path} {size / MIB} MiB")
+        if prefix:
+            self.stdout.write(f"Directory: {prefix}")
         totals["total"] = sum(totals.values())
         for category, size in totals.items():
             self.stdout.write(f"{category} usage: {size / MIB} MiB ({size} bytes)")
