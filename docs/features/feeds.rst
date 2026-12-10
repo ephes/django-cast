@@ -239,6 +239,8 @@ can include the episode after publication and the formats that are missing.
 Save a draft to refresh the check after changing the audio or cover.
 A missing duration omits the ``itunes:duration`` tag. The panel also flags
 episode covers without alt text. Feed artwork is configured on the podcast.
+When the episode or one of its parent pages has a view restriction, the check
+says so instead: public feeds leave restricted episodes out.
 
 Backfilling Podcast Metadata
 ----------------------------
