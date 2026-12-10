@@ -1461,6 +1461,15 @@ msgstr "Wird hochgeladen …"
 msgid "Upload"
 msgstr "Hochladen"
 
+#: templates/cast/audio/audio.html
+#, python-format
+msgid "Play %(name)s"
+msgstr "%(name)s abspielen"
+
+#: templates/cast/audio/audio.html
+msgid "Play Episode"
+msgstr "Folge abspielen"
+
 #: templates/cast/audio/chooser_chooser.html
 msgid "Choose a audio file"
 msgstr "Audiodatei auswählen"
@@ -1592,6 +1601,74 @@ msgstr ""
 "Du hast noch keine Audios hochgeladen. Du kannst <a "
 "href=\"%(castaudio_add_audio_url)s\">Audiodateien</a> hochladen."
 
+#: templates/cast/bootstrap4/400.html templates/cast/plain/400.html
+msgid "Bad Request"
+msgstr "Ungültige Anfrage"
+
+#: templates/cast/bootstrap4/400.html templates/cast/plain/400.html
+msgid "Bad request!"
+msgstr "Ungültige Anfrage!"
+
+#: templates/cast/bootstrap4/400.html templates/cast/plain/400.html
+msgid "Something in your request was just not right."
+msgstr "Mit deiner Anfrage stimmte etwas nicht."
+
+#: templates/cast/bootstrap4/403.html templates/cast/plain/403.html
+msgid "Permission Denied"
+msgstr "Zugriff verweigert"
+
+#: templates/cast/bootstrap4/403.html templates/cast/plain/403.html
+msgid "Permission Denied!"
+msgstr "Zugriff verweigert!"
+
+#: templates/cast/bootstrap4/403.html templates/cast/plain/403.html
+msgid "Authorization failed."
+msgstr "Die Berechtigung fehlt."
+
+#: templates/cast/bootstrap4/403_csrf.html templates/cast/plain/403_csrf.html
+msgid "Forbidden (403)"
+msgstr "Verboten (403)"
+
+#: templates/cast/bootstrap4/403_csrf.html templates/cast/plain/403_csrf.html
+msgid "CSRF verification failed. Request aborted."
+msgstr "CSRF-Prüfung fehlgeschlagen. Anfrage abgebrochen."
+
+#: templates/cast/bootstrap4/404.html templates/cast/plain/404.html
+msgid "Page not found"
+msgstr "Seite nicht gefunden"
+
+#: templates/cast/bootstrap4/404.html templates/cast/plain/404.html
+msgid "This is not the page you were looking for."
+msgstr "Diese Seite gibt es nicht."
+
+#: templates/cast/bootstrap4/500.html templates/cast/plain/500.html
+msgid "Server Error"
+msgstr "Serverfehler"
+
+#: templates/cast/bootstrap4/500.html templates/cast/plain/500.html
+msgid "Ooops!!! 500"
+msgstr "Hoppla! 500"
+
+#: templates/cast/bootstrap4/500.html templates/cast/plain/500.html
+msgid "Looks like something went wrong!"
+msgstr "Da ist etwas schiefgegangen!"
+
+#: templates/cast/bootstrap4/500.html templates/cast/plain/500.html
+msgid ""
+"We track these errors automatically, but if the problem persists feel free "
+"to contact us. In the meantime, try refreshing."
+msgstr ""
+"Wir erfassen solche Fehler automatisch. Wenn das Problem bleibt, melde dich "
+"gern bei uns. Lade die Seite bis dahin einfach neu."
+
+#: templates/cast/bootstrap4/base.html
+msgid "Toggle navigation"
+msgstr "Navigation ein- oder ausblenden"
+
+#: templates/cast/bootstrap4/base.html
+msgid "Home"
+msgstr "Startseite"
+
 #: templates/cast/bootstrap4/blog_list_of_posts.html
 msgid "Filters & Search"
 msgstr "Filter & Suche"
@@ -1636,6 +1713,40 @@ msgstr "Bluesky"
 #: templates/cast/plain/follow_links.html
 msgid "Email"
 msgstr "E-Mail"
+
+#: templates/cast/bootstrap4/gallery_htmx.html templates/cast/gallery.html
+msgid "Image gallery"
+msgstr "Bildergalerie"
+
+#: templates/cast/bootstrap4/gallery_htmx.html
+#: templates/cast/bootstrap4/gallery_modal.html templates/cast/gallery.html
+msgid "Close"
+msgstr "Schließen"
+
+#: templates/cast/bootstrap4/gallery_modal.html
+#: templates/cast/plain/gallery_modal.html
+msgid "Prev"
+msgstr "Zurück"
+
+#: templates/cast/bootstrap4/gallery_modal.html
+#: templates/cast/bootstrap4/pagination.html
+#: templates/cast/plain/gallery_modal.html templates/cast/plain/pagination.html
+#: templates/cast/transcript/_passages.html
+#: templates/cast/transcript/preview.html
+msgid "Next"
+msgstr "Weiter"
+
+#: templates/cast/bootstrap4/pagination.html
+#: templates/cast/plain/pagination.html
+msgid "Page navigation"
+msgstr "Seitennavigation"
+
+#: templates/cast/bootstrap4/pagination.html
+#: templates/cast/plain/pagination.html
+#: templates/cast/transcript/_passages.html
+#: templates/cast/transcript/preview.html
+msgid "Previous"
+msgstr "Zurück"
 
 #: templates/cast/bootstrap4/post_body.html
 msgid "(click here to comment)"
@@ -1848,66 +1959,6 @@ msgstr "Fehlerseiten"
 msgid "Hosts and Guests"
 msgstr "Hosts und Gäste"
 
-#: templates/cast/plain/400.html
-msgid "Bad Request"
-msgstr "Ungültige Anfrage"
-
-#: templates/cast/plain/400.html
-msgid "Bad request!"
-msgstr "Ungültige Anfrage!"
-
-#: templates/cast/plain/400.html
-msgid "Something in your request was just not right."
-msgstr "Mit deiner Anfrage stimmte etwas nicht."
-
-#: templates/cast/plain/403.html
-msgid "Permission Denied"
-msgstr "Zugriff verweigert"
-
-#: templates/cast/plain/403.html
-msgid "Permission Denied!"
-msgstr "Zugriff verweigert!"
-
-#: templates/cast/plain/403.html
-msgid "Authorization failed."
-msgstr "Die Berechtigung fehlt."
-
-#: templates/cast/plain/403_csrf.html
-msgid "Forbidden (403)"
-msgstr "Verboten (403)"
-
-#: templates/cast/plain/403_csrf.html
-msgid "CSRF verification failed. Request aborted."
-msgstr "CSRF-Prüfung fehlgeschlagen. Anfrage abgebrochen."
-
-#: templates/cast/plain/404.html
-msgid "Page not found"
-msgstr "Seite nicht gefunden"
-
-#: templates/cast/plain/404.html
-msgid "This is not the page you were looking for."
-msgstr "Diese Seite gibt es nicht."
-
-#: templates/cast/plain/500.html
-msgid "Server Error"
-msgstr "Serverfehler"
-
-#: templates/cast/plain/500.html
-msgid "Ooops!!! 500"
-msgstr "Hoppla! 500"
-
-#: templates/cast/plain/500.html
-msgid "Looks like something went wrong!"
-msgstr "Da ist etwas schiefgegangen!"
-
-#: templates/cast/plain/500.html
-msgid ""
-"We track these errors automatically, but if the problem persists feel free "
-"to contact us. In the meantime, try refreshing."
-msgstr ""
-"Wir erfassen solche Fehler automatisch. Wenn das Problem bleibt, melde dich "
-"gern bei uns. Lade die Seite bis dahin einfach neu."
-
 #: templates/cast/plain/_filter_form.html
 msgid "Ordering"
 msgstr "Sortierung"
@@ -1916,6 +1967,14 @@ msgstr "Sortierung"
 #: templates/cast/transcript/_passages.html
 msgid "Filter"
 msgstr "Filter"
+
+#: templates/cast/plain/gallery_modal.html
+msgid "Close gallery"
+msgstr "Galerie schließen"
+
+#: templates/cast/plain/gallery_modal.html
+msgid "Gallery navigation"
+msgstr "Galerienavigation"
 
 #: templates/cast/plain/post.html
 msgid "Return to blog"
@@ -2145,19 +2204,9 @@ msgid "Passage pages"
 msgstr "Passagenseiten"
 
 #: templates/cast/transcript/_passages.html
-#: templates/cast/transcript/preview.html
-msgid "Previous"
-msgstr "Zurück"
-
-#: templates/cast/transcript/_passages.html
 #, python-format
 msgid "Page %(number)s of %(total)s"
 msgstr "Seite %(number)s von %(total)s"
-
-#: templates/cast/transcript/_passages.html
-#: templates/cast/transcript/preview.html
-msgid "Next"
-msgstr "Weiter"
 
 #: templates/cast/transcript/_speakers.html
 msgid "Speakers"

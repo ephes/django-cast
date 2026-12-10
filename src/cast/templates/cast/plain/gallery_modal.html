@@ -1,3 +1,4 @@
+{% load i18n %}
 <div
   class="cast-gallery-modal-content"
   role="dialog"
@@ -7,7 +8,7 @@
   <button
     class="cast-gallery-modal-close"
     type="button"
-    aria-label="Close gallery"
+    aria-label="{% translate "Close gallery" %}"
     data-hx-on-click="this.closest('.cast-gallery-modal').innerHTML=''"
   >
     &times;
@@ -31,7 +32,7 @@
       </picture>
     </a>
   </div>
-  <nav class="cast-gallery-modal-controls" aria-label="Gallery navigation">
+  <nav class="cast-gallery-modal-controls" aria-label="{% translate "Gallery navigation" %}">
     {% if prev_image %}
       <a
         class="cast-gallery-modal-prev"
@@ -41,10 +42,10 @@
         data-hx-target="#imageGalleryModal-{{ block_id }}"
         data-hx-swap="innerHTML"
       >
-        Prev
+        {% translate "Prev" %}
       </a>
     {% else %}
-      <span class="cast-gallery-modal-prev" aria-disabled="true">Prev</span>
+      <span class="cast-gallery-modal-prev" aria-disabled="true">{% translate "Prev" %}</span>
     {% endif %}
     {% if next_image %}
       <a
@@ -55,10 +56,10 @@
         data-hx-target="#imageGalleryModal-{{ block_id }}"
         data-hx-swap="innerHTML"
       >
-        Next
+        {% translate "Next" %}
       </a>
     {% else %}
-      <span class="cast-gallery-modal-next" aria-disabled="true">Next</span>
+      <span class="cast-gallery-modal-next" aria-disabled="true">{% translate "Next" %}</span>
     {% endif %}
   </nav>
 </div>

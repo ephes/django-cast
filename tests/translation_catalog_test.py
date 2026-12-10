@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 import pytest
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import translation
 
@@ -111,3 +112,17 @@ def test_german_request_translates_blog_filters_and_html_lang(client, blog, them
     assert "Date Facets" not in content
     assert "Datum (absteigend)" in content
     assert "Date (descending)" not in content
+
+
+@pytest.mark.django_db
+def test_german_facade_and_bootstrap4_error(episode):
+    audio = episode.podcast_audio
+    with translation.override("de"):
+        facade = render_to_string(
+            "cast/audio/audio.html", {"page": episode, "value": audio, "podlove_load_mode": "facade"}
+        )
+        error = render_to_string("cast/bootstrap4/404.html")
+    assert "Folge abspielen" in facade
+    assert f'aria-label="{audio.name} abspielen"' in facade
+    assert "Seite nicht gefunden" in error
+    assert '<meta name="robots" content="noindex, nofollow">' in error

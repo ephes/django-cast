@@ -1,3 +1,4 @@
+{% load i18n %}
 {% load static %}
 {% load wagtailimages_tags %}
 {% load cast_audio_player %}
@@ -31,9 +32,9 @@
             <div class="podlove-facade-inner">
               <div class="podlove-facade-header">
                 {% if page.cover_image %}
-                  {% image page.cover_image fill-400x400 class="podlove-facade-cover" %}
+                  {% image page.cover_image fill-400x400 alt=page.cover_alt_text class="podlove-facade-cover" %}
                 {% elif blog.cover_image %}
-                  {% image blog.cover_image fill-400x400 class="podlove-facade-cover" %}
+                  {% image blog.cover_image fill-400x400 alt=blog.cover_alt_text class="podlove-facade-cover" %}
                 {% elif page.cover_image_url %}
                   <img src="{{ page.cover_image_url }}" alt="{{ page.cover_alt_text_display|default:'' }}" width="120" height="120" class="podlove-facade-cover" loading="lazy">
                 {% else %}
@@ -61,11 +62,11 @@
                 </div>
               </div>
               <div class="podlove-facade-divider" aria-hidden="true"></div>
-              <button type="button" class="podlove-facade-play" aria-label="Play {{ value.name }}">
+              <button type="button" class="podlove-facade-play" aria-label="{% blocktranslate with name=value.name %}Play {{ name }}{% endblocktranslate %}">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
                   <path d="M8 5v14l11-7z"/>
                 </svg>
-                <span>Play Episode</span>
+                <span>{% translate "Play Episode" %}</span>
               </button>
               <div class="podlove-facade-progress-area" aria-hidden="true">
                 <div class="podlove-facade-progress">

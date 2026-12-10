@@ -19,7 +19,9 @@ Upgrade actions
   in German (see the fix below). Tests of your site that assert English
   django-cast texts on German pages, such as "Hosts and Guests" or
   "Subscribe", need the German wording. To keep a text, override it in a
-  catalog under ``LOCALE_PATHS``.
+  catalog under ``LOCALE_PATHS``. Update English assertions for the player facade,
+  gallery, navigation and Bootstrap 4 error pages as well. The error pages
+  now request ``noindex, nofollow``.
 - Run ``python manage.py migrate``: migration ``cast.0095`` adds the newsletter
   tables. The newsletter stays off until a site enables it, and no new package
   or setting is required. ``cast.0096`` only updates the help text of the

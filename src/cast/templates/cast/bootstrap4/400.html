@@ -1,7 +1,15 @@
 {% extends "./base.html" %}
+{% load i18n %}
 
-{% block title %}Bad Request{% endblock %}
+{% block additionalheaders %}
+  <meta name="robots" content="noindex, nofollow">
+{% endblock additionalheaders %}
+
+{% block title %}{% translate "Bad Request" %}{% endblock title %}
 
 {% block content %}
-  {% include "cast/errors/error_content.html" with title="Bad Request" heading="Bad request!" message="Something in your request was just not right." %}
+  {% translate "Bad Request" as error_title %}
+  {% translate "Bad request!" as error_heading %}
+  {% translate "Something in your request was just not right." as error_message %}
+  {% include "cast/errors/error_content.html" with title=error_title heading=error_heading message=error_message %}
 {% endblock content %}

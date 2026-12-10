@@ -1,7 +1,15 @@
 {% extends "./base.html" %}
+{% load i18n %}
 
-{% block title %}Permission Denied{% endblock %}
+{% block additionalheaders %}
+  <meta name="robots" content="noindex, nofollow">
+{% endblock additionalheaders %}
+
+{% block title %}{% translate "Permission Denied" %}{% endblock title %}
 
 {% block content %}
-  {% include "cast/errors/error_content.html" with title="Permission Denied" heading="Permission Denied!" message="Authorization failed." %}
+  {% translate "Permission Denied" as error_title %}
+  {% translate "Permission Denied!" as error_heading %}
+  {% translate "Authorization failed." as error_message %}
+  {% include "cast/errors/error_content.html" with title=error_title heading=error_heading message=error_message %}
 {% endblock content %}

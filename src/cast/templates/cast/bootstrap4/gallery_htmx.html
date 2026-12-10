@@ -1,3 +1,4 @@
+{% load i18n %}
 <div class="cast-gallery-container">
   {% for entry in gallery_entries %}
       {% with image=entry.image %}
@@ -49,8 +50,8 @@
     <div class="modal-dialog modal-lg cast-gallery-lg" role="document">
       <div class="modal-content cast-gallery-content">
         <div class="modal-header cast-gallery-header">
-          <h2 id="galleryModalLabel-{{ block.id }}" class="sr-only">Image gallery</h2>
-          <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+          <h2 id="galleryModalLabel-{{ block.id }}" class="sr-only">{% translate "Image gallery" %}</h2>
+          <button type="button" class="close" data-dismiss="modal" aria-label="{% translate "Close" %}">
             <span aria-hidden="true">&times;</span>
           </button>
         </div>
@@ -60,7 +61,7 @@
               <source class="modal-source" srcset="{{ placeholder_src }} 1w" sizes="1px" type="image/avif">
               <img
                 class="modal-image cast-image"
-                alt="modal image placeholder"
+                alt=""
                 src="{{ placeholder_src }}"
                 srcset="{{ placeholder_src }} 1w"
                 sizes="1px"

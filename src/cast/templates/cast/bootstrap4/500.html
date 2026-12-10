@@ -1,7 +1,16 @@
 {% extends "./base.html" %}
+{% load i18n %}
 
-{% block title %}Server Error{% endblock %}
+{% block additionalheaders %}
+  <meta name="robots" content="noindex, nofollow">
+{% endblock additionalheaders %}
+
+{% block title %}{% translate "Server Error" %}{% endblock title %}
 
 {% block content %}
-  {% include "cast/errors/error_content.html" with title="Server Error" heading="Ooops!!! 500" subheading="Looks like something went wrong!" message="We track these errors automatically, but if the problem persists feel free to contact us. In the meantime, try refreshing." %}
+  {% translate "Server Error" as error_title %}
+  {% translate "Ooops!!! 500" as error_heading %}
+  {% translate "Looks like something went wrong!" as error_subheading %}
+  {% translate "We track these errors automatically, but if the problem persists feel free to contact us. In the meantime, try refreshing." as error_message %}
+  {% include "cast/errors/error_content.html" with title=error_title heading=error_heading subheading=error_subheading message=error_message %}
 {% endblock content %}
