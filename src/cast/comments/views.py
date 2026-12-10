@@ -523,16 +523,29 @@ def _posted_redirect(request: HttpRequest, fallback: str, comment: BaseComment) 
     The bundled form posts its current URL as ``next``. That URL may still carry
     ``c`` and ``awaiting_approval`` from an earlier post on the page; they are
     replaced, so a published comment never inherits an earlier approval notice.
+    Both the posted and the rebuilt URL must pass the host check (rebuilding can
+    normalize a URL), otherwise the fallback is used.
     """
-    next_url = str(request.POST.get("next") or "")
-    if not url_has_allowed_host_and_scheme(url=next_url, allowed_hosts={request.get_host()}):
-        next_url = resolve_url(fallback)
-    parts = urlsplit(next_url)
-    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in ("c", "awaiting_approval")]
-    query.append(("c", str(comment.pk)))
+    params = [("c", str(comment.pk))]
     if comment_awaits_approval(comment):
-        query.append(("awaiting_approval", "1"))
-    return HttpResponseRedirect(urlunsplit(parts._replace(query=urlencode(query))))
+        params.append(("awaiting_approval", "1"))
+
+    def with_params(url: str) -> str:
+        parts = urlsplit(url)
+        query = [
+            (k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in ("c", "awaiting_approval")
+        ]
+        return urlunsplit(parts._replace(query=urlencode(query + params)))
+
+    allowed_hosts = {request.get_host()}
+    next_url = str(request.POST.get("next") or "")
+    target = with_params(next_url)
+    if not (
+        url_has_allowed_host_and_scheme(url=next_url, allowed_hosts=allowed_hosts)
+        and url_has_allowed_host_and_scheme(url=target, allowed_hosts=allowed_hosts)
+    ):
+        target = with_params(resolve_url(fallback))
+    return HttpResponseRedirect(target)
 
 
 @csrf_protect
