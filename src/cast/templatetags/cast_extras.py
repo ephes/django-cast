@@ -27,8 +27,7 @@ def cast_feed_alternates(context: Context) -> dict:
     """Advertise feeds only when the public route resolves to this blog."""
     blog = context.get("blog")
     request = context.get("request")
-    slug = getattr(blog, "slug", None)
-    if not slug or request is None:
+    if blog is None or request is None or not (slug := getattr(blog, "slug", None)):
         return {}
     try:
         rss = reverse("cast:latest_entries_feed", args=[slug])
