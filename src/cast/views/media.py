@@ -304,9 +304,13 @@ class MediaAdminViews:
         else:
             form = form_class(instance=obj, user=request.user)
 
+        # A rejected POST leaves its unsaved files on ``obj``, and a replacement
+        # conflict means the stored files changed meanwhile: report no size and
+        # suggest no deletion until the next GET.
+        rejected = request.method == "POST"
         filesize = None
-        file_missing = True
-        for media_file in config.get_files_for_size(obj):
+        file_missing = not rejected
+        for media_file in () if rejected else config.get_files_for_size(obj):
             if not media_file:
                 continue
             try:

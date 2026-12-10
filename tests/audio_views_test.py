@@ -359,6 +359,22 @@ class TestAudioEdit:
         assert b"The file could not be found" in response.content
         assert b"File not found" in response.content
 
+    def test_rejected_edit_skips_size_lookup(self, admin_client, audio, fixture_dir, mocker):
+        Audio.objects.filter(pk=audio.pk).update(m4a="", mp3="")
+        size = mocker.patch.object(audio.m4a.storage, "size", return_value=42)
+        upload = SimpleUploadedFile("new.m4a", (Path(fixture_dir) / "test.m4a").read_bytes(), content_type="audio/mp4")
+        post_data = {"title": audio.title, "m4a": upload, "chaptermarks": "00:00:01.000 One\n00:00:01.000 Two"}
+
+        response = admin_client.post(reverse("castaudio:edit", args=(audio.pk,)), post_data)
+
+        assert response.status_code == 200
+        assert list(response.context["form"].errors) == ["chaptermarks"]
+        assert size.call_count == 0
+        assert response.context["filesize"] is None
+        assert response.context["file_missing"] is False
+        assert b"Size unavailable" in response.content
+        assert b"The file could not be found" not in response.content
+
     def test_post_edit_audio_invalid_form(self, admin_client, audio_urls):
         post_data = {"m4a": invalid_m4a_upload()}
         r = admin_client.post(audio_urls.edit, post_data)
