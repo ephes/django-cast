@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from html import unescape
 from typing import Any, Literal, Union
 
@@ -100,11 +101,13 @@ class AudioPodloveSerializer(serializers.HyperlinkedModelSerializer):
             return {}
         episode = post.specific
         podcast = post.blog.specific
+        # Keep word boundaries between rich-text blocks without splitting inline emphasis.
+        description = re.sub(r"(</(?:p|div|h[1-6]|li|blockquote)>|<br\s*/?>)", r"\1 ", podcast.description, flags=re.I)
+        summary = " ".join(unescape(strip_tags(description)).split())
         metadata = {
             "title": podcast.title,
             "subtitle": podcast.subtitle,
-            "summary": unescape(strip_tags(podcast.description.replace("</p>", "</p> "))).strip()
-            or podcast.search_description,
+            "summary": summary or podcast.search_description,
             "link": podcast.full_url,
         }
         request = self.context.get("request")

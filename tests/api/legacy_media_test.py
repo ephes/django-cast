@@ -461,7 +461,13 @@ class TestPodcastAudio:
         assert podlove_data["show"]["poster"] == ""
         assert podlove_data["show"]["link"] == podcast.full_url
 
-    @pytest.mark.parametrize("title,description", [(None, "<p>Music &amp; news</p>"), ("Audio title", "<p></p>")])
+    @pytest.mark.parametrize(
+        "title,description",
+        [
+            (None, "<h2>Listen</h2><p>Mu<em>sic</em> &amp; news<br/>weekly</p><ul><li>A</li><li>B</li></ul>"),
+            ("Audio title", "<p></p>"),
+        ],
+    )
     def test_podlove_episode_metadata(self, api_client, episode, title, description):
         podcast = episode.blog
         podcast.description = description
@@ -476,7 +482,7 @@ class TestPodcastAudio:
         assert data["summary"]
         assert data["publicationDate"] == episode.visible_date.isoformat()
         assert data["title"] == (title or episode.title)
-        assert data["show"]["summary"] == ("Music & news" if title is None else "Search summary")
+        assert data["show"]["summary"] == ("Listen Music & news weekly A B" if title is None else "Search summary")
 
     def test_podlove_podlove_detail_endpoint_show_metadata_with_cover_image(self, image, episode, mocker):
         mock_rendition = mocker.MagicMock(url="/media/podlove.jpg")
