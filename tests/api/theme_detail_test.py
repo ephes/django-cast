@@ -137,3 +137,21 @@ def test_render_html_with_theme_from_session(api_client, post):
     # Then we expect the blog post to be rendered with the theme from the session
     assert r.context.get("template_base_dir") == "plain"
     assert all(t.name.startswith("cast/plain/") or t.name == "wagtailcore/shared/richtext.html" for t in r.templates)
+
+
+@pytest.mark.django_db
+def test_update_theme_requires_csrf_token():
+    from django.middleware.csrf import _get_new_csrf_string
+    from django.test import Client
+
+    csrf_client = Client(enforce_csrf_checks=True)
+    url = reverse("cast:api:theme-update")
+    r = csrf_client.post(url, {"theme_slug": "plain"}, content_type="application/json")
+    assert r.status_code == 403
+    assert csrf_client.session.get("template_base_dir") is None
+
+    token = _get_new_csrf_string()
+    csrf_client.cookies["csrftoken"] = token
+    r = csrf_client.post(url, {"theme_slug": "plain"}, content_type="application/json", HTTP_X_CSRFTOKEN=token)
+    assert r.status_code == 200
+    assert csrf_client.session.get("template_base_dir") == "plain"

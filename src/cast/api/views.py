@@ -22,6 +22,7 @@ from django.utils.cache import patch_cache_control, patch_vary_headers
 from django.utils.decorators import method_decorator
 from django.utils.functional import cached_property
 from django.utils.http import parse_etags
+from django.views.decorators.csrf import csrf_protect
 from modelsearch.backends.base import BaseSearchResults
 from rest_framework import generics, status
 from rest_framework.decorators import api_view
@@ -365,9 +366,14 @@ class ThemeListView(generics.ListAPIView):
         return Response(result)
 
 
+@method_decorator(csrf_protect, name="dispatch")
 class UpdateThemeView(APIView):
     """
     Update the selected theme.
+
+    DRF exempts API views from CSRF unless a session user authenticates, so
+    anonymous posts would let any other site switch a visitor's theme. The SPA
+    clients send ``X-CSRFToken``.
     """
 
     permission_classes = (AllowAny,)
