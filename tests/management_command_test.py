@@ -1690,7 +1690,24 @@ def test_media_replace_preserves_preexisting_staging_key(mocker):
     assert target.saved == target.deleted == []
 
 
-def test_media_replace_removes_partial_requested_stage(mocker):
+def test_media_replace_checks_the_normalized_staging_key(mocker):
+    source = StubLocalStorage({"foo.jpg": b"replacement"})
+    target = StubProductionStorage()
+    target.add("dir/occupied.tmp", b"recovery copy")
+    mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=source)
+    mocker.patch("cast.management.commands.media_replace.temporary_refresh_path", return_value="dir\\./occupied.tmp")
+    mocker.patch(
+        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(target, object())
+    )
+    errors = StringIO()
+    with pytest.raises(CommandError):
+        call_command("media_replace", "foo.jpg", yes=True, stdout=StringIO(), stderr=errors)
+    assert "staging key already exists dir/occupied.tmp" in errors.getvalue()
+    assert target._files == {"dir/occupied.tmp": b"recovery copy"}
+    assert target.saved == target.deleted == []
+
+
+def test_media_replace_retains_unconfirmed_requested_stage(mocker):
     production = StubProductionStorage()
     production.add("foo.jpg", b"original")
     local = StubLocalStorage({"foo.jpg": b"replacement"})
@@ -1710,8 +1727,10 @@ def test_media_replace_removes_partial_requested_stage(mocker):
     with pytest.raises(CommandError):
         call_command("media_replace", "foo.jpg", yes=True, stderr=errors, stdout=StringIO())
     assert "partial staging failure" in errors.getvalue()
-    assert production._files == {"foo.jpg": b"original"}
-    assert production.deleted == [stage]
+    assert f"staging write to {stage} was not confirmed" in errors.getvalue()
+    # Without a returned name the key may belong to a concurrent writer, so it is not deleted.
+    assert production._files == {"foo.jpg": b"original", stage: b"rep"}
+    assert production.deleted == []
 
 
 @pytest.mark.parametrize(

@@ -550,9 +550,12 @@ publication fails after staging, including on cancellation, a different returned
 key, or a failed content check, the command reports the verified staging key.
 Inspect that key before retrying or deleting it manually. If storage renames a
 staging write after a collision, the warning identifies the originally requested
-staging key for inspection. Another writer may own that key. The command cleans
-up its own staging file, including partial writes whose save failed before
-returning a name. Cleanup failures are reported separately. After printing the summary, the
+staging key for inspection. Another writer may own that key. The command checks
+and writes the staging key with normalized separators. It cleans up a staging
+file only after storage returned a name it owns. If the staging save fails or
+returns an unowned name, the requested staging key is left in place and reported
+because it may hold a partial write or another writer's object. Inspect it before
+deleting it. Cleanup failures are reported separately. After printing the summary, the
 command exits with ``CommandError`` (a non-zero exit status) when at least one
 replacement failed, even if others succeeded, so automation can detect a
 partial run. Skipped paths and ``--dry-run`` do not affect the exit status.

@@ -128,7 +128,8 @@ Fixes
 
 - ``media_replace`` counts a replacement only after verifying the requested
   path. A different storage key causes an error and the command reports the
-  verified staging copy for recovery.
+  verified staging copy for recovery. A staging key whose write storage did not
+  confirm is reported and kept instead of deleted.
 
 - The audio editor shows a file size for MP3-only uploads and tries other
   attached formats when a size lookup fails. Audio and video editors only

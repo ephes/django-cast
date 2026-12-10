@@ -286,9 +286,15 @@ def test_staging_cleanup_is_limited_to_requested_key_and_its_alias(mocker, publi
     else:
         with pytest.raises(expected_error) as exc:
             publish()
-        assert target._files == {path: b"original", receipt: b"unrelated"}
-        assert target.deleted == [stage]
         assert f"unowned staging key {receipt}" in errors.getvalue() + str(exc.value)
+        if publisher == "replace":
+            # An unowned receipt leaves the requested key's ownership unproven, so it is reported and kept.
+            assert f"staging write to {stage} was not confirmed" in errors.getvalue()
+            assert target._files == {path: b"original", receipt: b"unrelated", stage: b"replacement"}
+            assert target.deleted == []
+        else:
+            assert target._files == {path: b"original", receipt: b"unrelated"}
+            assert target.deleted == [stage]
 
 
 def test_real_filesystem_keeps_complete_stage_after_partial_final_write(tmp_path):

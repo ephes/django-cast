@@ -58,15 +58,19 @@ class Command(BaseCommand):
                     continue
                 cleanup_name = None
                 recovery_name = None
+                unconfirmed_stage = None
                 try:
                     source_digest = content_digest(fs_storage, path)
                     with fs_storage.open(path, "rb") as in_f:
-                        requested_stage = temporary_refresh_path(path)
+                        # Check and save the same spelling that storage will write.
+                        requested_stage = normalized_media_key(temporary_refresh_path(path))
                         if production.exists(requested_stage):
                             raise RuntimeError(f"staging key already exists {requested_stage}")
-                        cleanup_name = requested_stage
+                        # Until storage returns an owned name, the key may belong to a concurrent writer.
+                        unconfirmed_stage = requested_stage
                         staged_name = production.save(requested_stage, in_f)
                         validate_media_stage_receipt(requested_stage, staged_name)
+                        unconfirmed_stage = None
                         cleanup_name = staged_name
                         if normalized_media_key(staged_name) != normalized_media_key(requested_stage):
                             self.stderr.write(
@@ -92,7 +96,12 @@ class Command(BaseCommand):
                     errors += 1
                     self.stderr.write(f"error replacing {path}: {exc}")
                 finally:
-                    if recovery_name is not None:
+                    if unconfirmed_stage is not None:
+                        self.stderr.write(
+                            f"warning: staging write to {unconfirmed_stage} was not confirmed; inspect it before deleting it "
+                            "(it may hold a partial write or another writer's object)"
+                        )
+                    elif recovery_name is not None:
                         self.stderr.write(f"complete recovery copy retained at {recovery_name}; inspect before retry")
                     elif cleanup_name is not None:
                         try:
