@@ -7,6 +7,11 @@ Upgrade actions
 - Refresh your application's lockfile when upgrading django-cast. The minimum
   Django versions are 5.2.20 on the 5.2 line, 6.0.11 on 6.0, and 6.1.4 on 6.1.
   These include the `December security fixes <https://www.djangoproject.com/weblog/2026/dec/02/security-releases/>`_.
+- Sites with a German ``LANGUAGE_CODE`` now show django-cast's template texts
+  in German (see the fix below). Tests of your site that assert English
+  django-cast texts on German pages, such as "Hosts and Guests" or
+  "Subscribe", need the German wording. To keep a text, override it in a
+  catalog under ``LOCALE_PATHS``.
 - Run ``python manage.py migrate``: migration ``cast.0095`` adds the newsletter
   tables. The newsletter stays off until a site enables it, and no new package
   or setting is required.
@@ -72,6 +77,16 @@ Security and hardening
 Fixes
 ~~~~~
 
+- The German translations take effect. The package shipped only
+  ``locale/de/LC_MESSAGES/django.po`` from 2019, never a compiled ``django.mo``
+  (``*.mo`` was git-ignored), so even the existing translations were never
+  used and German sites such as python-podcast showed "Hosts and Guests",
+  "Transcript", "Back to episode" and "Subscribe" in English. The catalog is
+  now extracted from the current sources (404 entries translated: all template
+  texts, the public contributor roles, filter labels and the newsletter), and
+  the compiled ``django.mo`` is committed and included in the wheel and the
+  sdist. Wagtail admin users who chose German see German labels where the
+  catalog has them; the remaining admin and model strings stay English.
 - The ``plain`` theme shows real content on every page. Its transcript page
   (also the fallback for themes without ``transcript.html``) and its five error
   pages filled a ``content`` block that ``plain/base.html`` does not have, so
@@ -122,6 +137,12 @@ Fixes
 Internal
 ~~~~~~~~
 
+- ``just messages`` regenerates the German catalog and compiles
+  ``django.mo``; ``just check-messages`` (part of ``just check``) fails when the
+  committed pair is stale. Both need GNU gettext. A catalog test compares
+  ``django.mo`` with ``django.po`` and renders the plain theme in German, and
+  the distribution test checks that the wheel contains ``django.mo``
+  (:doc:`/development`).
 - The test settings configure an in-memory mailer for each supported Django
   line: ``MAILERS`` from Django 6.1 on, ``EMAIL_BACKEND`` before. Sending
   through Wagtail's admin mail no longer raises Django 6.1's "no default

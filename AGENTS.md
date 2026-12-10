@@ -13,12 +13,13 @@
 - Run tests: `just test` (runs `uv run pytest -n 4 --cov --cov-report=` and `uv run coverage report`, and fails if coverage is below 100%); target specific tests with `just test-one tests/models/posts_test.py::TestPostModel::test_post_slug`.
 - Type checks: `uv run mypy` (or `just typecheck`).
 - Lint/format: `just lint` runs `ruff check --fix .` and `ruff format .` (line length 119).
+- Translations: after changing translatable strings run `just messages` (needs GNU gettext), translate new entries in `src/cast/locale/de/LC_MESSAGES/django.po`, run it again and commit both `django.po` and `django.mo`; `just check-messages` fails on a stale pair.
 - Coverage: `just coverage` runs tests with coverage and opens HTML report.
 - Full matrix: `just tox` for multi-environment testing. `just check-compatibility` runs the six former dependency CI combinations; `just check-python` covers Python 3.13 (the remaining supported version); `just check-postgres` requires a local PostgreSQL service.
 - All workflows are manual-only (`on: workflow_dispatch`); do not add automatic triggers or rely on Actions for qualification.
 - Docs preview: `just docs` to rebuild Sphinx and open HTML locally.
 - Pre-commit hooks: `just pre-commit` or `pre-commit run --all-files`.
-- Run `just check` before delivery; it runs `just lint`, `just typecheck`, `just check-collect`, and `just test` in sequence then JavaScript checks/build/audit, docs, runtime audit and advisory-floor audit; all must pass. Because `just test` enforces `fail_under = 100`, `just check` fails if coverage drops below 100%.
+- Run `just check` before delivery; it runs `just lint`, `just typecheck`, `just check-messages`, `just check-collect`, and `just test` in sequence then JavaScript checks/build/audit, docs, runtime audit and advisory-floor audit; all must pass. Because `just test` enforces `fail_under = 100`, `just check` fails if coverage drops below 100%.
 - `just check-collect` collects in an isolated environment with only the `test` dependency group and the `markdown` extra. It catches unconditional imports of dev-only packages (including Playwright). It needs a warm uv cache or network; if environment creation alone is blocked, run the other local gates separately, report the blocked collect check, and have the integrator run the dependency-compatibility tox environments.
 - Do not consider a task done until `just check` passes (or the environment-creation exception above is explicitly handed off).
 

@@ -50,6 +50,7 @@ dev-open:
 check:
     just lint
     just typecheck
+    just check-messages
     just check-collect
     just test
     just check-javascript
@@ -105,6 +106,14 @@ typecheck:
 lint:
     uv run ruff check --fix .
     uv run ruff format .
+
+# Regenerate the German catalog (django.po) and compile django.mo; commit both
+messages:
+    uv run python scripts/messages.py
+
+# Fail if the committed catalog no longer matches the sources (needs GNU gettext)
+check-messages:
+    uv run python scripts/messages.py --check
 
 # Run tests with coverage and open HTML report
 [macos]
