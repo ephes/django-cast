@@ -61,7 +61,9 @@ class EpisodeFeedStatusPanel(Panel):
             from cast.transcripts.editing import episode_from_latest_revision
 
             context = super().get_context_data(parent_context)
-            episode = episode_from_latest_revision(self.instance)
+            # On GET Wagtail binds the saved draft. A failed POST has already
+            # applied unsaved changes to the form instance.
+            episode = episode_from_latest_revision(self.instance) if self.form.is_bound else self.instance
             audio = episode.podcast_audio
             present = [name for name, _ in audio.uploaded_audio_files] if audio else []
             context.update(

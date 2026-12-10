@@ -764,3 +764,17 @@ def test_editor_checks_feed_formats_duration_and_cover(admin_client, episode, im
     response = admin_client.get(url)
     assert response.status_code == 200
     assert "Ready for all feed formats." in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_invalid_episode_edit_keeps_saved_feed_status(admin_client, episode, image):
+    episode.cover_image = image
+    episode.cover_alt_text = ""
+    episode.save_revision()
+    response = admin_client.post(
+        reverse("wagtailadmin_pages:edit", args=[episode.pk]),
+        {**episode_publish_post_data(episode), "title": "", "cover_image": image.pk, "cover_alt_text": "Unsaved"},
+    )
+    assert response.status_code == 200
+    assert response.context["form"].errors["title"]
+    assert "The episode cover has no alt text." in response.content.decode()
