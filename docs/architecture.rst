@@ -380,7 +380,9 @@ Code Organization
     ├── search_suggestions.py       # Search suggestion endpoint data
     ├── search_utils.py             # Safe full-text search helpers
     ├── presenters.py               # Post description rendering
-    ├── site_lookup.py              # Site-specific page lookups
+    ├── teaser.py                   # Plain-text post teaser for social meta
+    ├── robots.py                   # X-Robots-Tag for noindex blogs
+    ├── site_lookup.py              # Site-specific page lookups, public feed links
     ├── migrations/                 # Database migrations
     │
     │   # Content and publishing

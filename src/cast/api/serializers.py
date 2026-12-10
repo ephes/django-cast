@@ -1,7 +1,10 @@
 import json
 import logging
+import re
+from html import unescape
 from typing import Any, Literal, Union
 
+from django.utils.html import strip_tags
 from rest_framework import serializers
 
 from cast.blog_index import create_blog_filterset
@@ -83,7 +86,14 @@ class AudioPodloveSerializer(serializers.HyperlinkedModelSerializer):
         allowed_speaker_labels = strict_public_speaker_labels_for_audio(instance, episode=episode)
         self._podlove_data = sanitize_podlove_data(raw_podlove_data, allowed_speaker_labels)
         try:
-            return super().to_representation(instance)
+            data = super().to_representation(instance)
+            if (post := self.context.get("post")) is not None:
+                # An editor's preview of an unpublished episode shows its latest authorized draft.
+                post = self.context.get("speaker_episode") or post
+                data["summary"] = post.teaser
+                data["publicationDate"] = post.visible_date.isoformat()
+                data["title"] = data["title"] or post.title
+            return data
         finally:
             del self._podlove_data
 
@@ -93,10 +103,13 @@ class AudioPodloveSerializer(serializers.HyperlinkedModelSerializer):
             return {}
         episode = post.specific
         podcast = post.blog.specific
+        # Keep word boundaries between rich-text blocks without splitting inline emphasis.
+        description = re.sub(r"(</(?:p|div|h[1-6]|li|blockquote)>|<br\s*/?>)", r"\1 ", podcast.description, flags=re.I)
+        summary = " ".join(unescape(strip_tags(description)).split())
         metadata = {
             "title": podcast.title,
             "subtitle": podcast.subtitle,
-            "summary": podcast.search_description,  # FIXME is this correct?
+            "summary": summary or podcast.search_description,
             "link": podcast.full_url,
         }
         request = self.context.get("request")

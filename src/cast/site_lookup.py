@@ -7,6 +7,7 @@ from typing import Any, TypeVar, cast
 from django.db.models import Model, QuerySet
 from django.http import Http404, HttpRequest
 from django.shortcuts import get_object_or_404
+from django.urls import NoReverseMatch, reverse
 from wagtail.models import Site
 
 from .models import Blog, Episode
@@ -77,3 +78,37 @@ def unrestricted_page_required(model: type[ModelT]) -> Callable[[Callable[..., A
         return guarded
 
     return decorator
+
+
+def public_feed_alternates(request: HttpRequest, blog: Any) -> dict[str, Any] | None:
+    """Feed discovery data for ``blog``: its title and ``[type, label, path]`` per feed.
+
+    ``None`` unless the public feed routes would serve this blog: the unique live
+    blog with its slug on the request's site, without view restrictions. Podcasts
+    list the MP3 and M4A feeds first; feed routes missing from the URLconf are skipped.
+    """
+    slug = getattr(blog, "slug", None)
+    if not slug:
+        return None
+    try:
+        public_blog = get_site_specific_unrestricted_page_or_404(Blog, request, slug=slug)
+    except Http404:
+        return None
+    # The row the feed routes found must be this blog: same primary key in the same database.
+    blog_db = getattr(getattr(blog, "_state", None), "db", None)
+    if (public_blog._state.db, public_blog.pk) != (blog_db, blog.pk):
+        return None
+    rss_type = "application/rss+xml"
+    candidates: list[tuple[str, str, str, list[str]]] = []
+    if getattr(public_blog.specific_class, "is_podcast", False):
+        for fmt in ("mp3", "m4a"):
+            candidates.append((rss_type, f"Podcast, {fmt.upper()}", "cast:podcast_feed_rss", [slug, fmt]))
+    candidates.append((rss_type, "Blog, RSS", "cast:latest_entries_feed", [slug]))
+    candidates.append(("application/atom+xml", "Blog, Atom", "cast:latest_entries_atom_feed", [slug]))
+    feeds = []
+    for type_, label, url_name, args in candidates:
+        try:
+            feeds.append([type_, label, reverse(url_name, args=args)])
+        except NoReverseMatch:
+            continue
+    return {"title": public_blog.title, "feeds": feeds}

@@ -1,4 +1,4 @@
-{% load static i18n %}
+{% load static i18n cast_extras %}
 {% load wagtailcore_tags %}
 {% get_current_language as CURRENT_LANGUAGE %}
 <!DOCTYPE html>
@@ -16,6 +16,7 @@
       {% endif %}
       <meta name="author" content="{{ blog.author_name | title}}">
     {% endblock meta %}
+    {% cast_feed_alternates %}
     {% block css %}
       <link rel="stylesheet" href="{% static 'cast/css/bootstrap4/bootstrap.min.css' %}">
       <link href="{% static 'cast/css/bootstrap4/cast.css' %}" rel="stylesheet">

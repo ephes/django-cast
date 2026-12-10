@@ -350,6 +350,10 @@ class TestPodcastAudio:
         r = api_client.get(podlove_detail_url, format="json")
         assert r.status_code == 200
 
+        assert r.json()["title"] == audio.title
+        assert "summary" not in r.json()
+        assert "publicationDate" not in r.json()
+
     def test_podlove_detail_endpoint_duration(self, api_client, episode):
         """Test whether microseconds get stripped away from duration via api - they have
         to be for podlove player to work.
@@ -456,6 +460,64 @@ class TestPodcastAudio:
         assert podlove_data["show"]["subtitle"] == podcast.subtitle
         assert podlove_data["show"]["poster"] == ""
         assert podlove_data["show"]["link"] == podcast.full_url
+
+    @pytest.mark.parametrize(
+        "title,description",
+        [
+            (None, "<h2>Listen</h2><p>Mu<em>sic</em> &amp; news<br/>weekly</p><ul><li>A</li><li>B</li></ul>"),
+            ("Audio title", "<p></p>"),
+        ],
+    )
+    def test_podlove_episode_metadata(self, api_client, episode, title, description):
+        podcast = episode.blog
+        podcast.description = description
+        podcast.search_description = "Search summary"
+        podcast.save()
+        audio = episode.podcast_audio
+        audio.title = title
+        audio.save(update_fields=["title"])
+        url = reverse("cast:api:audio_podlove_detail", kwargs={"pk": audio.pk, "post_id": episode.pk})
+        data = api_client.get(url).json()
+        assert data["summary"] == episode.teaser
+        assert data["summary"]
+        assert data["publicationDate"] == episode.visible_date.isoformat()
+        assert data["title"] == (title or episode.title)
+        assert data["show"]["summary"] == ("Listen Music & news weekly A B" if title is None else "Search summary")
+
+    def test_podlove_episode_metadata_uses_the_authorized_snapshot(self, api_client, episode, mocker):
+        from cast.api import views as api_views
+        from cast.models import Post
+
+        audio = episode.podcast_audio
+        audio.title = None
+        audio.save(update_fields=["title"])
+        authorized_teaser, authorized_title = episode.teaser, episode.title
+        authorize = api_views.authorize_audio_access
+
+        def authorize_then_change(*args, **kwargs):
+            page = authorize(*args, **kwargs)
+            # A concurrent edit after the access check must not reach the response.
+            Post.objects.filter(pk=episode.pk).update(search_description="Changed later", title="Changed later")
+            return page
+
+        mocker.patch.object(api_views, "authorize_audio_access", side_effect=authorize_then_change)
+        url = reverse("cast:api:audio_podlove_detail", kwargs={"pk": audio.pk, "post_id": episode.pk})
+        data = api_client.get(url).json()
+        assert (data["summary"], data["title"]) == (authorized_teaser, authorized_title)
+
+    def test_podlove_episode_metadata_previews_the_latest_draft_for_editors(self, client, admin_user, episode):
+        audio = episode.podcast_audio
+        audio.title = None
+        audio.save(update_fields=["title"])
+        episode.live = False
+        episode.save(update_fields=["live"])
+        episode.search_description = "Draft teaser"
+        episode.title = "Draft title"
+        episode.save_revision()
+        client.force_login(admin_user)
+        url = reverse("cast:api:audio_podlove_detail", kwargs={"pk": audio.pk, "post_id": episode.pk})
+        data = client.get(url).json()
+        assert (data["summary"], data["title"]) == ("Draft teaser", "Draft title")
 
     def test_podlove_podlove_detail_endpoint_show_metadata_with_cover_image(self, image, episode, mocker):
         mock_rendition = mocker.MagicMock(url="/media/podlove.jpg")

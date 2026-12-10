@@ -77,3 +77,4 @@ class CachableBlogData(TypedDict):
     filterset: NotRequired[dict[str, Any]]
     pagination_context: NotRequired[dict[str, Any]]
     last_build_date: NotRequired[Any]
+    feed_alternates: NotRequired[dict[str, Any] | None]

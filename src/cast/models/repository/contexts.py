@@ -60,6 +60,13 @@ def _int_keyed(mapping: Mapping[Any, _Value]) -> dict[int, _Value]:
     return result
 
 
+def _feed_alternates(request: HttpRequest, blog: "Blog") -> dict[str, Any] | None:
+    """Compute feed discovery links with the repository, so rendering needs no query."""
+    from cast.site_lookup import public_feed_alternates  # site_lookup imports the models package
+
+    return public_feed_alternates(request, blog)
+
+
 class PostDetailContext:
     """Container for data needed to render a single post detail page.
 
@@ -89,6 +96,7 @@ class PostDetailContext:
         image_by_id: ImageById,
         renditions_for_posts: RenditionsForPosts,
         episode_contributors: list[Any] | None = None,
+        feed_alternates: dict[str, Any] | None = None,
     ):
         self.post_id = post_id
         self.template_base_dir = template_base_dir
@@ -107,6 +115,7 @@ class PostDetailContext:
         self.image_by_id = image_by_id
         self.renditions_for_posts = renditions_for_posts
         self.episode_contributors = episode_contributors
+        self.feed_alternates = feed_alternates
 
         cache_page_url(post_id, page_url, absolute_page_url)
 
@@ -174,6 +183,7 @@ class PostDetailContext:
             image_by_id=image_by_id,
             renditions_for_posts=renditions,
             episode_contributors=episode_contributors,
+            feed_alternates=_feed_alternates(request, blog),
         )
 
 
@@ -485,6 +495,7 @@ class BlogIndexContext:
         pagination_context: dict[str, Any],
         root_nav_links: LinkTuples,
         use_audio_player: bool = False,
+        feed_alternates: dict[str, Any] | None = None,
     ):
         self.template_base_dir = template_base_dir
         self.blog = blog
@@ -492,6 +503,7 @@ class BlogIndexContext:
         self.pagination_context = pagination_context
         self.root_nav_links = root_nav_links
         self.use_audio_player = use_audio_player
+        self.feed_alternates = feed_alternates
         # queryset data
         self.queryset_data = queryset_data
         self.renditions_for_posts = queryset_data.renditions_for_posts
@@ -623,6 +635,7 @@ class BlogIndexContext:
             queryset_data=queryset_data,
             root_nav_links=root_nav_links,
             use_audio_player=use_audio_player,
+            feed_alternates=data.get("feed_alternates"),
         )
 
     @classmethod
@@ -668,4 +681,5 @@ class BlogIndexContext:
             use_audio_player=use_audio_player,
             root_nav_links=root_nav_links,
             queryset_data=queryset_data,
+            feed_alternates=_feed_alternates(request, blog),
         )

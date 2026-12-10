@@ -4,6 +4,9 @@
 Upgrade actions
 ~~~~~~~~~~~~~~~
 
+- Update Wagtail to at least 7.4.5, 8.0.2 or 8.1.1 on the corresponding
+  branch for the December security fixes. The 7.0 LTS compatibility floor
+  remains 7.0.9. The December fixes were not released for that branch.
 - Refresh your application's lockfile when upgrading django-cast. The minimum
   Django versions are 5.2.20 on the 5.2 line, 6.0.11 on 6.0, and 6.1.4 on 6.1.
   These include the `December security fixes <https://www.djangoproject.com/weblog/2026/dec/02/security-releases/>`_.
@@ -27,6 +30,11 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- Podlove episode responses with a post anchor include the teaser and
+  publication date, use the post title when the audio title is empty, and
+  prefer the show's description for its summary (:doc:`/reference/api`).
+- The built-in themes advertise blog and podcast feeds for discovery by feed readers.
+  External themes can use the same ``cast_feed_alternates`` tag (:doc:`/features/feeds`).
 - Email newsletter for blogs and podcasts (:doc:`/features/newsletter`).
   Visitors sign up per blog with double opt-in; every mail has a one-click
   unsubscribe link and the ``List-Unsubscribe``/``List-Unsubscribe-Post``

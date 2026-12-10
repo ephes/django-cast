@@ -230,6 +230,9 @@ def data_for_blog_cachable(
 
     # filters and pagination
     if is_paginated:
+        from cast.site_lookup import public_feed_alternates
+
+        data["feed_alternates"] = public_feed_alternates(request, blog)
         get_params = request.GET.copy()
         filterset = create_blog_filterset(blog, get_params)
         data["filterset"] = {"get_params": get_params.urlencode()}

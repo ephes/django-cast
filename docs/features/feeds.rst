@@ -419,3 +419,17 @@ Common Issues
    descriptions. Measure response size and generation cost before choosing
    deployment-specific caching or customization.
 4. **Cache Issues**: Clear cache after major content updates
+
+Feed autodiscovery
+==================
+
+Pages with a public blog in their template context advertise its RSS and Atom
+feeds in the HTML head. Podcasts list the MP3 and M4A enclosure feeds first,
+in that order. The built-in themes omit links for restricted blogs and slugs
+that cannot resolve uniquely on the current site. With a custom URLconf, only
+the feed routes it exposes are advertised. Blog index and post detail pages
+compute the links together with their cached render data, so rendering from
+the cache needs no database query; blog index data cached before the upgrade
+renders without feed links until it is rebuilt. django-cast builds this data
+per request; a site that caches it longer must rebuild it when a blog's
+visibility changes, as for the rest of the page content.

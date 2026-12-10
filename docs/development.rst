@@ -683,7 +683,7 @@ Wagtail 8.1 is the newest explicitly tested branch. ``just check-compatibility``
 ``py314-django61-wagtail80`` and ``py315-django61-wagtail80`` environments, so the
 same summary shows up there. Both Wagtail 8 factors run the isolated v3 experiment
 in a separate process after the regular suite. The manual-only Actions quality job pins
-Wagtail 8.0.1 and 8.1 exactly and enforces 100% coverage on each; tox factors
+Wagtail 8.0.2 and 8.1.1 exactly and enforces 100% coverage on each; tox factors
 resolve the latest patch within their respective branches. PostgreSQL publication and row-lock
 checks also run on both branches via ``postgres`` (8.0) and ``postgres-wagtail81``;
 these opt-in tox environments require a running PostgreSQL server.

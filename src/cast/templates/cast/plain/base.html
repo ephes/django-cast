@@ -1,4 +1,4 @@
-{% load static i18n %}
+{% load static i18n cast_extras %}
 {% get_current_language as CURRENT_LANGUAGE %}
 <!DOCTYPE html>
 <html lang="{{ CURRENT_LANGUAGE|default:"en" }}">
@@ -26,6 +26,7 @@
       {% endblock description %}
     {% endblock %}
 
+    {% cast_feed_alternates %}
     {% block css %}
       <link href="{% static 'cast/css/plain/cast.css' %}" rel="stylesheet">
     {% endblock %}

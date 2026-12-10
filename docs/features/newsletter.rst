@@ -389,7 +389,7 @@ The pages extend a shell template that provides the blocks
 ``newsletter_title`` and ``newsletter_content``. django-cast looks for
 ``cast/<theme>/newsletter/base.html`` first and falls back to the standalone
 ``cast/newsletter/base.html``. The built-in ``plain`` and ``bootstrap4``
-themes include a shell. For your own theme, add one that extends the theme's
+themes and the external Bootstrap 5, Vue and React themes include a shell. For your own theme, add one that extends the theme's
 base template:
 
 .. code-block:: html+django

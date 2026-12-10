@@ -127,6 +127,9 @@ def _chained(cause: Exception) -> Exception:
         pytest.param(_retries_exceeded(TimeoutError()), True, id="s3transfer-retries-exceeded"),
         pytest.param(_retries_exceeded(ValueError()), False, id="retries-exceeded-other"),
         pytest.param(_chained(ConnectionError()), True, id="chained-connection-error"),
+        pytest.param(
+            _chained(_chained(_chained(_chained(_chained(ConnectionError()))))), False, id="chained-beyond-depth-limit"
+        ),
     ],
 )
 def test_is_transient_storage_error(error, expected):

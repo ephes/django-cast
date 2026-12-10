@@ -186,3 +186,67 @@ class TestHasActiveFilters:
         factory = RequestFactory()
         request = factory.get("/blog/", {"tag_facets": "python"})
         assert has_active_filters(filterset, request) is True
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("theme", ["plain", "bootstrap4"])
+@pytest.mark.parametrize("kind", ["blog", "podcast", "restricted", "other", "unicode", "none"])
+def test_feed_alternates_in_theme_head(theme, kind, blog, podcast, rf):
+    from bs4 import BeautifulSoup
+    from django.template.loader import render_to_string
+    from wagtail.models import PageViewRestriction
+
+    from cast.models import Blog
+
+    context = {"request": rf.get("/")}
+    if kind == "podcast":
+        context["blog"] = Blog.objects.get(pk=podcast.pk)  # Episode detail receives the parent Blog row.
+    elif kind != "none":
+        context["blog"] = blog
+    if kind == "restricted":
+        PageViewRestriction.objects.create(page=blog, restriction_type="login")
+    elif kind == "unicode":
+        blog.slug = "küche"
+    elif kind == "other":
+        blog.slug = podcast.slug
+
+    head = BeautifulSoup(render_to_string(f"cast/{theme}/base.html", context), "html.parser").head
+    links = [(link["type"], link["href"]) for link in head.select('link[rel="alternate"]')]
+    expected = []
+    if kind in {"podcast", "blog"}:
+        prefix = f"http://testserver/cast/{context['blog'].slug}/feed/"
+        if kind == "podcast":
+            expected.extend(("application/rss+xml", prefix + f"podcast/{fmt}/rss.xml") for fmt in ("mp3", "m4a"))
+        expected.extend([("application/rss+xml", prefix + "rss.xml"), ("application/atom+xml", prefix + "atom.xml")])
+    assert links == expected
+
+
+@pytest.mark.django_db
+def test_feed_alternates_skip_routes_missing_from_the_urlconf(podcast, rf, mocker):
+    from django.urls import NoReverseMatch
+
+    from cast import site_lookup
+    from cast.models import Blog
+    from cast.templatetags.cast_extras import cast_feed_alternates
+
+    reverse = site_lookup.reverse
+
+    def reverse_without_atom(name, *args, **kwargs):
+        if name == "cast:latest_entries_atom_feed":
+            raise NoReverseMatch(name)
+        return reverse(name, *args, **kwargs)
+
+    mocker.patch.object(site_lookup, "reverse", side_effect=reverse_without_atom)
+    context = {"request": rf.get("/"), "blog": Blog.objects.get(pk=podcast.pk)}
+    labels = [label for _, label, _ in cast_feed_alternates(context)["feeds"]]
+    assert labels == ["Podcast, MP3", "Podcast, M4A", "Blog, RSS"]
+
+
+@pytest.mark.django_db
+def test_feed_alternates_ignore_blogs_from_another_database(blog, rf):
+    from cast.site_lookup import public_feed_alternates
+
+    request = rf.get("/")
+    assert public_feed_alternates(request, blog) is not None
+    blog._state.db = "migration_other"  # same pk, but not the row the feed routes would serve
+    assert public_feed_alternates(request, blog) is None

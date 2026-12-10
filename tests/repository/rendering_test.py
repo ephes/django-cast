@@ -808,3 +808,36 @@ def test_published_ownerless_episode_renders_in_index_and_feeds(client, episode,
     item = ElementTree.fromstring(rss.content).find("./channel/item")
     assert item.findtext("title") == episode.title
     assert item.find("{http://www.itunes.com/dtds/podcast-1.0.dtd}author") is None
+
+
+def test_cached_blog_index_renders_feed_links_without_hitting_the_database(rf, blog_data):
+    """Feed discovery comes from the repository data, so cached renders stay query-free."""
+    data = blog_data
+    data["feed_alternates"] = {"title": "Some blog", "feeds": [["application/rss+xml", "Blog, RSS", "/feed.xml"]]}
+    reset_queries()
+    repository = BlogIndexContext.create_from_cachable_data(data=data)
+    request = rf.get("/some-blog/")
+    request.htmx = False
+    html = repository.blog.serve(request, repository=repository).render().content.decode("utf-8")
+    assert '<link rel="alternate" type="application/rss+xml" title="Some blog (Blog, RSS)"' in html
+    assert 'href="http://testserver/feed.xml"' in html
+    assert len(connection.queries) == 0
+
+
+@pytest.mark.django_db
+def test_repositories_compute_feed_links_for_public_blogs(rf, post_in_blog):
+    """Every repository built from Django models carries the public feed links."""
+    from cast.models.repository import BlogIndexContext as Index
+
+    blog = post_in_blog.blog
+    request = rf.get("/")
+    expected = {
+        "title": blog.title,
+        "feeds": [
+            ["application/rss+xml", "Blog, RSS", f"/cast/{blog.slug}/feed/rss.xml"],
+            ["application/atom+xml", "Blog, Atom", f"/cast/{blog.slug}/feed/atom.xml"],
+        ],
+    }
+    assert PostDetailContext.create_from_django_models(request=request, post=post_in_blog).feed_alternates == expected
+    assert Index.create_from_django_models(request=request, blog=blog).feed_alternates == expected
+    assert Index.data_for_blog_index_cachable(request=request, blog=blog)["feed_alternates"] == expected
