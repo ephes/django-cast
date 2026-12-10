@@ -36,6 +36,7 @@ from ..newsletter.subscriptions import (
     subscribe,
     unsubscribe,
 )
+from ..robots import apply_blog_robots_header
 from ..site_lookup import get_site_specific_unrestricted_page_or_404
 
 HONEYPOT_FIELD = "topic"
@@ -54,11 +55,13 @@ def _render_page(
     context: dict[str, Any] | None = None,
     *,
     status: int = 200,
+    robots_blog: Blog | None = None,
 ) -> HttpResponse:
     """Render a newsletter page in the site's theme and newsletter language.
 
-    ``newsletter_site`` is ``None`` only for links whose subscriber is gone;
-    those pages use the request's site settings and no blog.
+    Without ``newsletter_site`` the page uses the request's site settings and has
+    no blog in its context. ``robots_blog`` only decides the ``X-Robots-Tag``
+    policy (its ``noindex``) when there is no ``newsletter_site`` to take it from.
     """
     blog = newsletter_site.blog if newsletter_site is not None else None
     site = newsletter_site.site if newsletter_site is not None else Site.find_for_request(request)
@@ -91,7 +94,8 @@ def _render_page(
     # and Django's CSRF check then rejects them.
     response["Referrer-Policy"] = "same-origin"
     response["X-Robots-Tag"] = "noindex"
-    return response
+    # The pages of a noindex blog also keep crawlers from following their links.
+    return apply_blog_robots_header(response, blog if blog is not None else robots_blog)
 
 
 @never_cache
@@ -126,9 +130,9 @@ def newsletter_confirm(request: HttpRequest, token: str) -> HttpResponse:
         return _render_page(request, None, "confirm_invalid.html", status=404)
     newsletter_site = newsletter_site_for(subscriber.blog)
     if request.method == "POST" or subscriber.status == subscriber.Status.CONFIRMED:
-        return _render_page(request, newsletter_site, "confirm_done.html")
+        return _render_page(request, newsletter_site, "confirm_done.html", robots_blog=subscriber.blog)
     context = {"confirm_url": request.path, "subscriber": subscriber}
-    return _render_page(request, newsletter_site, "confirm.html", context)
+    return _render_page(request, newsletter_site, "confirm.html", context, robots_blog=subscriber.blog)
 
 
 @csrf_exempt  # RFC 8058 one-click requests come from mail providers, without cookies or a CSRF token.
@@ -143,9 +147,12 @@ def newsletter_unsubscribe(request: HttpRequest, token: str) -> HttpResponse:
     """
     subscriber = find_subscriber(token)
     newsletter_site = newsletter_site_for(subscriber.blog) if subscriber is not None else None
+    robots_blog = subscriber.blog if subscriber is not None else None
     if request.method == "POST":
         unsubscribe(token)
-        return _render_page(request, newsletter_site, "unsubscribe_done.html")
+        return _render_page(request, newsletter_site, "unsubscribe_done.html", robots_blog=robots_blog)
     if subscriber is None:
         return _render_page(request, None, "unsubscribe_done.html")
-    return _render_page(request, newsletter_site, "unsubscribe.html", {"unsubscribe_url": request.path})
+    return _render_page(
+        request, newsletter_site, "unsubscribe.html", {"unsubscribe_url": request.path}, robots_blog=robots_blog
+    )

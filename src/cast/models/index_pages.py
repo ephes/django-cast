@@ -36,6 +36,7 @@ from cast.blog_index import (
 )
 from cast.http_types import HtmxHttpRequest
 from cast.models.itunes import ItunesArtWork
+from cast.robots import apply_blog_robots_header
 
 from .pages import Post
 from .repository import BlogIndexContext
@@ -119,7 +120,8 @@ class Blog(Page):
         "noindex",
         default=False,
         help_text=_(
-            "Whether to add a noindex meta tag to this page and all subpages excluding them from search engines."
+            "Exclude this page and all its subpages from search engines. Their HTML pages are sent with an "
+            "X-Robots-Tag header; themes may also add a robots meta tag."
         ),
     )
     # callable choices defer evaluation until the app registry is ready (see theme.py)
@@ -302,7 +304,7 @@ class Blog(Page):
     def serve(self, request: HtmxHttpRequest, *args: Any, **kwargs: Any) -> TemplateResponse:
         kwargs["repository"] = repository = self.get_repository(request, kwargs)
         kwargs["template_base_dir"] = repository.template_base_dir
-        return super().serve(request, *args, **kwargs)
+        return apply_blog_robots_header(super().serve(request, *args, **kwargs), self)
 
 
 _INVALID_XML_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")

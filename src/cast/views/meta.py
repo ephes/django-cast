@@ -7,6 +7,7 @@ from django.views.decorators.http import require_GET
 from ..audio_access import prevent_private_media_caching, request_may_view_page
 from ..models import Episode
 from ..player import build_sources
+from ..robots import apply_blog_robots_header
 from ..site_lookup import get_site_specific_episode_or_404
 
 
@@ -39,4 +40,4 @@ def twitter_player(request: HttpRequest, blog_slug: str, episode_slug: str) -> H
         raise Http404("Episode not found")
     context = {"episode": episode, "player_config": twitter_player_config(episode)}
     response = render(request, "cast/twitter/card_player.html", context=context)
-    return prevent_private_media_caching(response, granting_page=episode)
+    return prevent_private_media_caching(apply_blog_robots_header(response, episode.blog), granting_page=episode)

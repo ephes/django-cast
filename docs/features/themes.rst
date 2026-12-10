@@ -347,6 +347,24 @@ follows the active language (``get_current_language``).
     Open Graph and Twitter Card meta tags. Nested inside the ``meta`` block.
     Override this block in ``episode.html`` to add audio-specific tags.
 
+Blogs with ``noindex``
+----------------------
+
+For a blog with ``noindex`` set, django-cast sends the header
+``X-Robots-Tag: noindex, nofollow`` with every HTML page under it: the blog
+index (also its htmx paging fragment), posts and episodes, transcript pages,
+the feed page (``feed_detail``), the newsletter pages and the Twitter player
+card. The header comes from the views, so it holds in every theme and also
+where a site overrides a single template, such as ``transcript.html``, without
+a robots meta tag. Caches that store the response keep the header. RSS and Atom
+feeds do not get it.
+
+The full pages of the built-in ``plain`` and ``bootstrap4`` themes (blog
+index, post, episode, transcript and feed page) also write
+``<meta name="robots" content="noindex, nofollow">``. A theme may add the meta
+tag as well; it does not have to. Fragments without a ``<head>``, such as the
+htmx paging fragment, and the Twitter player card rely on the header alone.
+
 Context Variables Available to Templates
 ----------------------------------------
 

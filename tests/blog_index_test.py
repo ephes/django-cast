@@ -67,7 +67,7 @@ class TestBlogIndex:
         assert r.status_code == 200
 
         content = r.content.decode("utf-8")
-        assert '<meta name="robots" content="noindex">' in content
+        assert '<meta name="robots" content="noindex, nofollow">' in content
 
         # Make sure the post detail page contains the noindex meta tag
         post_url = post.get_url()
@@ -75,7 +75,7 @@ class TestBlogIndex:
         assert r.status_code == 200
 
         content = r.content.decode("utf-8")
-        assert '<meta name="robots" content="noindex">' in content
+        assert '<meta name="robots" content="noindex, nofollow">' in content
 
     def test_blog_template_base_dir_overwrites_site_setting(self, simple_request):
         blog = Blog(template_base_dir="plain")

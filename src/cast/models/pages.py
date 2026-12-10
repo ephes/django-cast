@@ -47,6 +47,7 @@ from cast.post_media import (
 )
 from cast.presenters import render_post_description
 from cast.publication import PublicationRejected, PublicationViolation, episode_audio_violation
+from cast.robots import apply_blog_robots_header
 from cast.wagtail_panels import EpisodeTranscriptStatusPanel
 
 from .image_renditions import ImagesWithType
@@ -609,7 +610,7 @@ class Post(Page):
         kwargs["repository"] = repository = self.get_repository(request, kwargs)
         # set the template_base_dir from the post_data to avoid having self.get_template_base_dir() called
         kwargs["template_base_dir"] = repository.template_base_dir
-        return super().serve(request, *args, **kwargs)
+        return apply_blog_robots_header(super().serve(request, *args, **kwargs), repository.blog)
 
     def get_preview_context(self, request: HttpRequest, mode_name: str) -> "ContextDict":
         repository = PostDetailContext.create_from_django_models(request=request, post=self, preview=True)

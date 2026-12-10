@@ -10,7 +10,7 @@
 {% block meta %}
   {{ block.super }}
   {% if blog.noindex %}
-    <meta name="robots" content="noindex">
+    <meta name="robots" content="noindex, nofollow">
   {% endif %}
   <link rel="canonical" href="{{ canonical_url }}">
 {% endblock %}
