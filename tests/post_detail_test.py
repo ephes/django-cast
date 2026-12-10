@@ -9,6 +9,7 @@ from cast.models.image_renditions import (
     get_all_images_from_posts,
     get_obsolete_and_missing_rendition_strings,
 )
+from tests.factories import PostFactory
 
 
 class TestPostDetail:
@@ -165,3 +166,25 @@ class TestPostDetail:
 
         content = r.content.decode("utf-8")
         assert "cast-gallery-thumbnail" in content
+
+
+@pytest.mark.django_db
+def test_post_social_description_falls_back_to_the_overview_teaser(client, blog):
+    words = " ".join(f"word{i}" for i in range(70))
+    body = [{"type": "overview", "value": [{"type": "paragraph", "value": f"<p>Tom &amp; Jerry {words}</p>"}]}]
+    post = PostFactory(owner=blog.owner, parent=blog, title="Teaser title", slug="teaser", body=json.dumps(body))
+    expected = "Tom &amp; Jerry " + " ".join(f"word{i}" for i in range(57)) + "…"
+
+    content = client.get(post.get_url()).content.decode("utf-8")
+
+    assert f'<meta property="og:description" content="{expected}">' in content
+    assert f'<meta name="twitter:description" content="{expected}">' in content
+
+
+@pytest.mark.django_db
+def test_post_social_description_falls_back_to_the_title_without_overview_text(client, blog):
+    post = PostFactory(owner=blog.owner, parent=blog, title="Only a title", slug="title-only", body="[]")
+
+    content = client.get(post.get_url()).content.decode("utf-8")
+
+    assert '<meta property="og:description" content="Only a title">' in content

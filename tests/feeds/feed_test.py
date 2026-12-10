@@ -131,11 +131,10 @@ def test_podcast_feed_artwork_uses_absolute_url(
 ):
     settings.MEDIA_URL = media_url
     url = reverse(f"cast:{route}", kwargs={"slug": podcast_with_artwork.slug, "audio_format": "mp3"})
-    expected_url = public_media_url + podcast_with_artwork.itunes_artwork.original.name
-
     response = client.get(url, secure=True, HTTP_HOST="example.com")
 
     assert response.status_code == 200
+    expected_url = public_media_url + podcast_with_artwork.itunes_artwork.feed_image.name
     channel = ElementTree.fromstring(response.content).find(channel_path)
     assert channel is not None
     artwork = channel.find("{http://www.itunes.com/dtds/podcast-1.0.dtd}image")

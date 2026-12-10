@@ -7,7 +7,6 @@ flags) are set, so any backend works: SMTP, django-anymail, or a project's own.
 
 from __future__ import annotations
 
-import html
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -17,12 +16,11 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import translation
-from django.utils.html import strip_tags
-from django.utils.text import Truncator
 from wagtail.models import Site
 
 from cast import appsettings
 from cast.models.newsletter import NewsletterSettings, NewsletterSubscriber
+from cast.teaser import post_teaser
 
 if TYPE_CHECKING:
     from django.core.mail.backends.base import BaseEmailBackend
@@ -30,7 +28,6 @@ if TYPE_CHECKING:
     from cast.models import Blog, Post
 
 FALLBACK_LANGUAGE = "en"
-TEASER_WORDS = 60
 ONE_CLICK_UNSUBSCRIBE = "List-Unsubscribe=One-Click"
 
 
@@ -177,21 +174,6 @@ def build_confirmation_message(
             "pending_days": appsettings.CAST_NEWSLETTER_PENDING_DAYS,
         },
     )
-
-
-def post_teaser(post: Post) -> str:
-    """Plain-text summary: the search description, else the start of the overview text."""
-    if post.search_description:
-        return post.search_description.strip()
-    paragraphs = []
-    for section in post.body:
-        if section.block_type != "overview":
-            continue
-        for block in section.value:
-            if block.block_type == "paragraph":
-                text = html.unescape(strip_tags(str(block.value).replace("</p>", "</p> ")))
-                paragraphs.append(" ".join(text.split()))
-    return Truncator(" ".join(paragraph for paragraph in paragraphs if paragraph)).words(TEASER_WORDS)
 
 
 @dataclass(frozen=True)

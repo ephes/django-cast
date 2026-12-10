@@ -68,7 +68,7 @@ meta tags are generated:
    * - ``twitter:title``
      - ``page.seo_title``, falling back to ``page.title``
    * - ``twitter:description``
-     - ``page.search_description``, falling back to ``page.title``
+     - ``page.search_description``, falling back to the post's teaser, then ``page.title``
    * - ``twitter:image``
      - ``social_cover_image_url`` (1200x630 rendition)
    * - ``twitter:image:alt``
@@ -78,7 +78,7 @@ meta tags are generated:
    * - ``og:title``
      - ``page.seo_title``, falling back to ``page.title``
    * - ``og:description``
-     - ``page.search_description``, falling back to ``page.title``
+     - ``page.search_description``, falling back to the post's teaser, then ``page.title``
    * - ``og:image``
      - ``social_cover_image_url``
    * - ``og:image:alt``
@@ -103,9 +103,13 @@ the post nor its parent blog has a cover; empty image URLs are not emitted.
 
 The ``seo_title`` and ``search_description`` fields are standard Wagtail
 page fields. Set them in the **Promote** tab of the Wagtail editor or through
-the editor API. Empty fields fall back to ``page.title`` so older content never
-emits blank Open Graph or Twitter titles/descriptions, though a concise explicit
-description remains strongly recommended.
+the editor API. An empty description falls back to the post's teaser: the
+plain text of the first 60 words of the overview section, the same teaser that
+newsletter mails use (``Post.teaser``, ``cast.teaser.post_teaser``). A post
+without overview text falls back to ``page.title``, and an empty SEO title
+falls back to ``page.title`` as well, so older content never emits blank Open
+Graph or Twitter titles/descriptions. A concise explicit description remains
+recommended.
 
 Podcast Episodes
 ----------------

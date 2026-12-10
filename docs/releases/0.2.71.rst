@@ -15,7 +15,10 @@ Upgrade actions
 - Run ``python manage.py migrate``: migration ``cast.0095`` adds the newsletter
   tables. The newsletter stays off until a site enables it, and no new package
   or setting is required. ``cast.0096`` only updates the help text of the
-  blog's ``noindex`` field.
+  blog's ``noindex`` field. ``cast.0097`` adds ``ItunesArtWork.feed_image``,
+  the JPEG artwork for podcast feeds, and makes it for existing artwork: it
+  reads each original from and writes the JPEG to the media storage, so run it
+  where the storage is configured (see the fix below).
 - The Voxhelm settings ``api_token_version`` value is now a SHA-256 HMAC. A
   settings page opened before the upgrade, or a programmatic client that kept an
   earlier value, gets the usual "reload settings" conflict when it replaces or
@@ -172,6 +175,31 @@ Fixes
   serialized these writes. Not covered: an add of an image to another gallery
   that commits while ``image.gallery_set.clear()`` or an image delete is
   running can still leave that gallery's signature stale (known limitation).
+
+- Podcast feeds follow Apple's requirements. ``itunes:image`` and the
+  RSS/Atom ``<image><url>`` point to a square JPEG made from the podcast
+  artwork (center-cropped, at most 3000 pixels per side) instead of the
+  uploaded original, which could be a WebP that Apple Podcasts rejects. The
+  JPEG is made when the artwork is saved and kept in the new
+  ``ItunesArtWork.feed_image`` field (under ``cast_images/itunes_artwork/feed/``,
+  so ``media_stale`` keeps it); every upload gets a new one, and an unreadable
+  original keeps its own URL with a warning. An episode's ``itunes:author`` falls back to the
+  podcast's author when its owner has no full name (the default serialized
+  repository only keeps the username, so live feeds wrote an empty element for
+  every episode) and is left out when neither is known. An episode without an
+  audio duration no longer gets an empty ``itunes:duration``; the element is
+  left out and the feed render logs a warning naming the episode
+  (:doc:`/features/feeds`).
+- ``og:description``, ``twitter:description`` and the JSON-LD description of
+  a post without a Promote description use the post's teaser, the first 60
+  words of its overview text (as in newsletter mails), before falling back to
+  the title. The teaser moved from ``cast.newsletter.mail`` to
+  ``cast.teaser.post_teaser`` and is available as ``Post.teaser``
+  (:doc:`/features/social-media`).
+- In Wagtail's sitemap a blog or podcast reports the newest publication of its
+  live, public posts as ``lastmod``, or its own when that is newer. Before, the
+  post list kept the date the blog page was last published, for example
+  February for a podcast whose newest episode is from October.
 
 - The Voxhelm token fingerprint passes ``algorithm="sha256"`` explicitly, so
   Django 6.1 no longer warns that the ``salted_hmac()`` default changes from

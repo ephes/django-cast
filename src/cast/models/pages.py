@@ -48,6 +48,7 @@ from cast.post_media import (
 from cast.presenters import render_post_description
 from cast.publication import PublicationRejected, PublicationViolation, episode_audio_violation
 from cast.robots import apply_blog_robots_header
+from cast.teaser import post_teaser
 from cast.wagtail_panels import EpisodeTranscriptStatusPanel
 
 from .image_renditions import ImagesWithType
@@ -304,6 +305,11 @@ class Post(Page):
             # post ist not yet saved
             pass
         return {}
+
+    @property
+    def teaser(self) -> str:
+        """Plain-text summary for social meta tags; see :func:`cast.teaser.post_teaser`."""
+        return post_teaser(self)
 
     @property
     def media_attr_lookup(self) -> "ContextDict":

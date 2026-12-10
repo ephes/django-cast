@@ -1,4 +1,4 @@
-{% with social_title=page.seo_title|default:page.title social_description=page.search_description|default:page.title %}
+{% with social_title=page.seo_title|default:page.title social_description=page.teaser|default:page.title %}
   {% if twitter_card %}
     <meta name="twitter:card" content="{{ twitter_card }}">
   {% elif social_cover_image_url %}

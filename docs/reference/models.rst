@@ -391,9 +391,16 @@ Podcast artwork storage for iTunes requirements.
 .. code-block:: python
 
     class ItunesArtWork(models.Model):
-        original = ImageField(upload_to='cast_itunes_artwork')
+        original = ImageField(upload_to='cast_images/itunes_artwork')
         original_height = PositiveIntegerField()
         original_width = PositiveIntegerField()
+        feed_image = FileField(upload_to='cast_images/itunes_artwork/feed', blank=True)
+
+``feed_image`` is the square JPEG that podcast feeds publish. It is not
+editable: every save that may change ``original`` (a plain ``save()`` or
+``update_fields`` naming ``original``) renders it before the row is written.
+``get_feed_image_url()`` returns its URL, or the original's when no JPEG could
+be made. As a file field it counts as referenced for ``media_stale``.
 
 **************************
 Content Enhancement Models

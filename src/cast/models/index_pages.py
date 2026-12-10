@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
+from django.http import HttpRequest
 from django.http.request import QueryDict
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -214,6 +215,24 @@ class Blog(Page):
         if self.first_published_at is not None:
             return self.first_published_at
         return timezone.now()
+
+    def get_sitemap_urls(self, request: HttpRequest | None = None) -> list[dict[str, Any]]:
+        """Report the newest published post as the blog list's ``lastmod``.
+
+        The list changes whenever a post below it is published, but the blog
+        page itself is rarely republished.
+        """
+        urls = super().get_sitemap_urls(request)
+        newest_post_published_at = (
+            public_posts(Post.objects.using(self._state.db).live())
+            .descendant_of(self)
+            .aggregate(newest=models.Max("last_published_at"))["newest"]
+        )
+        if newest_post_published_at is not None:
+            for url in urls:
+                if url["lastmod"] is None or url["lastmod"] < newest_post_published_at:
+                    url["lastmod"] = newest_post_published_at
+        return urls
 
     @property
     def author_name(self) -> str:

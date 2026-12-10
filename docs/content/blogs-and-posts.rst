@@ -51,6 +51,7 @@ The `author` field identifies the blog owner and populates several feed attribut
 - `itunes:author`
 - `itunes:name`
 - `author_name` in Atom feeds
+- `itunes:author` of a podcast episode whose owner has no full name
 
 Template Base Dir
 -----------------
@@ -102,6 +103,15 @@ When the `noindex` field is checked:
   ``X-Robots-Tag: noindex, nofollow``, whatever the theme. Themes may add a
   robots meta tag as well (see :doc:`/features/themes`). The RSS and Atom
   feeds stay unchanged, so podcast apps can still subscribe.
+
+Sitemap
+-------
+
+With Wagtail's sitemap (``wagtail.contrib.sitemaps``), a blog or podcast
+reports the newest ``last_published_at`` of its live, public posts as its
+``lastmod``, or its own publication time when that is newer. The post list
+changes with every published post even when the blog page itself is not
+republished. Drafts and posts behind a view restriction do not count.
 
 Comments
 ========
@@ -171,6 +181,7 @@ SEO Settings
 
 **Promote > Description**
   Meta description for search results. Used for `og:description` and `twitter:description` meta tags.
+  When it is empty, those tags use the first 60 words of the overview section, then the title.
 
 Content Structure
 =================

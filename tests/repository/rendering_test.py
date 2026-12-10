@@ -562,7 +562,8 @@ def test_render_episode_detail_with_contributors_from_repository_without_hitting
     assert 'class="episode-contributors__role">Guest</span>' in html
     assert 'class="episode-contributors__role">Host</span>' in html
     assert html.index("Detail Guest") < html.index("Detail Host")
-    assert html.index('class="episode-contributors"') < html.index("in_all heading")
+    body = html[html.index("<body") :]  # the head repeats the overview text as the social description
+    assert body.index('class="episode-contributors"') < body.index("in_all heading")
     assert len(connection.queries) == 0
 
 

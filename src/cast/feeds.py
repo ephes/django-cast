@@ -25,7 +25,6 @@ from django.utils.feedgenerator import (
 from django.utils.safestring import SafeText
 from django.utils.xmlutils import SimplerXMLGenerator
 from django.views.decorators.cache import cache_page
-from wagtail.images.models import Image
 
 from cast import appsettings
 from cast.http_types import HtmxHttpRequest
@@ -33,7 +32,7 @@ from cast.presenters import render_post_description
 from cast.site_lookup import get_site_specific_unrestricted_page_or_404
 
 from .blog_index import public_posts
-from .models import Audio, Blog, Episode, EpisodeContributor, Podcast, Post
+from .models import Audio, Blog, Episode, EpisodeContributor, ItunesArtWork, Podcast, Post
 from .models.audio import format_chapter_start
 from .models.repository import FeedContext, limit_blog_feed_posts
 from .models.theme import get_default_template_base_dir
@@ -399,7 +398,7 @@ class ITunesElements(SyndicationFeed):
             return
 
         haqe = handler.addQuickElement
-        itunes_artwork_url = cast(Image, podcast.itunes_artwork).original.url
+        itunes_artwork_url = cast(ItunesArtWork, podcast.itunes_artwork).get_feed_image_url()
         if hasattr(self, "request"):
             itunes_artwork_url = self.request.build_absolute_uri(itunes_artwork_url)
         handler.addQuickElement("itunes:image", attrs={"href": itunes_artwork_url})
@@ -470,12 +469,16 @@ class ITunesElements(SyndicationFeed):
         # Maybe add license later
         # year = timezone.now().year
         # haqe("copyright", "{0} {1}".format("insert license", year))
-        if post.owner is not None:
-            haqe("itunes:author", post.owner.get_full_name())
+        owner_name = post.owner.get_full_name() if post.owner is not None else ""
+        if author := owner_name or self.feed["blog"].author_name:
+            haqe("itunes:author", author)
         haqe("itunes:subtitle", post.title)
         if appsettings.CAST_FEED_ITUNES_SUMMARY:
             haqe("itunes:summary", post.description)
-        haqe("itunes:duration", post.podcast_audio.duration_str)
+        if duration := post.podcast_audio.duration_str:
+            haqe("itunes:duration", duration)
+        else:
+            logger.warning("Episode %s has no audio duration; its feed item has no itunes:duration", post.pk)
         haqe("itunes:keywords", post.keywords)
         haqe("itunes:explicit", itunes_explicit(post.explicit))
         if post.block:

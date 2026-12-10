@@ -1,5 +1,3 @@
-import json
-
 import pytest
 from django.core import mail
 from django.core.mail import EmailMultiAlternatives
@@ -16,7 +14,6 @@ from cast.newsletter.mail import (
     get_newsletter_connection,
     newsletter_site_for,
     newsletter_template_names,
-    post_teaser,
     send_or_raise,
 )
 from tests.factories import PostFactory
@@ -259,30 +256,6 @@ def test_unknown_language_falls_back_to_english(newsletter_site, subscriber):
     newsletter_site.settings.language = "fr"
 
     assert build_confirmation_message(newsletter_site, subscriber).subject.startswith("Please confirm")
-
-
-@pytest.mark.django_db
-def test_teaser_prefers_the_search_description(post):
-    post.search_description = "  A short summary. "
-
-    assert post_teaser(post) == "A short summary."
-
-
-@pytest.mark.django_db
-def test_teaser_is_the_plain_overview_text(blog):
-    body = [
-        {
-            "type": "overview",
-            "value": [
-                {"type": "paragraph", "value": "<p>Tom &amp; Jerry</p><p>second <b>paragraph</b></p>"},
-                {"type": "code", "value": {"language": "python", "source": "print('no')"}},
-            ],
-        },
-        {"type": "detail", "value": [{"type": "paragraph", "value": "<p>hidden detail</p>"}]},
-    ]
-    post = PostFactory(owner=blog.owner, parent=blog, title="teaser", slug="teaser", body=json.dumps(body))
-
-    assert post_teaser(post) == "Tom & Jerry second paragraph"
 
 
 @pytest.mark.django_db

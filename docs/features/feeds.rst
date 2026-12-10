@@ -119,9 +119,25 @@ Podcast-Specific Fields
 
 Additional metadata for podcast feeds:
 
-- **iTunes Artwork**: High-resolution podcast cover image. RSS and Atom
-  resolve relative storage URLs against the feed request and retain absolute
-  artwork URLs from external storage.
+- **iTunes Artwork**: High-resolution podcast cover image. Apple Podcasts only
+  accepts square JPEG or PNG artwork of 1400 to 3000 pixels, so the feeds do
+  not publish the uploaded original: ``itunes:image`` and the RSS/Atom
+  ``<image><url>`` point to a square JPEG made from it, center-cropped and
+  scaled down to at most 3000 pixels per side (a smaller original keeps its
+  size; transparent areas become white). The JPEG is made whenever the artwork
+  is saved with a new original, also when the storage keeps the file name, and
+  is written together with the original. It is stored under
+  ``cast_images/itunes_artwork/feed/`` and recorded in the artwork's
+  ``feed_image`` field, so ``media_stale`` keeps it; the JPEG of a replaced
+  original is no longer referenced and ``media_stale --delete`` removes it once
+  it is old enough. Migration ``cast.0097`` makes the JPEG for existing
+  artwork. If the original cannot be read, the save logs a warning and the
+  feeds use the original's URL. Feed renders only read the stored name. Known
+  limit: two uploads saved at the same moment to the same artwork, under the
+  same file name on a storage that overwrites files, can pair one upload's
+  original with the other's JPEG; saving the artwork again repairs it. RSS
+  and Atom resolve relative storage URLs against the feed request and retain
+  absolute artwork URLs from external storage.
 - **iTunes Subtitle**: From the blog's subtitle field
 - **iTunes Categories**: Leave blank or enter a JSON object such as
   ``{"Technology": ["Gadgets"], "Arts": []}``. Category and subcategory names
@@ -135,7 +151,14 @@ Additional metadata for podcast feeds:
 - **Podcast Type**: Optional ``episodic`` or ``serial`` channel ordering value
   emitted as ``itunes:type`` only when explicitly configured.
 - **Episode Enclosures**: Audio files with proper MIME types
-- **Episode Duration**: Calculated from audio files
+- **Episode Author**: ``itunes:author`` of an episode is the full name of its
+  owner, falling back to the podcast's author. With neither, the element is
+  left out instead of being empty. The default serialized repository keeps
+  only the owner's username, so its feeds use the podcast's author.
+- **Episode Duration**: Calculated from audio files and emitted as
+  ``itunes:duration`` in ``H:MM:SS``. An episode whose audio has no duration
+  yet gets no ``itunes:duration`` element (never an empty one), and the feed
+  render logs a warning naming the episode.
 - **Episode Number**: Optional positive integer emitted as ``itunes:episode``
   and ``podcast:episode``
 - **Episode Type**: Optional ``full``, ``trailer``, or ``bonus`` value emitted

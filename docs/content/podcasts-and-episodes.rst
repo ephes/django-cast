@@ -18,7 +18,10 @@ There are some additional fields that are available for podcasts:
 
 Itunes Artwork
 --------------
-The image that will be used in the podcast feed as the iTunes artwork.
+The image that will be used in the podcast feed as the iTunes artwork. Upload
+a square image of 1400 to 3000 pixels in any format Pillow reads; the feeds
+publish a square JPEG made from it, as Apple Podcasts requires (see
+:doc:`/features/feeds`).
 
 Automatic Episode Numbering
 ---------------------------

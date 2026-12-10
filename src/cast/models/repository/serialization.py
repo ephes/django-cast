@@ -274,6 +274,7 @@ def serialize_blog(blog: "Blog") -> dict[str, Any]:
                 "original": artwork.original.name,
                 "original_height": artwork.original_height,
                 "original_width": artwork.original_width,
+                "feed_image": artwork.feed_image.name,
             }
     return data
 

@@ -247,6 +247,7 @@ def test_serialize_deserialize_blog_roundtrip_podcast(podcast_with_artwork):
     assert rebuilt.itunes_type == podcast_with_artwork.itunes_type
     assert rebuilt.itunes_artwork is not None
     assert rebuilt.itunes_artwork.original.name == podcast_with_artwork.itunes_artwork.original.name
+    assert rebuilt.itunes_artwork.feed_image.name == podcast_with_artwork.itunes_artwork.feed_image.name != ""
 
     # no choices found
     choices = get_facet_choices({}, "foobar")
