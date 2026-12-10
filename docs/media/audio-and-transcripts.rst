@@ -466,8 +466,13 @@ Use a stable, distinct ``--worker-id`` for each deployed site. See
 
 .. code-block:: bash
 
-    # Operator fallback
+    # Preview the selection, then submit
+    python manage.py generate_transcripts --episode-id 42 --dry-run
     python manage.py generate_transcripts --episode-id 42
+
+The preview prints one line per audio without creating a generation or contacting
+Voxhelm. Add ``--force`` to preview regeneration of complete transcripts.
+Active work still blocks regeneration. Each real run checks the status again.
 
 The synchronous command owns a generation attempt just like queued work. It does
 not take over an admin-queued or running generation: such audio is reported as

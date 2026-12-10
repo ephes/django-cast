@@ -7,7 +7,8 @@ from uuid import uuid4
 
 from django.core.management.base import BaseCommand, CommandError
 
-from ...models import Audio, Episode
+from ...models import Audio, Episode, Transcript, TranscriptGeneration
+from ...transcripts.generation_status import transcript_complete
 from ...voxhelm import VoxhelmError, VoxhelmTranscriptService
 from ...voxhelm.service import TranscriptAlreadyComplete, TranscriptGenerationActive, generation_failure_diagnostic
 
@@ -37,6 +38,11 @@ class Command(BaseCommand):
             help="Audio id to transcribe directly. Can be passed more than once.",
         )
         parser.add_argument(
+            "--dry-run",
+            action="store_true",
+            help="Show whether each selected audio would start, is complete, or has an active job, without submitting.",
+        )
+        parser.add_argument(
             "--force",
             action="store_true",
             help="Regenerate transcripts even when all transcript files already exist.",
@@ -49,6 +55,12 @@ class Command(BaseCommand):
             raise CommandError("Provide at least one --episode-id or --audio-id.")
 
         targets = self._resolve_targets(episode_ids=episode_ids, audio_ids=audio_ids)
+        if options["dry_run"]:
+            for target in targets:
+                status = self._preview_status(target.audio, force=options["force"])
+                self.stdout.write(f"{status} audio={target.audio.pk}")
+            return
+
         service = VoxhelmTranscriptService()
         created = 0
         updated = 0
@@ -96,6 +108,18 @@ class Command(BaseCommand):
         )
         if errors:
             raise CommandError(f"{errors} transcript generations failed.")
+
+    @staticmethod
+    def _preview_status(audio: Audio, *, force: bool) -> str:
+        using = audio._state.db or "default"
+        if not force:
+            transcript = Transcript.objects.using(using).filter(audio=audio).first()
+            if transcript is not None and transcript_complete(transcript):
+                return "complete"
+        generation = TranscriptGeneration.objects.using(using).filter(audio=audio).first()
+        if generation is not None and generation.is_active:
+            return "active"
+        return "would start"
 
     def _resolve_targets(self, *, episode_ids: list[int], audio_ids: list[int]) -> list[TranscriptTarget]:
         targets: list[TranscriptTarget] = []

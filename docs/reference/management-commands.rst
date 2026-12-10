@@ -104,6 +104,12 @@ Options:
 ``--audio-id ID``
     Audio id to transcribe directly. Can be passed more than once.
 
+``--dry-run``
+    Preview each distinct audio as ``would start``, ``complete``, or ``active``.
+    The preview uses the same selection and honors ``--force``. It needs no
+    Voxhelm credentials and creates no generation records. A later submission
+    checks the current state again.
+
 ``--force``
     Regenerate transcripts even when Podlove, WebVTT, and DOTe files already
     exist for the selected audio object. This bypasses the old artifacts'
@@ -113,7 +119,7 @@ Without ``--force``, malformed JSON or non-object Podlove/DOTe data counts as
 incomplete and is regenerated. A Voxhelm failure is reported for that audio;
 other targets continue, and the command exits with an error after the summary.
 
-The command prints per-audio status lines and a final summary in the form
+When generating transcripts, the command prints per-audio status lines and a final summary in the form
 ``processed=<n> created=<n> updated=<n> skipped=<n> errors=<n>``.
 
 export_transcript_glossary
