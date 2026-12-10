@@ -109,3 +109,5 @@ def test_german_request_translates_blog_filters_and_html_lang(client, blog, them
     assert "Suche" in content
     assert "Zeiträume" in content
     assert "Date Facets" not in content
+    assert "Datum (absteigend)" in content
+    assert "Date (descending)" not in content

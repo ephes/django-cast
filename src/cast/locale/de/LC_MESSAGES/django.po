@@ -202,6 +202,10 @@ msgstr "Schlagwörter"
 msgid "Date Facets"
 msgstr "Zeiträume"
 
+#: filters.py templates/cast/plain/_filter_form.html
+msgid "Date (descending)"
+msgstr "Datum (absteigend)"
+
 #: forms.py
 #, python-format
 msgid "Invalid chaptermark start: %(start)s"
@@ -1907,10 +1911,6 @@ msgstr ""
 #: templates/cast/plain/_filter_form.html
 msgid "Ordering"
 msgstr "Sortierung"
-
-#: templates/cast/plain/_filter_form.html
-msgid "Date (descending)"
-msgstr "Datum (absteigend)"
 
 #: templates/cast/plain/_filter_form.html
 #: templates/cast/transcript/_passages.html

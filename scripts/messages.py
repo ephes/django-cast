@@ -52,7 +52,7 @@ def compiled_catalog(path: Path) -> dict | None:
     try:
         with path.open("rb") as handle:
             return dict(gettext.GNUTranslations(handle)._catalog)  # type: ignore[attr-defined]
-    except (OSError, UnicodeDecodeError):
+    except Exception:  # OSError, struct.error, UnicodeDecodeError, ...: unreadable counts as stale
         return None
 
 
@@ -67,6 +67,9 @@ def generate(staged: Path) -> None:
     previous = {}
     for locale in LOCALES:
         po, mo = catalog_paths(staged, locale)
+        if po.exists():
+            # Unwrap first, so a header field split over several lines is read whole.
+            subprocess.run(["msgcat", "--no-wrap", "-o", str(po), str(po)], check=False)
         match = CREATION_DATE.search(po.read_bytes()) if po.exists() else None
         previous[locale] = match.group() if match else None
         mo.unlink(missing_ok=True)

@@ -394,7 +394,8 @@ class PostFilterset(django_filters.FilterSet):
     )
     o = StableDateOrderingFilter(
         fields=(("visible_date", "visible_date"),),
-        field_labels={"visible_date": gettext_lazy("Date")},
+        # django-filter formats the descending label eagerly, so name it lazily here.
+        field_labels={"visible_date": gettext_lazy("Date"), "-visible_date": gettext_lazy("Date (descending)")},
     )
 
     class Meta:
