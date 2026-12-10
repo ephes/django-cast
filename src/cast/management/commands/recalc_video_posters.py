@@ -27,18 +27,25 @@ def _video_pages(videos: QuerySet[Video], last_at_start: int | None) -> Iterator
 
 
 def _selected_videos(videos: QuerySet[Video], ids: list[int]) -> Iterator[Video]:
-    def batches() -> Iterator[QuerySet[Video]]:
+    def batches() -> Iterator[list[int]]:
         for start in range(0, len(ids), VIDEO_BATCH_SIZE):
-            yield videos.filter(pk__in=ids[start : start + VIDEO_BATCH_SIZE])
+            yield ids[start : start + VIDEO_BATCH_SIZE]
 
     missing = set(ids)
     for batch in batches():
-        missing.difference_update(batch.values_list("pk", flat=True))
+        missing.difference_update(videos.filter(pk__in=batch).values_list("pk", flat=True))
     if missing:
         raise CommandError(f"Unknown video IDs: {', '.join(map(str, sorted(missing)))}")
 
-    for batch in batches():
-        yield from batch
+    def load_pages() -> Iterator[Video]:
+        for batch in batches():
+            rows = videos.in_bulk(batch)
+            if gone := set(batch) - rows.keys():
+                raise CommandError(f"Selected videos disappeared: {', '.join(map(str, sorted(gone)))}")
+            for pk in batch:
+                yield rows[pk]
+
+    return load_pages()
 
 
 class _ProgressConsole(Console):

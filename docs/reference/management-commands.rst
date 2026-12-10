@@ -340,7 +340,9 @@ and keeps posters already published. The progress bar is shown on a terminal.
 
 Repeat ``--video ID`` to retry the IDs from a failed run. The command checks
 that every selected ID exists on the write database before generating any
-posters. Duplicate IDs count once. Omit the option to scan all videos.
+posters. Duplicate IDs count once. If a selected video disappears before its
+page is loaded, the command reports its ID and stops. Omit the option to scan
+all videos.
 
 Media Backup and Restore
 ========================

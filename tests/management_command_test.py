@@ -1854,6 +1854,17 @@ def test_recalc_video_posters_validates_all_selected_ids_before_publication(vide
 
 
 @pytest.mark.django_db
+def test_recalc_video_posters_reports_selected_video_deleted_after_preflight(video, mocker):
+    from cast.management.commands import recalc_video_posters
+
+    (other,) = Video.objects.bulk_create([Video(user=video.user, collection=video.collection, original="other.mp4")])
+    mocker.patch.object(recalc_video_posters, "VIDEO_BATCH_SIZE", 1)
+    mocker.patch.object(Video, "publish_missing_poster", autospec=True, side_effect=lambda _: other.delete())
+    with pytest.raises(CommandError, match=f"Selected videos disappeared: {other.pk}"):
+        call_command("recalc_video_posters", "--video", str(video.pk), "--video", str(other.pk))
+
+
+@pytest.mark.django_db
 def test_recalc_video_posters_closes_bounded_pages_before_publication(video, mocker, tmp_path):
     from cast.management.commands import recalc_video_posters
 
