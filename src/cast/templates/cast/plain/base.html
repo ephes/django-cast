@@ -8,7 +8,11 @@
       <meta http-equiv="x-ua-compatible" content="ie=edge">
       <meta name="viewport" content="width=device-width">
       {% block robots %}
-        <meta name="robots" content="index, follow">
+        {% if blog.noindex %}
+          <meta name="robots" content="noindex, nofollow">
+        {% else %}
+          <meta name="robots" content="index, follow">
+        {% endif %}
       {% endblock robots %}
       {% block title %}
         <title>{% firstof page.seo_title page.title blog.title %}</title>

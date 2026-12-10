@@ -83,7 +83,9 @@ Fixes
   and ``500.html`` still renders without a request context. ``plain/base.html``
   drops the placeholder header, footer, title and description: the header shows
   the blog title, the description comes from the page or blog, and
-  ``<html lang>`` follows the active language instead of ``en-US``. The post
+  ``<html lang>`` follows the active language instead of ``en-US``. Transcript
+  and feed pages of a blog with ``noindex`` are ``noindex, nofollow`` like its
+  posts. The post
   page wraps its content in ``<main>``. Sites whose templates extend
   ``cast/plain/base.html`` and relied on the placeholder header or footer now
   get the blog header and an empty footer; override ``header`` and ``footer``

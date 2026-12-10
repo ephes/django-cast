@@ -307,7 +307,9 @@ follows the active language (``get_current_language``).
     ``<meta>`` tags (wraps ``robots``, ``title``, ``description``).
 
 ``robots``
-    Robots meta tag. Error pages use ``noindex, nofollow``.
+    Robots meta tag. The default is ``noindex, nofollow`` when the blog in the
+    context has ``noindex`` set and ``index, follow`` otherwise; error pages
+    always use ``noindex, nofollow``.
 
 ``title``
     The whole ``<title>`` element, not only its text: an override writes

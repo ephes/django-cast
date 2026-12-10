@@ -9,7 +9,8 @@ template was picked.
 import re
 
 import pytest
-from django.template import Context, Template
+from django.template import Context, Engine
+from django.template.backends.django import get_installed_libraries
 from django.template.loader import get_template
 from django.urls import reverse
 from django.utils import translation
@@ -130,6 +131,27 @@ class TestPlainThemePages:
             robots="index, follow",
         )
 
+    def test_transcript_and_feed_detail_follow_blog_noindex(self, client, episode_with_transcript):
+        episode = episode_with_transcript
+        podcast = episode.blog
+        podcast.noindex = True
+        podcast.save()
+
+        transcript = client.get(transcript_url(episode), {"theme": "plain"}).content.decode()
+        feed_detail = client.get(
+            reverse("cast:feed_detail", kwargs={"slug": podcast.slug}), {"theme": "plain"}
+        ).content.decode()
+
+        assert_plain_page(
+            transcript,
+            title=f"Transcript: {episode.title}",
+            main_text="Plain transcript segment.",
+            robots="noindex, nofollow",
+        )
+        assert_plain_page(
+            feed_detail, title=f"Subscribe – {podcast.title}", main_text="Podcast Feeds", robots="noindex, nofollow"
+        )
+
     def test_feed_detail_fallback_for_theme_without_feed_detail(self, client, podcast, mocker):
         mocker.patch("cast.views.feed.get_template_base_dir", return_value="theme-without-feed-detail")
 
@@ -201,12 +223,16 @@ def test_server_error_renders_without_request_context():
     )
 
 
-def test_styleguide_title_is_a_title_tag():
-    # Skip the styleguide sections: they need the seeded styleguide data, the title does not.
-    content = Template('{% extends "cast/plain/styleguide/index.html" %}{% block main %}{% endblock %}').render(
-        Context()
+def test_styleguide_renders_its_sections_inside_main():
+    # A stub replaces the styleguide sections, which need the seeded styleguide data.
+    engine = Engine(
+        loaders=[
+            ("django.template.loaders.locmem.Loader", {"cast/styleguide/layout.html": "<p>Styleguide sections</p>"}),
+            "django.template.loaders.app_directories.Loader",
+        ],
+        libraries=get_installed_libraries(),
     )
 
-    head, _body = content.split("</head>", 1)
-    assert head.count("<title") == 1
-    assert "<title>Styleguide</title>" in head
+    content = engine.get_template("cast/plain/styleguide/index.html").render(Context())
+
+    assert_plain_page(content, title="Styleguide", main_text="Styleguide sections", robots="index, follow")
