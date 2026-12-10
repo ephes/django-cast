@@ -39,7 +39,10 @@ replacing a file in place (``media_replace``), run
 under the same path.
 
 Both commands report ``copied``, ``refreshed``, ``unchanged`` and ``errors``
-counts and continue processing independent paths after a file error. Any failed
+counts and continue processing independent paths after a file error.
+``media_restore --dry-run`` copies nothing and reports ``planned``,
+``unchanged`` and ``errors`` instead: ``planned`` counts readable backup files
+missing in production, each path once. Any failed
 path causes a nonzero command exit, including default backup and restore.
 Successful sibling copies remain available. Restore still copies missing paths
 only and never overwrites existing production files.

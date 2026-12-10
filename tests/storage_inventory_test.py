@@ -5,6 +5,7 @@ from io import StringIO
 import pytest
 from django.core.management import CommandError, call_command
 
+from cast.management.commands.storage_backend import media_publication_lock
 from cast.utils import storage_walk_paths
 from tests.management_command_helpers import StubOverwriteStorage
 
@@ -168,3 +169,24 @@ def test_writing_sync_propagates_backend_listing_failure(mocker, command):
     mocker.patch(f"cast.management.commands.{command}.get_production_and_backup_storage", return_value=pair)
     with pytest.raises(OSError, match="listing failed"):
         call_command(command)
+
+
+def test_restore_preview_plans_a_repeated_listing_entry_once_without_holding_the_lock(mocker):
+    backup = StubOverwriteStorage({"missing": b"data"})
+    production = StubOverwriteStorage()
+    mocker.patch.object(backup, "listdir", return_value=([], ["missing", "missing"]))
+    original_open = backup.open
+
+    def open_while_publisher_can_lock(name, mode):
+        with media_publication_lock():
+            pass
+        return original_open(name, mode)
+
+    mocker.patch.object(backup, "open", side_effect=open_while_publisher_can_lock)
+    mocker.patch(
+        "cast.management.commands.media_restore.get_production_and_backup_storage", return_value=(production, backup)
+    )
+    output = StringIO()
+    call_command("media_restore", "--dry-run", stdout=output, stderr=StringIO())
+    assert "planned=1 unchanged=1 errors=0" in output.getvalue()
+    assert backup.opened == ["missing"]

@@ -468,8 +468,9 @@ def sync_media_files(
     report_error: Callable[[str], None] | None = None,
 ) -> SyncResult:
     """
-    Copy every path that is missing in the target. In a dry run, verify the
-    source can be read and count planned writes without publishing them.
+    Copy every path that is missing in the target. A dry run only previews
+    missing paths: it reads each one from the source to prove it is readable and
+    counts it once as planned without publishing anything.
 
     With ``refresh_changed`` paths that exist on both sides are compared by
     content and the target copy is overwritten when it differs. In every mode,
@@ -477,6 +478,7 @@ def sync_media_files(
     counted as an error, and the remaining paths are still processed.
     """
     result = SyncResult()
+    planned_paths: set[str] = set()
     # The preview also reports backend-specific listdir failures with its partial counts.
     inventory_error = Exception if dry_run else StorageInventoryError
     try:
@@ -486,15 +488,22 @@ def sync_media_files(
                 report_sync_message(message, report_error)
                 continue
             try:
-                # Even an unchanged decision must not observe another writer's
-                # in-flight partial final key outside the publication fence.
-                with media_publication_lock():
-                    missing = not target_storage.exists(path)
-                    if missing or (refresh_changed and content_differs(source_storage, target_storage, path)):
-                        if dry_run:
-                            content_digest(source_storage, path)
-                            result.planned += 1
-                        else:
+                if dry_run:
+                    # Decide under the fence, but read the source without blocking publishers.
+                    with media_publication_lock():
+                        missing = path not in planned_paths and not target_storage.exists(path)
+                    if missing:
+                        content_digest(source_storage, path)
+                        planned_paths.add(path)
+                        result.planned += 1
+                    else:
+                        result.unchanged += 1
+                else:
+                    # Even an unchanged decision must not observe another writer's
+                    # in-flight partial final key outside the publication fence.
+                    with media_publication_lock():
+                        missing = not target_storage.exists(path)
+                        if missing or (refresh_changed and content_differs(source_storage, target_storage, path)):
                             publish_staged_file(
                                 source_storage, target_storage, path, missing=missing, report_error=report_error
                             )
@@ -502,8 +511,8 @@ def sync_media_files(
                                 result.copied += 1
                             else:
                                 result.refreshed += 1
-                    else:
-                        result.unchanged += 1
+                        else:
+                            result.unchanged += 1
             except Exception as exc:
                 result.errors += 1
                 message = f"error syncing {path}: {exc}"
