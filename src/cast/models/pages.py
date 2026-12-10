@@ -37,7 +37,7 @@ from wagtail.search import index
 from cast import appsettings
 from cast.follow_links import get_follow_links
 from cast.http_types import HtmxHttpRequest
-from cast.player import audio_player_context_flags
+from cast.player import audio_player_context_flags, build_sources
 from cast.post_body_blocks import ContentBlock, homepage_content_blocks
 from cast.post_media import (
     media_ids_from_body,
@@ -920,8 +920,9 @@ class Episode(Post):
             player_url = reverse("cast:twitter-player", kwargs={"episode_slug": self.slug, "blog_slug": blog_slug})
             player_url = request.build_absolute_uri(player_url)
             context["player_url"] = player_url
-            if self.podcast_audio and self.podcast_audio.m4a:
-                context["podcast_audio_url"] = request.build_absolute_uri(self.podcast_audio.m4a.url)
+            if sources := build_sources(self.podcast_audio, request):
+                context["podcast_audio_url"] = sources[0]["src"]
+                context["podcast_audio_mime_type"] = sources[0]["type"]
             if include_public_transcript_url:
                 transcript_url = reverse(
                     "cast:episode-transcript",

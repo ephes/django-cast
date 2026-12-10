@@ -37,6 +37,9 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- Episode sharing metadata uses the first playable format, including MP3-only
+  episodes. Episode structured data identifies the audio file and podcast series.
+
 - Podlove episode responses with a post anchor include the teaser and
   publication date, use the post title when the audio title is empty, and
   prefer the show's description for its summary (:doc:`/reference/api`).

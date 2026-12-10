@@ -136,23 +136,25 @@ In addition to the shared tags above, episodes add:
    * - ``twitter:player``
      - ``player_url`` (the Twitter Player view URL)
    * - ``twitter:player:stream``
-     - ``episode.podcast_audio.m4a.url``
+     - ``podcast_audio_url``
    * - ``twitter:player:stream:content_type``
-     - ``"audio/mp4"``
+     - ``podcast_audio_mime_type``
    * - ``twitter:player:width``
      - ``480``
    * - ``twitter:player:height``
      - ``240``
    * - ``og:audio``
-     - ``episode.podcast_audio.m4a.url``
+     - ``podcast_audio_url``
 
-If the episode has no audio file, the template falls back to the standard post
-metadata, including the cover-dependent ``summary_large_image``/``summary``
+The stream URL and MIME type come from the first available M4A, MP3, OGA or
+Opus source, in that order. Episode JSON-LD identifies the podcast with
+``partOfSeries`` and the selected audio file with ``associatedMedia``.
+Without a source, the template omits the audio tags and uses the cover-dependent ``summary_large_image``/``summary``
 choice. If it has audio but no cover, Open Graph still receives ``og:audio``
 while Twitter receives the valid non-player ``summary`` card.
 
 The Twitter Player view (``cast/twitter/card_player.html``) passes the
-Podlove player configuration (blog title and URL, duration and the M4A URL) as a
+Podlove player configuration (blog title and URL, duration and the selected audio URL) as a
 ``json_script`` data block. Page data never appears inside JavaScript string
 literals, so titles with quotes, backslashes or ``</script>`` cannot break the
 player script. Themes that override this template should keep that pattern and
@@ -191,7 +193,7 @@ with ``Vary: Cookie, Authorization`` for permitted responses.
 
 The player is initialized with:
 
-- The episode's M4A audio file URL
+- The selected audio file URL and MIME type
 - The episode's duration
 - The show title and URL from the parent blog
 

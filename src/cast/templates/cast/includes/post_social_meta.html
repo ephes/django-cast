@@ -35,6 +35,10 @@
         "@type": "{{ structured_data_type|default:'BlogPosting'|escapejs }}",
         "mainEntityOfPage": {"@type": "WebPage", "@id": "{{ absolute_page_url|escapejs }}"},
         {% if structured_data_type == "PodcastEpisode" %}"name"{% else %}"headline"{% endif %}: "{{ social_title|escapejs }}",
+        {% if structured_data_type == "PodcastEpisode" %}
+          {% if podcast_audio_url %}"associatedMedia": {"@type": "AudioObject", "contentUrl": "{{ podcast_audio_url|escapejs }}", "encodingFormat": "{{ podcast_audio_mime_type|escapejs }}"},{% endif %}
+          {% if blog.title %}"partOfSeries": {"@type": "PodcastSeries", "name": "{{ blog.title|escapejs }}", "url": "{{ blog.full_url|escapejs }}"},{% endif %}
+        {% endif %}
         "description": "{{ social_description|escapejs }}",
         "url": "{{ absolute_page_url|escapejs }}"{% if published_time %},
           "datePublished": "{{ published_time|date:'c' }}"{% endif %}{% if modified_time %},

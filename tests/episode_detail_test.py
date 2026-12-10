@@ -50,3 +50,35 @@ class TestTwitterPlayerCard:
 
         structured_data = parse_structured_data(content)
         assert structured_data["@type"] == "PodcastEpisode"
+
+    @pytest.mark.parametrize("theme", ["bootstrap4", "plain"])
+    @pytest.mark.parametrize("mp3", ["cast_audio/episode.mp3", ""])
+    def test_episode_metadata_without_m4a(self, client, episode_with_podcast_with_cover_image, theme, mp3):
+        episode = episode_with_podcast_with_cover_image
+        audio = episode.podcast_audio
+        type(audio).objects.filter(pk=audio.pk).update(m4a="", mp3=mp3)
+        response = client.get(episode.get_url(), {"theme": theme})
+        assert response.status_code == 200
+        content = response.content.decode()
+        data = parse_structured_data(content)
+        assert data["partOfSeries"] == {
+            "@type": "PodcastSeries",
+            "name": episode.blog.title,
+            "url": episode.blog.full_url,
+        }
+        if mp3:
+            audio.refresh_from_db()
+            url = response.wsgi_request.build_absolute_uri(audio.mp3.url)
+            assert f'<meta property="og:audio" content="{url}">' in content
+            assert f'<meta name="twitter:player:stream" content="{url}">' in content
+            assert '<meta name="twitter:player:stream:content_type" content="audio/mpeg">' in content
+            assert data["associatedMedia"] == {
+                "@type": "AudioObject",
+                "contentUrl": url,
+                "encodingFormat": "audio/mpeg",
+            }
+        else:
+            assert '<meta name="twitter:card" content="summary_large_image">' in content
+            assert 'name="twitter:player' not in content
+            assert 'property="og:audio"' not in content
+            assert "associatedMedia" not in data
