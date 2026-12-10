@@ -391,8 +391,8 @@ def test_queued_directory_link_is_skipped_before_listing(tmp_path, mocker):
     listing.assert_called_once_with("cast_videos")
 
 
-@pytest.mark.parametrize("replace_target", [False, True])
-def test_cleanup_preserves_replaced_symlink_or_target(tmp_path, mocker, replace_target):
+@pytest.mark.parametrize("change", ["entry", "target", "missing-target", "during-age-check"])
+def test_cleanup_preserves_replaced_symlink_or_target(tmp_path, mocker, change):
     from django.core.files.storage import FileSystemStorage
 
     storage = FileSystemStorage(location=tmp_path)
@@ -403,7 +403,9 @@ def test_cleanup_preserves_replaced_symlink_or_target(tmp_path, mocker, replace_
     entry.symlink_to(target)
 
     def replace_link(*args):
-        if replace_target:
+        if change == "missing-target":
+            target.unlink()
+        elif change == "target":
             replacement = tmp_path / "replacement"
             replacement.write_bytes(b"movie")
             replacement.replace(target)
@@ -415,10 +417,23 @@ def test_cleanup_preserves_replaced_symlink_or_target(tmp_path, mocker, replace_
         "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
     )
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
-    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
-    mocker.patch.object(MediaStaleCommand, "is_referenced", side_effect=replace_link)
+    if change == "during-age-check":
+
+        def check_age(*args):
+            if entry.is_symlink():
+                replace_link()
+            return True
+
+        mocker.patch.object(MediaStaleCommand, "is_old_enough", side_effect=check_age)
+        mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+    else:
+        mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+        mocker.patch.object(MediaStaleCommand, "is_referenced", side_effect=replace_link)
 
     with pytest.raises(CommandError, match="file changed"):
         call_command("media_stale", "--prefix", "cast_videos", "--delete")
 
-    assert entry.read_bytes() == b"movie"
+    if change == "missing-target":
+        assert entry.is_symlink()
+    else:
+        assert entry.read_bytes() == b"movie"

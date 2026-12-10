@@ -2,7 +2,7 @@ import errno
 import os
 import stat
 from argparse import ArgumentParser
-from contextlib import ExitStack, suppress
+from contextlib import ExitStack
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 
@@ -48,9 +48,14 @@ class LocalEntry(NamedTuple):
     target: tuple[int, int]
 
     @classmethod
-    def read(cls, path: str, *, dir_fd: int | None = None) -> "LocalEntry":
-        entry = os.stat(path, dir_fd=dir_fd, follow_symlinks=False)
-        target = os.stat(path, dir_fd=dir_fd) if stat.S_ISLNK(entry.st_mode) else entry
+    def read(cls, path: str, *, dir_fd: int | None = None) -> "LocalEntry | None":
+        try:
+            entry = os.stat(path, dir_fd=dir_fd, follow_symlinks=False)
+            target = os.stat(path, dir_fd=dir_fd) if stat.S_ISLNK(entry.st_mode) else entry
+        except OSError as exc:
+            if exc.errno in {errno.ENOENT, errno.ENOTDIR, errno.ELOOP}:
+                return None
+            raise
         return cls((entry.st_dev, entry.st_ino), (target.st_dev, target.st_ino))
 
 
@@ -60,7 +65,7 @@ def delete_candidate(storage: Storage, path: str, expected_id: LocalEntry | None
         if os.name == "posix" and type(storage) is FileSystemStorage:
             # Bind each lookup to its opened parent. A renamed directory cannot
             # redirect the final unlink through a new symlink at the old name.
-            with suppress(FileNotFoundError), ExitStack() as stack:
+            with ExitStack() as stack:
                 flags = os.O_RDONLY | os.O_DIRECTORY
                 parent = os.open(storage.path(""), flags)
                 stack.callback(os.close, parent)
@@ -242,12 +247,14 @@ class Command(BaseCommand):
                 continue
             if path in paths_from_models:
                 continue
-            if not self.is_old_enough(production_storage, path, cutoff):
-                skipped_too_young += 1
-                print(f"Skipped too young or unknown age: {path}")
-                continue
             entry = LocalEntry.read(local_storage.path(path)) if local_storage is not None else None
             if entry is not None and entry.target in local_references:
+                continue
+            if (local_storage is not None and entry is None) or not self.is_old_enough(
+                production_storage, path, cutoff
+            ):
+                skipped_too_young += 1
+                print(f"Skipped too young or unknown age: {path}")
                 continue
             total_size += production_storage.size(path)
             stale_production[path] = entry
