@@ -15,6 +15,7 @@ from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404
 from django.urls import resolve, reverse
+from django.utils import translation
 from django.utils.feedgenerator import rfc2822_date
 from wagtail.models import PageViewRestriction
 
@@ -1003,6 +1004,26 @@ class TestGeneratedFeeds:
         channel = root.find("./channel")
         assert channel is not None
         assert channel.findtext("itunes:type", namespaces=namespace) == itunes_type
+
+    @pytest.mark.parametrize("explicit, expected", [(1, "yes"), (2, "no"), (3, "clean")])
+    def test_podcast_feed_explicit_is_independent_of_language(
+        self, client, episode, use_dummy_cache_backend, explicit, expected
+    ):
+        podcast = episode.podcast
+        podcast.explicit = explicit
+        podcast.save(update_fields=["explicit"])
+        episode.explicit = explicit
+        episode.save_revision().publish()
+        feed_url = reverse("cast:podcast_feed_rss", kwargs={"slug": podcast.slug, "audio_format": "m4a"})
+
+        # The German catalog translates the choice labels; the feed keeps the iTunes values.
+        with translation.override("de"):
+            response = client.get(feed_url)
+
+        root = ElementTree.fromstring(response.content.decode("utf-8"))
+        namespace = {"itunes": "http://www.itunes.com/dtds/podcast-1.0.dtd"}
+        assert root.findtext("./channel/itunes:explicit", namespaces=namespace) == expected
+        assert root.findtext("./channel/item/itunes:explicit", namespaces=namespace) == expected
 
     def test_podcast_atom_feed_includes_explicit_channel_type(self, client, episode, use_dummy_cache_backend):
         podcast = episode.podcast

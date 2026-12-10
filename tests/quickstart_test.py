@@ -40,7 +40,7 @@ def test_quickstart_templates_are_packaged():
     ).startswith('"""\nDjango settings for mysite project.')
 
 
-def test_quickstart_templates_are_in_built_distributions(tmp_path):
+def test_quickstart_templates_and_catalogs_are_in_built_distributions(tmp_path):
     dist_dir = tmp_path / "dist"
     result = subprocess.run(
         ["uv", "build", "--sdist", "--wheel", "--out-dir", str(dist_dir)],
@@ -63,6 +63,9 @@ def test_quickstart_templates_are_in_built_distributions(tmp_path):
     with zipfile.ZipFile(wheel) as archive:
         wheel_fixtures = {Path(name).name for name in archive.namelist() if name.startswith("cast/devdata_fixtures/")}
     assert DEVDATA_FIXTURE_FILES <= wheel_fixtures
+    with zipfile.ZipFile(wheel) as archive:
+        # The compiled catalog ships, so installed sites get German texts without compilemessages.
+        assert "cast/locale/de/LC_MESSAGES/django.mo" in archive.namelist()
 
     sdist = next(dist_dir.glob("*.tar.gz"))
     with tarfile.open(sdist) as archive:

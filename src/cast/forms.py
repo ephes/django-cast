@@ -160,7 +160,7 @@ class FFProbeStartField(forms.TimeField):
             return time(hours, minutes, whole_seconds, fraction)
         except (TypeError, ValueError, OverflowError):
             raise ValidationError(
-                _(f"Invalid chaptermark start: {value}"),
+                _("Invalid chaptermark start: %(start)s"),
                 code="invalid",
                 params={"start": value},
             )
@@ -181,7 +181,7 @@ def parse_chaptermark_line(line: str) -> ChapterMark:
 
     def raise_line_validation_error() -> NoReturn:
         raise ValidationError(
-            _(f"Invalid chaptermark line: {line}"),
+            _("Invalid chaptermark line: %(line)s"),
             code="invalid",
             params={"line": line},
         )

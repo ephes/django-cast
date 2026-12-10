@@ -30,6 +30,8 @@ htmlcov
 
 # Translations
 *.mo
+# The package ships its compiled catalogs (just messages).
+!src/cast/locale/*/LC_MESSAGES/django.mo
 
 # Mr Developer
 .mr.developer.cfg

@@ -365,6 +365,39 @@ exits with status 2 before printing any rows or totals. Rerun the report after
 the build finishes.
 Gzip is a local estimate of transfer size.
 
+Translations
+------------
+
+django-cast ships a German catalog in ``src/cast/locale/de/LC_MESSAGES``. Both
+``django.po`` and the compiled ``django.mo`` are committed, so installed sites
+use the translations without running ``compilemessages``. The catalog covers the
+texts of the templates and the visitor-facing Python strings; other admin and
+model strings may stay untranslated and then show in English.
+
+After changing translatable strings, regenerate the catalog, translate the new
+entries in ``django.po``, and regenerate again to compile ``django.mo``:
+
+.. code-block:: bash
+
+   $ just messages        # update django.po and compile django.mo
+   $ just check-messages  # fail if the committed pair is stale
+
+Both recipes need GNU gettext (``msgmerge``, ``xgettext``, ``msgfmt``; for
+example ``brew install gettext``). ``scripts/messages.py`` extracts from a copy
+of ``src/cast`` only (never ``build/``, ``example/`` or ``tests/``), keeps new
+messages untranslated instead of guessing fuzzy matches, drops obsolete ones,
+and keeps the ``POT-Creation-Date`` header so an unchanged tree regenerates the
+same ``django.po``. ``check-messages`` compares what the catalogs say, not
+their bytes (``.po`` files without wrapping and locations, ``.mo`` files as
+parsed message tables), so another gettext version that wraps lines
+differently does not make the check fail; it still fails when it extracts
+different messages. ``just check`` runs ``check-messages``, and
+``tests/translation_catalog_test.py`` fails when ``django.mo`` no longer matches
+``django.po``. Translations use the informal "du". Never interpolate into a
+message before translating it (``_(f"...")``): use a placeholder such as
+``_("Invalid line: %(line)s")``. Machine-readable output, such as feed values,
+must not use translated choice labels.
+
 Podlove Performance Data
 ------------------------
 
@@ -664,7 +697,7 @@ Run all quality checks (linting, type checking, isolated collection, and tests) 
 
    $ just check
 
-This runs ``just lint``, ``just typecheck``, ``just check-collect``, and ``just test``
+This runs ``just lint``, ``just typecheck``, ``just check-messages``, ``just check-collect``, and ``just test``
 followed by JavaScript type checks, tests, build verification and audit, a docs
 build, and runtime/advisory-floor dependency audits, stopping on first failure.
 ``just check-collect`` uses an isolated

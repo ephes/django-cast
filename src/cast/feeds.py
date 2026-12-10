@@ -40,6 +40,15 @@ from .models.theme import get_default_template_base_dir
 
 _feed_stylesheets: list | None = [Stylesheet("/static/cast/feed-style.xsl", "text/xsl")]
 
+# The feed values of the ``explicit`` choices; the choice labels are translated.
+ITUNES_EXPLICIT_VALUES = {1: "yes", 2: "no", 3: "clean"}
+
+
+def itunes_explicit(value: int) -> str:
+    """Return the ``itunes:explicit`` text for a stored choice, independent of the active language."""
+    return ITUNES_EXPLICIT_VALUES.get(value, str(value))
+
+
 logger = logging.getLogger(__name__)
 
 PSC_NAMESPACE = "http://podlove.org/simple-chapters"
@@ -432,7 +441,7 @@ class ITunesElements(SyndicationFeed):
 
         if appsettings.CAST_FEED_ITUNES_SUMMARY:
             haqe("itunes:summary", blog.description)
-        haqe("itunes:explicit", blog.get_explicit_display())
+        haqe("itunes:explicit", itunes_explicit(blog.explicit))
         if _is_itunes_type(itunes_type := getattr(blog, "itunes_type", "")):
             haqe("itunes:type", itunes_type)
         if include_legacy_build_date:
@@ -468,7 +477,7 @@ class ITunesElements(SyndicationFeed):
             haqe("itunes:summary", post.description)
         haqe("itunes:duration", post.podcast_audio.duration_str)
         haqe("itunes:keywords", post.keywords)
-        haqe("itunes:explicit", post.get_explicit_display())
+        haqe("itunes:explicit", itunes_explicit(post.explicit))
         if post.block:
             haqe("itunes:block", "yes")
 

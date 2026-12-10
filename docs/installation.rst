@@ -292,6 +292,13 @@ Each tuple defines a layout slot. django-cast generates multiple responsive
 renditions per slot for different pixel densities and serves them through
 ``srcset``.
 
+django-cast ships German translations. A site whose ``LANGUAGE_CODE`` is
+German (``de``, ``de-DE``, …) or that activates German per request, for example
+with ``LocaleMiddleware``, shows the texts of the bundled themes in German;
+Wagtail admin users who chose German see German labels where the catalog has
+them. To change a wording, put your own catalog in ``LOCALE_PATHS``; it takes
+precedence over the catalogs of installed apps.
+
 django-cast does not require a custom authentication backend by default.
 If your project already uses django-allauth or other authentication packages,
 keep your existing auth settings; django-cast integrates with Django's normal
