@@ -269,6 +269,9 @@ def test_pages_are_rendered_inside_the_built_in_themes(
     assert marker in content
     assert "<title>Newsletter – test blog</title>" in content.replace("\n", "").replace("  ", "")
     assert 'name="robots" content="noindex"' in content
+    assert content.count("<title") == 1
+    for placeholder in ("The header", "The footer", "Title of my Site!", "Description of my site", 'lang="en-US"'):
+        assert placeholder not in content
 
 
 def test_theme_without_newsletter_shell_gets_the_standalone_page(client, newsletter_settings, subscribe_url, mocker):

@@ -2,7 +2,7 @@
 {% load i18n %}
 {% load static %}
 
-{% block title %}{% translate "Styleguide" %}{% endblock title %}
+{% block title %}<title>{% translate "Styleguide" %}</title>{% endblock title %}
 
 {% block css %}
   {{ block.super }}
@@ -14,5 +14,7 @@
 {% block navigation %}{% endblock navigation %}
 
 {% block main %}
-  {% include "cast/styleguide/layout.html" %}
+  <main>
+    {% include "cast/styleguide/layout.html" %}
+  </main>
 {% endblock main %}

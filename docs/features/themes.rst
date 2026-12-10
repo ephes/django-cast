@@ -300,34 +300,43 @@ different block names for the main content area.
 ``template_script``
     Additional scripts inside the ``javascript`` block.
 
-**plain** blocks (defined in ``base.html``):
+**plain** blocks (defined in ``base.html``). The ``<html lang>`` attribute
+follows the active language (``get_current_language``).
 
 ``meta``
     ``<meta>`` tags (wraps ``robots``, ``title``, ``description``).
 
 ``robots``
-    Robots meta tag.
+    Robots meta tag. The default is ``noindex, nofollow`` when the blog in the
+    context has ``noindex`` set and ``index, follow`` otherwise; error pages
+    always use ``noindex, nofollow``.
 
 ``title``
-    Page ``<title>`` tag.
+    The whole ``<title>`` element, not only its text: an override writes
+    ``<title>…</title>`` itself. The default uses the page's SEO title or title,
+    then the blog title.
 
 ``description``
-    Meta description tag.
+    Meta description tag. The default uses the page's search description or
+    title, then the blog's; it is empty when neither is in the context.
 
 ``css``
     Stylesheet ``<link>`` tags.
 
 ``header``
-    Page header area.
+    Page header area. The default shows the blog title, linked to
+    ``blog_url`` when the context has one, and is empty without a blog.
 
 ``navigation``
     Navigation area.
 
 ``main``
     The main page content area (equivalent to ``content`` in bootstrap4).
+    Overrides wrap their content in ``<main>``. The plain base has no
+    ``content`` block, so content placed there is not rendered.
 
 ``footer``
-    Page footer area.
+    Page footer area. Empty by default.
 
 ``javascript``
     Scripts loaded at the end of ``<body>``. Includes HTMX by default.
@@ -574,6 +583,11 @@ error views in your project's root URL-conf:
     handler403 = default_views_cast.permission_denied
     handler404 = default_views_cast.page_not_found
     handler500 = default_views_cast.server_error
+
+The error views pick the theme from the site's theme setting, not from a
+visitor's ``?theme=`` or session choice, and use ``plain`` when the database
+is unavailable. ``500.html`` is rendered without a request context, so it must
+not depend on context processors or a request.
 
 Setting the view for the 403 CSRF error is a special case. Specify the view
 in your project's settings:

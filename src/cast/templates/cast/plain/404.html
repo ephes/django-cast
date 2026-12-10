@@ -1,7 +1,20 @@
 {% extends "./base.html" %}
+{% load i18n %}
 
-{% block title %}Page not found{% endblock %}
+{% block robots %}
+  <meta name="robots" content="noindex, nofollow">
+{% endblock robots %}
 
-{% block content %}
-  {% include "cast/errors/error_content.html" with title="Page not found" heading="Page not found" message="This is not the page you were looking for." %}
-{% endblock content %}
+{% block title %}
+  <title>{% translate "Page not found" %}</title>
+{% endblock title %}
+
+{% block description %}{% endblock description %}
+
+{% block main %}
+  <main>
+    {% translate "Page not found" as error_title %}
+    {% translate "This is not the page you were looking for." as error_message %}
+    {% include "cast/errors/error_content.html" with title=error_title heading=error_title message=error_message %}
+  </main>
+{% endblock main %}
