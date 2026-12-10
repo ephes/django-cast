@@ -572,6 +572,8 @@ exact byte count.
 Use ``--top N`` with a positive integer to list up to N objects by descending
 byte size, with equal sizes ordered by ascending storage path. The totals cover
 all objects. Both the ranking and the totals appear after the scan completes.
+``--top`` and ``--summary-only`` cannot be combined; the command fails with an
+error before reading storage.
 
 .. code-block:: bash
 
