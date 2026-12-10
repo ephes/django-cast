@@ -259,11 +259,12 @@ def test_scoped_filesystem_inventory_uses_stored_directory_spelling(tmp_path, mo
     )
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value={"Cast_Videos/movie.mp4"})
     mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
-    mocker.patch.object(MediaStaleCommand, "is_referenced", side_effect=lambda path: path == "Cast_Videos/movie.mp4")
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
 
+    alias_exists = (tmp_path / "Cast_Videos/movie.mp4").exists()
     call_command("media_stale", "--prefix", "cast_videos", "--delete")
 
-    deleted = int(existing == "cast_videos")
+    deleted = int(existing == "cast_videos" and not alias_exists)
     assert f"candidates={deleted} deleted={deleted}" in capsys.readouterr().out
     if existing:
         assert (directory / "movie.mp4").exists() == (not deleted)

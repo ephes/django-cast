@@ -1,5 +1,7 @@
 import os
+import unicodedata
 from argparse import ArgumentParser
+from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -26,6 +28,19 @@ MANAGED_MEDIA_PREFIXES = (
     "original_images/",
 )
 MANAGED_MEDIA_DIRECTORIES = tuple(prefix.removesuffix("/") for prefix in MANAGED_MEDIA_PREFIXES)
+
+
+def folded_path(path: str) -> str:
+    return unicodedata.normalize("NFD", path).casefold()
+
+
+def same_local_file(storage: FileSystemStorage, path: str, reference: str) -> bool:
+    if path == reference:
+        return True
+    try:
+        return os.path.samefile(storage.path(path), storage.path(reference))
+    except FileNotFoundError:
+        return False
 
 
 def reference_aliases(model: type[models.Model]) -> list[str]:
@@ -103,15 +118,28 @@ class Command(BaseCommand):
         return paths
 
     @staticmethod
-    def is_referenced(path: str) -> bool:
+    def is_referenced(path: str, local_storage: FileSystemStorage | None = None) -> bool:
         # The last check before a deletion: a read replica may lag behind a
         # reference saved meanwhile.
+        folded = folded_path(path)
         for model in (*apps.get_app_config("cast").get_models(), Image, Rendition):
             file_fields = [field.name for field in model._meta.get_fields() if isinstance(field, models.FileField)]
             for alias in reference_aliases(model):
                 manager = model._default_manager.db_manager(alias)
-                if any(manager.filter(**{name: path}).exists() for name in file_fields):
-                    return True
+                for name in file_fields:
+                    if local_storage is None:
+                        if manager.filter(**{name: path}).exists():
+                            return True
+                    else:
+                        # The managed directory names are ASCII. Compare the rest in
+                        # Python since database collations need not match the volume.
+                        prefix = path.partition("/")[0] + "/"
+                        refs = manager.filter(**{f"{name}__istartswith": prefix}).values_list(name, flat=True)
+                        if any(
+                            folded_path(ref) == folded and same_local_file(local_storage, path, ref)
+                            for ref in refs.iterator()
+                        ):
+                            return True
         return False
 
     @staticmethod
@@ -151,6 +179,11 @@ class Command(BaseCommand):
             raise CommandError(f"Unknown managed media prefix: {prefix!r}")
         production_storage, _ = get_production_and_backup_storage()
         paths_from_models = self.get_models_paths()
+        local_storage = production_storage if prefix and isinstance(production_storage, FileSystemStorage) else None
+        local_references: dict[str, list[str]] = defaultdict(list)
+        if local_storage is not None:
+            for reference in paths_from_models:
+                local_references[folded_path(reference)].append(reference)
         min_age_days = appsettings.CAST_MEDIA_STALE_MIN_AGE_DAYS
         if type(min_age_days) is not int or min_age_days < 0:
             raise CommandError("CAST_MEDIA_STALE_MIN_AGE_DAYS must be a non-negative integer")
@@ -170,7 +203,12 @@ class Command(BaseCommand):
                 skipped_reserved += 1
                 print(f"Kept reserved media staging key: {path}")
                 continue
-            if path in paths_from_models:
+            if path in paths_from_models or (
+                local_storage is not None
+                and any(
+                    same_local_file(local_storage, path, ref) for ref in local_references.get(folded_path(path), ())
+                )
+            ):
                 continue
             if not self.is_old_enough(production_storage, path, cutoff):
                 skipped_too_young += 1
@@ -186,7 +224,7 @@ class Command(BaseCommand):
                     skipped_too_young += 1
                     print(f"Skipped too young or unknown age: {path}")
                     continue
-                if self.is_referenced(path):
+                if self.is_referenced(path, local_storage):
                     skipped_newly_referenced += 1
                     print(f"Skipped newly referenced: {path}")
                     continue

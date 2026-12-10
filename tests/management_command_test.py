@@ -1637,6 +1637,31 @@ def test_media_stale_reference_created_after_selection(mocker, video, capsys, op
 
 
 @pytest.mark.django_db
+def test_scoped_filesystem_cleanup_rechecks_local_alias(mocker, tmp_path, video):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    directory = tmp_path / "cast_videos"
+    directory.mkdir()
+    movie = directory / "movie.mp4"
+    movie.write_bytes(b"movie")
+    alias = "Cast_Videos/movie.mp4"
+    aliases_match = (tmp_path / alias).exists()
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+
+    def save_reference_and_size(path):
+        Video.objects.filter(pk=video.pk).update(original=alias)
+        return len(b"movie")
+
+    mocker.patch.object(storage, "size", side_effect=save_reference_and_size)
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+    assert movie.exists() == aliases_match
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("rendition", [False, True])
 def test_media_stale_fresh_image_reference(image, rendition):
     referenced = image.get_rendition("fill-1x1") if rendition else image

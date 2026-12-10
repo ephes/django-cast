@@ -633,6 +633,9 @@ Options:
     List only this managed storage directory and its descendants. Both the
     reported size and ``--delete`` apply to that selection. See ``--help`` for
     the available directory names. Omit the option for a full inventory.
+    On filesystem storage the directory name must match the listing exactly.
+    References with a different case or Unicode spelling are preserved when
+    they resolve to the same file.
 
 ``--delete``
     Delete the stale files under managed media prefixes instead of only listing
