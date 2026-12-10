@@ -136,7 +136,10 @@ them and renders their names::
 
 With an authorized ``post_id``, the response also includes the post teaser as
 ``summary`` and its visible date as an ISO 8601 ``publicationDate``. An empty
-audio title falls back to the post title. The ``show.summary`` field uses the
+audio title falls back to the post title. These values come from the page that
+passed the access check; an editor requesting an unpublished episode by
+``post_id`` gets the teaser, visible date and fallback title of its latest
+draft in a ``private, no-store`` response. The ``show.summary`` field uses the
 plain text of the blog description or, when empty, its search description.
 
 Audio list/detail responses include these serializer fields:
