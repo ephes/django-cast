@@ -1,10 +1,14 @@
 {% extends "comments/base.html" %}
 {% load i18n %}
 
-{% block title %}{% trans "Comment posted" %}{% endblock %}
+{% block title %}{% if awaiting_approval %}{% trans "Comment awaiting approval" %}{% else %}{% trans "Comment posted" %}{% endif %}{% endblock %}
 
 {% block content %}
-  <h1>{% trans "Thanks — your comment has been posted." %}</h1>
+  {% if awaiting_approval %}
+    <h1>{% trans "Your comment has been posted, it will be visible for other users after approval." %}</h1>
+  {% else %}
+    <h1>{% trans "Thanks — your comment has been posted." %}</h1>
+  {% endif %}
   {% if next %}
     <p class="muted">
       {% trans "You can close this page or return to the article." %}

@@ -13,6 +13,16 @@ from cast.moderation import Moderator
 from tests.factories import UserFactory
 
 
+def assert_awaiting_approval(response, expected: bool) -> None:
+    """The held flag of an ajax answer, or of the stock post view's redirect."""
+    if response.status_code == 302:
+        assert ("awaiting_approval=1" in response["Location"]) is expected
+        return
+    rdata = response.json()
+    assert rdata["awaiting_approval"] is expected
+    assert "is_moderated" not in rdata  # still staff-only
+
+
 class TestPostComments:
     pytestmark = pytest.mark.django_db
 
@@ -71,6 +81,7 @@ class TestPostComments:
         rdata = r.json()
         assert rdata["success"]
         assert "is_moderated" not in rdata
+        assert rdata["awaiting_approval"] is False
 
         comment = get_comments_model().objects.get(pk=rdata["comment_id"])
         assert comment.comment == data["comment"]
@@ -101,6 +112,7 @@ class TestPostComments:
         comment = get_comments_model().objects.get(comment=data["comment"])
         assert comment.is_public is False
         assert comment.is_removed is False
+        assert_awaiting_approval(response, True)
         listing = Client().get(post.get_url())
         assert listing.status_code == 200
         assert comment not in listing.context["comment_list"]
@@ -154,6 +166,7 @@ class TestPostComments:
         comment = get_comments_model().objects.get(comment=data["comment"])
         assert comment.is_public is expected_public
         assert comment.is_removed is False
+        assert_awaiting_approval(response, not expected_public)
         listing = Client().get(post.get_url())
         assert (comment in listing.context["comment_list"]) is expected_public
 
@@ -366,6 +379,120 @@ class TestPostComments:
         rdata = r.json()
         assert rdata["success"]
         assert "is_moderated" in rdata
+
+
+class TestAwaitingApproval:
+    """Every poster learns that a held comment awaits approval; spam stays indistinguishable."""
+
+    pytestmark = pytest.mark.django_db
+    HELD_TEXT = "it will be visible for other users after approval"
+
+    @staticmethod
+    def comment_data(post, text="Synthetic comment awaiting approval", **extra):
+        return {
+            **get_form()(post).generate_security_data(),
+            "comment": text,
+            "name": "Synthetic",
+            "email": "synthetic@example.com",
+            "title": "Held",
+            **extra,
+        }
+
+    @staticmethod
+    def spam_moderator():
+        class PredictSpam:
+            @staticmethod
+            def predict_label(_):
+                return "spam"
+
+        class StubFilter:
+            model = PredictSpam()
+
+        return Moderator(None, StubFilter())
+
+    @pytest.mark.parametrize(
+        ("route", "headers", "status"),
+        [
+            ("comments-post-comment-ajax", {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}, 200),
+            ("comments-post-comment", {}, 302),
+        ],
+    )
+    def test_spam_gets_no_flag(self, client, post, comments_enabled, settings, route, headers, status):
+        settings.CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER = True
+        data = self.comment_data(post)
+        with patch("cast.comments.receivers.default_moderator", new=self.spam_moderator()):
+            response = client.post(reverse(route), data, **headers)
+        assert response.status_code == status
+        comment = get_comments_model().objects.get(comment=data["comment"])
+        assert (comment.is_public, comment.is_removed) == (False, True)
+        assert_awaiting_approval(response, False)
+
+    def test_staff_gets_flag_and_is_moderated(self, client, post, comments_enabled, settings):
+        settings.CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER = True
+        client.force_login(UserFactory(is_staff=True))
+        with patch("cast.comments.receivers.default_moderator", new=Moderator(None)):
+            response = client.post(
+                reverse("comments-post-comment-ajax"), self.comment_data(post), HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+            )
+        rdata = response.json()
+        assert (rdata["awaiting_approval"], rdata["is_moderated"]) == (True, True)
+
+    def test_preview_is_not_awaiting_approval(self, client, post, comments_enabled, settings):
+        settings.CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER = True
+        with patch("cast.comments.receivers.default_moderator", new=Moderator(None)):
+            response = client.post(
+                reverse("comments-post-comment-ajax"),
+                self.comment_data(post, preview="1"),
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+        assert response.json()["awaiting_approval"] is False
+
+    @pytest.mark.parametrize("with_next", [False, True])
+    def test_stock_post_view_shows_held_notice(self, client, post, comments_enabled, settings, with_next):
+        settings.CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER = True
+        extra = {"next": post.get_url()} if with_next else {}
+        with patch("cast.comments.receivers.default_moderator", new=Moderator(None)):
+            response = client.post(reverse("comments-post-comment"), self.comment_data(post, **extra), follow=True)
+        assert response.status_code == 200
+        content = response.content.decode("utf-8")
+        assert self.HELD_TEXT in content
+        assert "your comment has been posted." not in content
+        if with_next:
+            notice = re.search(r'<div class="comment-moderated-message"[^>]*>', content).group(0)
+            assert "display: none" not in notice
+
+    def test_post_page_hides_notice_without_flag(self, client, post, comments_enabled):
+        content = client.get(post.get_url()).content.decode("utf-8")
+        notice = re.search(r'<div class="comment-moderated-message"[^>]*>', content).group(0)
+        assert "display: none" in notice  # rendered for every visitor, shown by the script
+
+    def test_done_page_follows_only_the_flag(self, client, post, comments_enabled):
+        held = get_comments_model().objects.create(
+            content_object=post,
+            site_id=1,
+            comment="held",
+            name="Synthetic",
+            is_public=False,
+            is_removed=False,
+        )
+        url = reverse("comments-comment-done")
+        plain = client.get(url, {"c": held.pk})
+        assert plain.context["comment"] == held
+        assert self.HELD_TEXT not in plain.content.decode("utf-8")  # no oracle for other comments' state
+        flagged = client.get(url, {"c": held.pk, "awaiting_approval": "1"})
+        assert self.HELD_TEXT in flagged.content.decode("utf-8")
+        for bad in ("nope", "999999"):
+            assert client.get(url, {"c": bad}).context["comment"] is None
+        assert client.get(url).context["comment"] is None
+
+    def test_held_notice_is_translated(self, rf):
+        from django.template.loader import render_to_string
+        from django.utils import translation
+
+        with translation.override("de"):
+            html = render_to_string("comments/posted.html", {"awaiting_approval": True}, request=rf.get("/"))
+        assert "nach der Freigabe" in html
+        assert "Kommentar wartet auf Freigabe" in html
 
 
 class TestCommentModeration:

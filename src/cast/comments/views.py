@@ -289,10 +289,40 @@ def _ajax_result(
                 "parent_id": str(parent_id) if parent_id is not None else None,
             }
         )
+        # For every poster, including anonymous ones: a held comment awaits
+        # approval. Spam is removed (``is_removed``), so this flag does not
+        # reveal the spam filter's verdict. Unsaved previews never await it.
+        json_return["awaiting_approval"] = comment_awaits_approval(comment)
         if request.user.is_staff:
             json_return["is_moderated"] = not bool(getattr(comment, "is_public", True))
 
     return JsonResponse(json_return)
+
+
+def comment_awaits_approval(comment: BaseComment) -> bool:
+    """True for a saved comment held for approval: not public and not removed (spam)."""
+    return (
+        getattr(comment, "pk", None) is not None
+        and not bool(getattr(comment, "is_public", True))
+        and not bool(getattr(comment, "is_removed", False))
+    )
+
+
+def comment_done(request: HttpRequest) -> HttpResponse:
+    """Confirmation page of the stock post view, overriding ``comments-comment-done``.
+
+    Like the stock view it passes the comment named by ``?c=``. The held notice
+    follows only the ``awaiting_approval`` flag that :func:`post_comment` adds
+    to its own redirect, so the page does not reveal any other comment's state.
+    """
+    comment = None
+    if "c" in request.GET:
+        try:
+            comment = django_comments.get_model().objects.get(pk=request.GET["c"])
+        except (ObjectDoesNotExist, ValueError, ValidationError):
+            comment = None
+    context = {"comment": comment, "awaiting_approval": request.GET.get("awaiting_approval") == "1"}
+    return render(request, "comments/posted.html", context)
 
 
 def _validate_comment_parent(comment: BaseComment, parent: BaseComment) -> HttpResponse | None:
@@ -482,6 +512,8 @@ def post_comment(request: HttpRequest, next: str | None = None, using: str | Non
         comment.save(using=using)
         record_owned_comment(sender=comment.__class__, comment=comment, request=request)
         transaction.on_commit(lambda: _notify_comment_observers(comment, request), using=using)
+    if comment_awaits_approval(comment):
+        return next_redirect(request, fallback=next or "comments-comment-done", c=comment.pk, awaiting_approval=1)
     return next_redirect(request, fallback=next or "comments-comment-done", c=comment.pk)
 
 

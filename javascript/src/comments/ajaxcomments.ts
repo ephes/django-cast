@@ -125,6 +125,7 @@
     comment_id?: string;
     use_threadedcomments: boolean;
     is_moderated?: boolean;
+    awaiting_approval?: boolean;
     is_public?: boolean;
     action?: string;
     edited?: boolean;
@@ -230,19 +231,22 @@
     setTimeout(() => scrollToElement(previewArea, 500, PREVIEW_SCROLL_TOP_OFFSET), 200);
   };
 
+  const awaitsApproval = (data: AjaxCommentResult) => data.awaiting_approval === true || data.is_moderated === true;
+
   const showMessage = (objectId: string, isModerated: boolean) => {
     const id = isModerated ? `comment-moderated-message-${objectId}` : `comment-added-message-${objectId}`;
-    const el = document.getElementById(id) || document.getElementById(`comment-added-message-${objectId}`);
+    // A held comment never falls back to the "posted" text.
+    const el = document.getElementById(id) || (isModerated ? null : document.getElementById(`comment-added-message-${objectId}`));
     if (!el) return;
     el.style.display = "inline";
     setTimeout(() => {
       el.style.display = "none";
-    }, 4000);
+    }, isModerated ? 10000 : 4000);
   };
 
-  const onCommentPosted = (data: AjaxCommentResult) => {
-    showMessage(data.object_id, data.is_moderated === true);
-    if (data.comment_id) setTimeout(() => scrollToComment(data.comment_id!), 250);
+  const onCommentPosted = (data: AjaxCommentResult, inserted: boolean) => {
+    showMessage(data.object_id, awaitsApproval(data));
+    if (data.comment_id && inserted) setTimeout(() => scrollToComment(data.comment_id!), 250);
   };
 
   const ajaxComment = async (form: HTMLFormElement, { preview }: { preview: boolean }) => {
@@ -281,9 +285,12 @@
             if (comment instanceof HTMLTextAreaElement) comment.value = "";
           }
           const hadPreview = removePreview(data);
-          const newComment = addComment(data);
+          // A comment held for approval is not shown as published: only staff
+          // (``is_moderated``) get it inserted, marked as moderated.
+          const insert = data.awaiting_approval !== true || data.is_moderated === true;
+          const newComment = insert ? addComment(data) : null;
           if (hadPreview && newComment) (newComment as HTMLElement).style.display = "";
-          onCommentPosted(data);
+          onCommentPosted(data, insert);
         }
       } else {
         showErrors(form, data.errors || {});

@@ -282,9 +282,18 @@ JSON fields:
     The parent comment ID when threaded replies are active (``null`` for
     top-level comments).
 
+``awaiting_approval``
+    Present for every poster whenever a comment was saved or previewed.
+    ``true`` when the saved comment is held for approval: not public and not
+    removed (for example with ``CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER``). Spam
+    that the filter caught is removed, so it gets ``false`` like a published
+    comment, and the field does not reveal the filter's verdict. Previews are
+    always ``false``. Clients show an approval notice instead of the
+    "posted" message and do not show a held comment as published.
+
 ``is_moderated``
     Present only for staff users. ``true`` when the comment was auto-moderated
-    (marked not public).
+    (marked not public), including spam.
 
 ``use_threadedcomments``
     Boolean indicating whether threaded comment mode is active.
@@ -532,9 +541,19 @@ footprint. Comments saved by earlier versions keep their stored value.
 
 .. note::
 
-   Staff users see a "(moderated)" flag next to auto-moderated comments, and
-   the AJAX response includes ``is_moderated: true`` so the JavaScript can
-   display a notice.
+   Every poster of a held comment is told that it awaits approval. The AJAX
+   response carries ``awaiting_approval: true``; the bundled script then shows
+   the "visible for other users after approval" notice from the
+   ``ajax_comment_tags`` template and does not insert the comment into the
+   page (it would be gone after a reload). Without JavaScript, the stock post
+   view adds ``awaiting_approval=1`` to its redirect: the comment form on the
+   ``next`` page shows the same notice, and the confirmation page
+   (``comments-comment-done``, ``comments/posted.html``) gets
+   ``awaiting_approval`` in its context. Spam is removed, not held, so it gets
+   the usual answer.
+
+   Staff users additionally get ``is_moderated: true``: the script inserts
+   their own held comment with a "(moderated)" flag next to it.
 
 .. _comments_manual_moderation:
 

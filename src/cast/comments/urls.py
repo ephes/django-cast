@@ -12,6 +12,8 @@ urlpatterns = [
     # Override the stock post view (defined before the include so it wins) to
     # coordinate threaded replies with the author-edits feature.
     path("post/", views.post_comment, name="comments-post-comment"),
+    # Override the stock confirmation page so it can show the held notice.
+    path("posted/", views.comment_done, name="comments-comment-done"),
     # Override the stock ``comments-url-redirect`` (Django's contenttypes
     # shortcut), which redirects to any object's URL without permission checks.
     # ``Comment.get_absolute_url()`` reverses this name, so keep it.
