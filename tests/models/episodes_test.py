@@ -795,6 +795,8 @@ def test_feed_status_names_inherited_view_restriction(admin_client, episode):
     from wagtail.models import PageViewRestriction
 
     PageViewRestriction.objects.create(page=episode.get_parent(), restriction_type=PageViewRestriction.LOGIN)
+    episode.title = "Unpublished draft title"
+    episode.save_revision()  # the edit view now binds a rebuilt revision without a database alias
     response = admin_client.get(reverse("wagtailadmin_pages:edit", args=[episode.pk]))
     assert response.status_code == 200
     html = response.content.decode()

@@ -1,6 +1,7 @@
 from typing import Any
 from urllib.parse import urlencode
 
+from django.db import router
 from django.template import Context
 from django.urls import reverse
 from django.utils.functional import cached_property
@@ -66,7 +67,9 @@ class EpisodeFeedStatusPanel(Panel):
 
             context = super().get_context_data(parent_context)
             episode = self.instance
-            db = episode._state.db or "default"
+            # Wagtail rebuilds draft and historical revisions without a database
+            # alias; route them like the edit view routes its page lookup.
+            db = episode._state.db or router.db_for_read(Page, instance=episode)
             audio = episode.podcast_audio
             present = [name for name, _ in audio.uploaded_audio_files] if audio else []
             context.update(
