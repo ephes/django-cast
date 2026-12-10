@@ -466,7 +466,15 @@ option.
 
 .. code-block:: bash
 
+    python manage.py media_restore --dry-run
     python manage.py media_restore
+
+The dry run lists the backup and checks which files exist in production. It
+reads each missing file from backup to verify readability and counts it as
+``planned``. Existing files count as ``unchanged``. Reserved staging keys are
+skipped. Neither storage is modified. An incomplete listing or a failed check
+returns a nonzero exit status with partial counts. A subsequent restore checks
+the current inventory again.
 
 media_replace
 -------------

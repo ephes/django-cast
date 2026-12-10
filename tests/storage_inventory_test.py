@@ -121,3 +121,40 @@ def test_inventory_failure_retains_completed_paths_and_reports_incomplete(mocker
         call_command("media_restore", stdout=output, stderr=StringIO())
     assert target._files == {"healthy": b"ok"}
     assert "copied=1 refreshed=0 unchanged=0 errors=1" in output.getvalue()
+
+
+def test_restore_preview_counts_only_readable_missing_files(mocker):
+    reserved = "media.django-cast-refresh-" + "0" * 32 + ".tmp"
+    backup = StubOverwriteStorage({"missing": b"data", "existing": b"old", reserved: b"stage"})
+    production = StubOverwriteStorage({"existing": b"new"})
+    mocker.patch(
+        "cast.management.commands.media_restore.get_production_and_backup_storage", return_value=(production, backup)
+    )
+    output, errors = StringIO(), StringIO()
+    call_command("media_restore", "--dry-run", stdout=output, stderr=errors)
+    assert "planned=1 unchanged=1 errors=0" in output.getvalue()
+    assert reserved in errors.getvalue()
+    assert backup.opened == ["missing"]
+    assert production.saved == production.deleted == backup.saved == backup.deleted == []
+
+
+@pytest.mark.parametrize("failure", ["inventory", "exists", "read"])
+def test_restore_preview_reports_partial_counts_on_read_error(mocker, failure):
+    backup = StubOverwriteStorage({"healthy": b"data", "broken": b"unreadable"})
+    production = StubOverwriteStorage()
+    mocker.patch(
+        "cast.management.commands.media_restore.get_production_and_backup_storage", return_value=(production, backup)
+    )
+    mocker.patch.object(backup, "listdir", return_value=([], ["broken", "healthy"]))
+    if failure == "inventory":
+        mocker.patch.object(backup, "listdir", side_effect=[(["bad"], ["healthy"]), OSError("listing failed")])
+    elif failure == "exists":
+        mocker.patch.object(production, "exists", side_effect=[OSError("existence check failed"), False])
+    else:
+        mocker.patch.object(backup, "open", side_effect=[OSError("read failed"), backup.open("healthy", "rb")])
+    output, errors = StringIO(), StringIO()
+    with pytest.raises(CommandError):
+        call_command("media_restore", "--dry-run", stdout=output, stderr=errors)
+    assert "planned=1 unchanged=0 errors=1" in output.getvalue()
+    assert ("incomplete storage inventory" if failure == "inventory" else "error syncing") in errors.getvalue()
+    assert production.saved == production.deleted == backup.saved == backup.deleted == []

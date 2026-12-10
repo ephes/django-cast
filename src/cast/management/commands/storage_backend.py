@@ -19,7 +19,7 @@ from django.core.files import File, locks
 from django.core.files.storage import InvalidStorageError, Storage, storages
 from django.core.management.base import CommandError
 
-from ...utils import StorageInventoryError, storage_walk_paths
+from ...utils import storage_walk_paths
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +166,7 @@ class SyncResult:
     refreshed: int = 0
     unchanged: int = 0
     errors: int = 0
+    planned: int = 0
 
     def summary(self) -> str:
         return f"copied={self.copied} refreshed={self.refreshed} unchanged={self.unchanged} errors={self.errors}"
@@ -463,10 +464,12 @@ def sync_media_files(
     target_storage: Storage,
     *,
     refresh_changed: bool = False,
+    dry_run: bool = False,
     report_error: Callable[[str], None] | None = None,
 ) -> SyncResult:
     """
-    Copy every path that is missing in the target.
+    Copy every path that is missing in the target. In a dry run, verify the
+    source can be read and count planned writes without publishing them.
 
     With ``refresh_changed`` paths that exist on both sides are compared by
     content and the target copy is overwritten when it differs. In every mode,
@@ -486,13 +489,17 @@ def sync_media_files(
                 with media_publication_lock():
                     missing = not target_storage.exists(path)
                     if missing or (refresh_changed and content_differs(source_storage, target_storage, path)):
-                        publish_staged_file(
-                            source_storage, target_storage, path, missing=missing, report_error=report_error
-                        )
-                        if missing:
-                            result.copied += 1
+                        if dry_run:
+                            content_digest(source_storage, path)
+                            result.planned += 1
                         else:
-                            result.refreshed += 1
+                            publish_staged_file(
+                                source_storage, target_storage, path, missing=missing, report_error=report_error
+                            )
+                            if missing:
+                                result.copied += 1
+                            else:
+                                result.refreshed += 1
                     else:
                         result.unchanged += 1
             except Exception as exc:
@@ -501,7 +508,8 @@ def sync_media_files(
                 report_sync_message(message, report_error)
             if num % 100 == 0:  # pragma: no cover
                 print(".", end="", flush=True)
-    except StorageInventoryError as exc:
+    except Exception as exc:
+        # Storage.listdir may raise a backend-specific error partway through the walk.
         result.errors += 1
         message = f"incomplete storage inventory: {exc}"
         report_sync_message(message, report_error)

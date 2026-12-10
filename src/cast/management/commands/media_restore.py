@@ -1,3 +1,4 @@
+from argparse import ArgumentParser
 from collections.abc import Callable
 from typing import Any
 
@@ -13,18 +14,30 @@ class Command(BaseCommand):
         "(requires production and backup storage backends configured)"
     )
 
+    def add_arguments(self, parser: ArgumentParser) -> None:
+        parser.add_argument(
+            "--dry-run", action="store_true", help="Count readable files missing in production without copying them."
+        )
+
     @staticmethod
     def restore_media_files(
         production_storage: Storage,
         backup_storage: Storage,
         *,
+        dry_run: bool = False,
         report_error: Callable[[str], None] | None = None,
     ) -> SyncResult:
-        return sync_media_files(backup_storage, production_storage, report_error=report_error)
+        return sync_media_files(backup_storage, production_storage, dry_run=dry_run, report_error=report_error)
 
     def handle(self, *args: Any, **options: Any) -> None:
-        result = self.restore_media_files(*get_production_and_backup_storage(), report_error=self.stderr.write)
+        dry_run = options["dry_run"]
+        result = self.restore_media_files(
+            *get_production_and_backup_storage(), dry_run=dry_run, report_error=self.stderr.write
+        )
         self.stdout.write("")
-        self.stdout.write(result.summary())
+        if dry_run:
+            self.stdout.write(f"planned={result.planned} unchanged={result.unchanged} errors={result.errors}")
+        else:
+            self.stdout.write(result.summary())
         if result.errors:
             raise CommandError(f"{result.errors} path(s) could not be restored; see the errors above.")
