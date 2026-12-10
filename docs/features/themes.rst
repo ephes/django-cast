@@ -23,6 +23,11 @@ External Themes
 * `Vue.js <https://github.com/ephes/cast-vue>`_ (``vue``) — demonstrates
   how to combine a single-page application frontend with django-cast
 
+* `React <https://github.com/ephes/cast-react>`_ (``react``) — a React frontend
+
+The built-in themes include feed autodiscovery in the HTML head. Custom themes
+can load ``cast_extras`` and render ``{% cast_feed_alternates %}`` there.
+
 .. _theme_selection_precedence:
 
 Theme Selection Precedence

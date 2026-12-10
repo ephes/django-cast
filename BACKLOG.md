@@ -18,8 +18,7 @@ This is the canonical planning backlog for django-cast. Keep it small and action
 - [ ] Newsletter follow-ups
   - The newsletter (signup with double opt-in, one-click unsubscribe, send task, Wagtail integration) is
     implemented; see `docs/features/newsletter.rst` and the 0.2.71 release notes.
-  - Open: newsletter shells for the theme repos (`cast-bootstrap5`, `cast-vue`; they use the standalone page until
-    then), an admin overview of all mailings, and optional bounce handling beyond the `block_address` hook.
+  - Open: an admin overview of all mailings, and optional bounce handling beyond the `block_address` hook.
   - Related to: integration in the consumer sites (homepage, python-podcast), which is tracked outside this repo.
 
 - [ ] Keep the public Wagtail v2 read API through Wagtail 8.2 and 9

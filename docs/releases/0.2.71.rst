@@ -27,6 +27,8 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- The built-in themes advertise blog and podcast feeds for discovery by feed readers.
+  External themes can use the same ``cast_feed_alternates`` tag (:doc:`/features/feeds`).
 - Email newsletter for blogs and podcasts (:doc:`/features/newsletter`).
   Visitors sign up per blog with double opt-in; every mail has a one-click
   unsubscribe link and the ``List-Unsubscribe``/``List-Unsubscribe-Post``
