@@ -36,6 +36,7 @@ from cast.blog_index import (
 )
 from cast.http_types import HtmxHttpRequest
 from cast.models.itunes import ItunesArtWork
+from cast.robots import apply_blog_robots_header
 
 from .pages import Post
 from .repository import BlogIndexContext
@@ -302,7 +303,7 @@ class Blog(Page):
     def serve(self, request: HtmxHttpRequest, *args: Any, **kwargs: Any) -> TemplateResponse:
         kwargs["repository"] = repository = self.get_repository(request, kwargs)
         kwargs["template_base_dir"] = repository.template_base_dir
-        return super().serve(request, *args, **kwargs)
+        return apply_blog_robots_header(super().serve(request, *args, **kwargs), self)
 
 
 _INVALID_XML_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")

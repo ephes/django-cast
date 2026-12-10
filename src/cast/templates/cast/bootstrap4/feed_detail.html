@@ -3,6 +3,13 @@
 
 {% block title %}{% if is_podcast %}{% trans "Subscribe" %}{% else %}{% trans "Feeds" %}{% endif %} – {{ blog.title }}{% endblock %}
 
+{% block meta %}
+  {{ block.super }}
+  {% if blog.noindex %}
+    <meta name="robots" content="noindex, nofollow">
+  {% endif %}
+{% endblock meta %}
+
 {% block content %}
   <div class="container mt-4">
     <h1>{% if is_podcast %}{% trans "Subscribe" %}{% else %}{% trans "Feeds" %}{% endif %} – {{ blog.title }}</h1>

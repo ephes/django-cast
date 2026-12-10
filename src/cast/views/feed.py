@@ -11,6 +11,7 @@ from django.urls import reverse
 from cast import appsettings
 from cast.models import Audio, Blog
 from cast.models.theme import get_template_base_dir
+from cast.robots import apply_blog_robots_header
 from cast.site_lookup import get_site_specific_unrestricted_page_or_404
 
 
@@ -53,7 +54,7 @@ def feed_detail(request: HttpRequest, slug: str) -> HttpResponse:
         context["youtube_url"] = follow_links.get("youtube")
 
     template_name = _resolve_feed_detail_template(template_base_dir)
-    return render(request, template_name, context)
+    return apply_blog_robots_header(render(request, template_name, context), blog)
 
 
 FEED_DETAIL_FALLBACK_THEME = "plain"

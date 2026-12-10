@@ -48,6 +48,7 @@ from ..models import (
     get_template_base_dir,
 )
 from ..models.contributors import ContributorVoiceReference
+from ..robots import apply_blog_robots_header
 from ..site_lookup import get_site_specific_episode_or_404
 from ..transcripts import editing, parsing, podlove, services
 from ..transcripts.dote import (
@@ -151,11 +152,13 @@ def _render_transcript_html(
         context["episode"] = episode
         context["episode_url"] = context.get("page_url") or episode.get_url(request=request)
         context["transcript"] = data
+        blog: Any = episode.blog
     else:
         # The blog of the page that grants access, so themes apply its robots policy (noindex) here too.
-        context = {"transcript": data, "episode": None, "blog": getattr(granting_page, "blog", None)}
+        blog = getattr(granting_page, "blog", None)
+        context = {"transcript": data, "episode": None, "blog": blog}
     template_name = _resolve_transcript_template(base_template_dir)
-    return render(request, template_name, context)
+    return apply_blog_robots_header(render(request, template_name, context), blog)
 
 
 def _search_transcripts(base_transcripts: Any, raw_query_string: str) -> tuple[Any, str]:

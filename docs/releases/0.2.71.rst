@@ -77,6 +77,16 @@ Security and hardening
 Fixes
 ~~~~~
 
+- A blog's ``noindex`` setting applies in every theme. Every HTML page under
+  such a blog (blog index, posts, episodes, transcript pages, the feed page and
+  the Twitter player card) now carries the header
+  ``X-Robots-Tag: noindex, nofollow``. Before, only a robots meta tag in some
+  templates excluded the pages: cast-vue wrote none, bootstrap4 and
+  cast-bootstrap5 missed it on transcript and feed pages, and site templates
+  that override these pages dropped it. The bootstrap4 transcript and feed
+  pages now also write the meta tag, and the bootstrap4 meta tag says
+  ``noindex, nofollow`` like the header and the ``plain`` theme. RSS and Atom
+  feeds are unchanged.
 - The German translations take effect. The package shipped only
   ``locale/de/LC_MESSAGES/django.po`` from 2019, never a compiled ``django.mo``
   (``*.mo`` was git-ignored), so even the existing translations were never

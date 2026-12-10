@@ -9,6 +9,13 @@
   {% endif %}
 {% endblock title %}
 
+{% block meta %}
+  {{ block.super }}
+  {% if blog.noindex %}
+    <meta name="robots" content="noindex, nofollow">
+  {% endif %}
+{% endblock meta %}
+
 {% block content %}
   <article class="transcript">
     <header class="mb-4">

@@ -97,6 +97,11 @@ When the `noindex` field is checked:
 - The blog and all its subpages are excluded from search engines
 - Useful for private or staging blogs
 - Inherits to all child posts
+- Every HTML page of the blog (index, posts, episodes, transcripts, the feed
+  page and the Twitter player card) is sent with the header
+  ``X-Robots-Tag: noindex, nofollow``, whatever the theme. Themes may add a
+  robots meta tag as well (see :doc:`/features/themes`). The RSS and Atom
+  feeds stay unchanged, so podcast apps can still subscribe.
 
 Comments
 ========
