@@ -231,7 +231,12 @@ Internal
 ~~~~~~~~
 
 - ``media_stale`` collects Wagtail original and rendition file names in two
-  queries, eliminating one query per image during the reference scan.
+  queries (three when renditions have a separate write database), eliminating
+  one query per image during the reference scan.
+  Renditions in the scan, and every model in the check right before
+  ``--delete`` removes a file, are read on the model's read database and, if
+  the router names a different one, on its write database, so a lagging read
+  replica cannot hide a reference.
 
 - ``just messages`` regenerates the German catalog and compiles
   ``django.mo``; ``just check-messages`` (part of ``just check``) fails when the

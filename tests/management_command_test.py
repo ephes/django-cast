@@ -12,7 +12,7 @@ from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
-from wagtail.images.models import Image
+from wagtail.images.models import Image, Rendition
 
 from cast.devdata import create_transcript
 from cast.management.commands.media_backup import Command as MediaBackupCommand
@@ -607,6 +607,9 @@ def test_media_stale_get_image_paths_uses_two_queries(image, image_count, django
         extra = Image.objects.create(title="Test", file=original, width=1, height=1, collection=image.collection)
         extra.renditions.create(filter_spec="fill-1x1", file=thumbnail, width=1, height=1)
         expected.update((original, thumbnail))
+    if image_count > 1:
+        bare = Image.objects.create(title="No renditions", file="original_images/bare.jpg", width=1, height=1)
+        expected.add(bare.file.name)
 
     with django_assert_max_num_queries(2):
         paths = MediaStaleCommand.get_image_paths()
@@ -1642,6 +1645,52 @@ def test_media_stale_reference_created_after_selection(mocker, video, capsys):
 def test_media_stale_fresh_image_reference(image, rendition):
     referenced = image.get_rendition("fill-1x1") if rendition else image
     assert MediaStaleCommand.is_referenced(referenced.file.name)
+
+
+class SplitImageRenditionRouter:
+    def __init__(self, image_alias, rendition_alias):
+        self.aliases = {Image: image_alias, Rendition: rendition_alias}
+
+    def db_for_read(self, model, **hints):
+        return self.aliases.get(model)
+
+
+@pytest.mark.django_db(databases=["default", "migration_other"])
+@pytest.mark.parametrize(
+    "image_alias, rendition_alias", [("default", "migration_other"), ("migration_other", "default")]
+)
+def test_media_stale_finds_renditions_on_either_read_alias(image, settings, image_alias, rendition_alias):
+    rendition = image.get_rendition("fill-1x1").file.name
+    settings.DATABASE_ROUTERS = [SplitImageRenditionRouter(image_alias, rendition_alias)]
+
+    assert rendition in MediaStaleCommand.get_image_paths()
+    assert MediaStaleCommand.is_referenced(rendition)
+
+
+class ReadWriteRouter:
+    def __init__(self, read_alias, write_alias):
+        self.read_alias, self.write_alias = read_alias, write_alias
+
+    def db_for_read(self, model, **hints):
+        return self.read_alias
+
+    def db_for_write(self, model, **hints):
+        return self.write_alias
+
+
+@pytest.mark.django_db(databases=["default", "migration_other"])
+@pytest.mark.parametrize("read_alias, write_alias", [("migration_other", "default"), ("default", "migration_other")])
+@pytest.mark.parametrize("rendition", [False, True])
+def test_media_stale_reads_references_on_read_and_write_alias(
+    image, audio, settings, rendition, read_alias, write_alias
+):
+    paths = [image.get_rendition("fill-1x1").file.name if rendition else image.file.name, audio.m4a.name]
+    settings.DATABASE_ROUTERS = [ReadWriteRouter(read_alias, write_alias)]
+
+    assert all(MediaStaleCommand.is_referenced(path) for path in paths)
+    assert not MediaStaleCommand.is_referenced("images/unreferenced.jpg")
+    if rendition:
+        assert paths[0] in MediaStaleCommand.get_image_paths()
 
 
 def test_media_stale_file_replaced_after_selection(mocker, capsys):
