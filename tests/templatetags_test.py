@@ -225,17 +225,18 @@ def test_feed_alternates_in_theme_head(theme, kind, blog, podcast, rf):
 def test_feed_alternates_skip_routes_missing_from_the_urlconf(podcast, rf, mocker):
     from django.urls import NoReverseMatch
 
+    from cast import site_lookup
     from cast.models import Blog
-    from cast.templatetags import cast_extras
+    from cast.templatetags.cast_extras import cast_feed_alternates
 
-    reverse = cast_extras.reverse
+    reverse = site_lookup.reverse
 
     def reverse_without_atom(name, *args, **kwargs):
         if name == "cast:latest_entries_atom_feed":
             raise NoReverseMatch(name)
         return reverse(name, *args, **kwargs)
 
-    mocker.patch.object(cast_extras, "reverse", side_effect=reverse_without_atom)
+    mocker.patch.object(site_lookup, "reverse", side_effect=reverse_without_atom)
     context = {"request": rf.get("/"), "blog": Blog.objects.get(pk=podcast.pk)}
-    labels = [label for _, label, _ in cast_extras.cast_feed_alternates(context)["feeds"]]
+    labels = [label for _, label, _ in cast_feed_alternates(context)["feeds"]]
     assert labels == ["Podcast, MP3", "Podcast, M4A", "Blog, RSS"]

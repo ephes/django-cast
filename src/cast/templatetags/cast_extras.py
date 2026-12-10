@@ -1,12 +1,10 @@
 from typing import cast
 
 from django import template
-from django.http import Http404, HttpRequest
+from django.http import HttpRequest
 from django.template import Context
-from django.urls import NoReverseMatch, reverse
 
-from cast.models import Blog
-from cast.site_lookup import get_site_specific_unrestricted_page_or_404
+from cast.site_lookup import public_feed_alternates
 
 register = template.Library()
 
@@ -24,30 +22,22 @@ def remove_filter_url(context: Context, param_name: str) -> str:
 
 @register.inclusion_tag("cast/includes/feed_alternates.html", takes_context=True)
 def cast_feed_alternates(context: Context) -> dict:
-    """Advertise feeds only when the public route resolves to this blog."""
-    blog = context.get("blog")
-    request = context.get("request")
-    if blog is None or request is None or not (slug := getattr(blog, "slug", None)):
-        return {}
-    try:
-        public_blog = get_site_specific_unrestricted_page_or_404(Blog, request, slug=slug)
-    except Http404:
-        return {}
-    if public_blog.pk != blog.pk:
-        return {}
+    """Advertise feeds only when the public route resolves to this blog.
 
-    rss_type = "application/rss+xml"
-    candidates: list[tuple[str, str, str, list[str]]] = []
-    if getattr(public_blog.specific_class, "is_podcast", False):
-        for fmt in ("mp3", "m4a"):
-            candidates.append((rss_type, f"Podcast, {fmt.upper()}", "cast:podcast_feed_rss", [slug, fmt]))
-    candidates.append((rss_type, "Blog, RSS", "cast:latest_entries_feed", [slug]))
-    candidates.append(("application/atom+xml", "Blog, Atom", "cast:latest_entries_atom_feed", [slug]))
-    feeds = []
-    for type_, label, url_name, args in candidates:
-        try:
-            path = reverse(url_name, args=args)
-        except NoReverseMatch:
-            continue  # A custom URLconf may expose only some feed routes.
-        feeds.append((type_, label, request.build_absolute_uri(path)))
-    return {"feeds": feeds, "title": public_blog.title}
+    Pages rendered from a repository use the links computed with it, so cached
+    renders stay free of database queries.
+    """
+    request = context.get("request")
+    if request is None:
+        return {}
+    repository = context.get("repository")
+    if repository is not None and hasattr(repository, "feed_alternates"):
+        alternates = repository.feed_alternates
+    elif (blog := context.get("blog")) is not None:
+        alternates = public_feed_alternates(request, blog)
+    else:
+        return {}
+    if not alternates:
+        return {}
+    feeds = [(type_, label, request.build_absolute_uri(path)) for type_, label, path in alternates["feeds"]]
+    return {"feeds": feeds, "title": alternates["title"]}

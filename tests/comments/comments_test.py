@@ -469,7 +469,9 @@ class TestAwaitingApproval:
         assert comment.is_public is True
         assert response["Location"] == f"{post.get_url()}?page=2&c={comment.pk}#comments"
 
-    @pytest.mark.parametrize("next_url", ["https://evil.example/", "/\t/evil.example/", "/\n/evil.example/", "//[::1/", ""])
+    @pytest.mark.parametrize(
+        "next_url", ["https://evil.example/", "/\t/evil.example/", "/\n/evil.example/", "//[::1/", ""]
+    )
     def test_redirect_falls_back_for_foreign_or_normalized_next(self, client, post, comments_enabled, next_url):
         response = client.post(reverse("comments-post-comment"), self.comment_data(post, next=next_url))
         comment = get_comments_model().objects.get(comment="Synthetic comment awaiting approval")
