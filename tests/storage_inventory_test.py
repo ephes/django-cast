@@ -104,11 +104,40 @@ def test_media_stale_lists_and_sizes_only_selected_tree(mocker, capsys, delete):
 
     call_command("media_stale", "--prefix", "cast_videos", delete=delete)
 
-    assert [args[0] for args, _ in listing.call_args_list] == ["cast_videos", "cast_videos/nested"]
+    # The first listing only checks that the selected directory exists.
+    assert [args[0] for args, _ in listing.call_args_list] == ["cast_videos", "cast_videos", "cast_videos/nested"]
     size.assert_called_once_with(orphan)
     assert storage.saved == []
     assert storage.deleted == ([orphan] if delete else [])
     assert f"candidates=1 deleted={int(delete)} skipped-reserved=1 skipped-too-young=1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("backend", ["memory", "filesystem-subclass"])
+def test_missing_selected_directory_is_an_empty_selection(tmp_path, mocker, capsys, backend):
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import FileSystemStorage, InMemoryStorage
+
+    class MediaStorage(FileSystemStorage):
+        pass
+
+    storage = InMemoryStorage() if backend == "memory" else MediaStorage(location=tmp_path)
+    storage.save("cast_audio/track.mp3", ContentFile(b"track"))
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
+
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+    assert "candidates=0 deleted=0" in capsys.readouterr().out
+    assert storage.exists("cast_audio/track.mp3")
+
+    storage.save("cast_videos/movie.mp4", ContentFile(b"movie"))
+    call_command("media_stale", "--prefix", "cast_videos", "--delete")
+    assert "candidates=1 deleted=1" in capsys.readouterr().out
+    assert not storage.exists("cast_videos/movie.mp4")
+    assert storage.exists("cast_audio/track.mp3")
 
 
 def test_unicode_hierarchy_and_requested_prefix(mocker):

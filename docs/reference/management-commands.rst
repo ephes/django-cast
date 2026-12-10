@@ -633,7 +633,8 @@ Options:
     List only this managed storage directory and its descendants. Both the
     reported size and ``--delete`` apply to that selection. See ``--help`` for
     the available directory names. Omit the option for a full inventory.
-    On filesystem storage the directory name must match the listing exactly.
+    On the standard filesystem storage the directory name must match the
+    listing exactly. A directory that does not exist yet selects nothing.
 
 ``--delete``
     Delete the stale files under managed media prefixes instead of only listing
@@ -658,7 +659,9 @@ Listing remains the default dry run. Before each deletion, the command checks
 age again and queries the database for current references. On filesystem
 storage this recheck streams file-name columns for each candidate, so large
 deletions can take longer. It compares filesystem device and inode numbers
-to preserve files referenced through another name. The inventory skips
+to preserve files referenced through another name inside the production
+storage. Files of separate storages, such as private transcript storage, are
+not inventoried; do not link them into the managed media directories. The inventory skips
 directory symlinks and Windows junctions. Keep the directory layout stable during inventory and deletion,
 including on Windows and when using a filesystem storage subclass. On
 POSIX, the standard filesystem backend also verifies the candidate's identity
