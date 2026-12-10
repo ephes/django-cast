@@ -30,9 +30,9 @@ MANAGED_MEDIA_PREFIXES = (
 MANAGED_MEDIA_DIRECTORIES = tuple(prefix.removesuffix("/") for prefix in MANAGED_MEDIA_PREFIXES)
 
 
-def local_file_id(storage: FileSystemStorage, path: str) -> tuple[int, int] | None:
+def local_file_id(storage: FileSystemStorage, path: str, *, follow_symlinks: bool = True) -> tuple[int, int] | None:
     try:
-        info = os.stat(storage.path(path))
+        info = os.stat(storage.path(path), follow_symlinks=follow_symlinks)
     except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError as exc:
@@ -55,7 +55,7 @@ def delete_candidate(storage: Storage, path: str, expected_id: tuple[int, int] |
                 for component in parts[:-1]:
                     parent = os.open(component, flags | os.O_NOFOLLOW, dir_fd=parent)
                     stack.callback(os.close, parent)
-                current = os.stat(parts[-1], dir_fd=parent)
+                current = os.stat(parts[-1], dir_fd=parent, follow_symlinks=False)
                 if (current.st_dev, current.st_ino) != expected_id:
                     raise CommandError(f"Media file changed before deletion: {path}")
                 os.unlink(parts[-1], dir_fd=parent)
@@ -63,7 +63,7 @@ def delete_candidate(storage: Storage, path: str, expected_id: tuple[int, int] |
         for depth in range(1, len(parts)):
             if is_directory_link(storage.path("/".join(parts[:depth]))):
                 raise CommandError(f"Media directory changed before deletion: {path}")
-        if local_file_id(storage, path) != expected_id:
+        if local_file_id(storage, path, follow_symlinks=False) != expected_id:
             raise CommandError(f"Media file changed before deletion: {path}")
     storage.delete(path)
 
@@ -229,15 +229,18 @@ class Command(BaseCommand):
                 skipped_reserved += 1
                 print(f"Kept reserved media staging key: {path}")
                 continue
-            file_id = local_file_id(local_storage, path) if local_storage is not None else None
-            if path in paths_from_models or file_id in local_references:
+            # unlink removes the entry; a database reference can identify its target.
+            entry_id = local_file_id(local_storage, path, follow_symlinks=False) if local_storage is not None else None
+            if path in paths_from_models or (
+                local_storage is not None and local_file_id(local_storage, path) in local_references
+            ):
                 continue
             if not self.is_old_enough(production_storage, path, cutoff):
                 skipped_too_young += 1
                 print(f"Skipped too young or unknown age: {path}")
                 continue
             total_size += production_storage.size(path)
-            stale_production[path] = file_id
+            stale_production[path] = entry_id
             print(path)
         print(f"stale production size: {total_size / 2**20} Mb")
 

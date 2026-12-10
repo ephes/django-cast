@@ -388,3 +388,30 @@ def test_queued_directory_link_is_skipped_before_listing(tmp_path, mocker):
     (tmp_path / "cast_videos/sub").symlink_to(tmp_path / "cast_audio", target_is_directory=True)
     assert list(paths) == []
     listing.assert_called_once_with("cast_videos")
+
+
+def test_cleanup_preserves_file_replacing_its_symlink(tmp_path, mocker):
+    from django.core.files.storage import FileSystemStorage
+
+    storage = FileSystemStorage(location=tmp_path)
+    (tmp_path / "cast_videos").mkdir()
+    target = tmp_path / "target"
+    target.write_bytes(b"movie")
+    entry = tmp_path / "cast_videos/movie"
+    entry.symlink_to(target)
+
+    def replace_link(*args):
+        target.replace(entry)
+        return False
+
+    mocker.patch(
+        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
+    )
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
+    mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
+    mocker.patch.object(MediaStaleCommand, "is_referenced", side_effect=replace_link)
+
+    with pytest.raises(CommandError, match="file changed"):
+        call_command("media_stale", "--prefix", "cast_videos", "--delete")
+
+    assert entry.read_bytes() == b"movie"
