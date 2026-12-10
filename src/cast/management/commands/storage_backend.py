@@ -180,12 +180,17 @@ def is_media_staging_key(path: str) -> bool:
     return re.search(r"\.django-cast-(?:refresh|replace)-[0-9a-f]{32}(?:_[A-Za-z0-9]+)?\.tmp\Z", path) is not None
 
 
+def normalized_media_key(name: str) -> str:
+    """Compare storage spellings without resolving parent segments or folding case."""
+    return PurePosixPath(name.replace("\\", "/")).as_posix()
+
+
 def validate_media_stage_receipt(requested: str, returned: str) -> None:
     """Allow the requested key and Django's alphanumeric rename of that key."""
     if returned == requested:
         return
     # FileSystemStorage returns a normalized relative path.
-    normalized = PurePosixPath(requested.replace("\\", "/")).as_posix()
+    normalized = normalized_media_key(requested)
     if returned == normalized:
         return
     for key in {requested, normalized}:

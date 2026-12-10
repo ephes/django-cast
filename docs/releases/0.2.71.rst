@@ -126,6 +126,10 @@ Fixes
 - Audio and video files imported with the same timestamp now keep a stable
   order when paging through the admin lists and choosers.
 
+- ``media_replace`` counts a replacement only after verifying the requested
+  path. A different storage key causes an error and the command reports the
+  verified staging copy for recovery.
+
 - The audio editor shows a file size for MP3-only uploads and tries other
   attached formats when a size lookup fails. Audio and video editors only
   suggest deletion when the media file is missing.

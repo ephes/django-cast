@@ -509,13 +509,17 @@ def test_media_replace_yes_saves_when_target_is_missing_in_production(mocker):
     assert production._files["foo.jpg"] == b"new"
 
 
-def test_media_replace_accepts_filesystem_normalized_stage_for_missing_target(mocker, tmp_path):
+@pytest.mark.parametrize("existing", [False, True])
+def test_media_replace_accepts_normalized_filesystem_receipt(mocker, tmp_path, existing):
     local_path = tmp_path / "local"
     local_path.mkdir()
     (local_path / "foo.jpg").write_bytes(b"replacement")
     local = FileSystemStorage(location=local_path)
     production_path = tmp_path / "production"
-    production = FileSystemStorage(location=production_path)
+    production = FileSystemStorage(location=production_path, allow_overwrite=True)
+    if existing:
+        production_path.mkdir()
+        (production_path / "foo.jpg").write_bytes(b"old")
     mocker.patch(
         "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(production, object())
     )
@@ -972,123 +976,39 @@ def test_media_replace_keeps_existing_file_when_final_save_fails(mocker):
     assert "error replacing foo.jpg: boom" in error_output.getvalue()
 
 
-def test_media_replace_errors_when_existing_target_would_be_saved_under_different_name(mocker):
-    output = StringIO()
-    error_output = StringIO()
+@pytest.mark.parametrize("initial", ["existing", "missing", "racing"])
+def test_media_replace_reports_renamed_publication_and_keeps_recovery_copy(mocker, initial):
     production = StubProductionStorage()
-    production.add("foo.jpg", b"old")
     local = StubLocalStorage({"foo.jpg": b"new"})
+    if initial == "existing":
+        production.add("foo.jpg", b"old")
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(production, object())
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     original_save = production.save
 
-    def save_with_generated_name(path, content):
-        if path == "foo.jpg":
+    def save(name, content):
+        if name == "foo.jpg":
+            if initial == "racing":
+                production.add(name, b"concurrent writer")
             return original_save("foo_1.jpg", content)
-        return original_save(path, content)
+        return original_save(name, content)
 
-    mocker.patch.object(production, "save", side_effect=save_with_generated_name)
+    mocker.patch.object(production, "save", side_effect=save)
+    output, errors = StringIO(), StringIO()
+    with pytest.raises(CommandError) as exc:
+        call_command("media_replace", "foo.jpg", yes=True, stdout=output, stderr=errors)
 
-    with pytest.raises(CommandError, match=r"1 of 1 replacement\(s\) failed"):
-        call_command("media_replace", "foo.jpg", yes=True, stdout=output, stderr=error_output)
-
-    assert production._files["foo.jpg"] == b"old"
-    assert "foo_1.jpg" not in production._files
-    assert "storage saved replacement as foo_1.jpg; original foo.jpg was not replaced" in error_output.getvalue()
+    assert exc.value.returncode == 1
+    stage = production.saved[0]
+    expected = {"foo_1.jpg": b"new", stage: b"new"}
+    if initial != "missing":
+        expected["foo.jpg"] = b"old" if initial == "existing" else b"concurrent writer"
+    assert production._files == expected
+    assert "storage returned foo_1.jpg for requested target foo.jpg" in errors.getvalue()
+    assert f"complete recovery copy retained at {stage}" in errors.getvalue()
     assert "planned=1 replaced=0 skipped=0 errors=1" in output.getvalue()
-
-
-def test_media_replace_warns_when_generated_replacement_cleanup_fails(mocker):
-    output = StringIO()
-    error_output = StringIO()
-    production = StubProductionStorage()
-    production.add("foo.jpg", b"old")
-    local = StubLocalStorage({"foo.jpg": b"new"})
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
-    )
-    mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
-    original_save = production.save
-    original_delete = production.delete
-
-    def save_with_generated_name(path, content):
-        if path == "foo.jpg":
-            return original_save("foo_1.jpg", content)
-        return original_save(path, content)
-
-    def fail_generated_delete(path):
-        if path == "foo_1.jpg":
-            raise RuntimeError("cleanup failed")
-        original_delete(path)
-
-    mocker.patch.object(production, "save", side_effect=save_with_generated_name)
-    mocker.patch.object(production, "delete", side_effect=fail_generated_delete)
-
-    with pytest.raises(CommandError, match=r"1 of 1 replacement\(s\) failed"):
-        call_command("media_replace", "foo.jpg", yes=True, stdout=output, stderr=error_output)
-
-    assert production._files["foo.jpg"] == b"old"
-    assert "foo_1.jpg" in production._files
-    assert "warning: could not remove generated replacement foo_1.jpg: cleanup failed" in error_output.getvalue()
-    assert "storage saved replacement as foo_1.jpg; original foo.jpg was not replaced" in error_output.getvalue()
-    assert "planned=1 replaced=0 skipped=0 errors=1" in output.getvalue()
-
-
-def test_media_replace_errors_when_existing_target_generated_name_is_missing(mocker):
-    output = StringIO()
-    error_output = StringIO()
-    production = StubProductionStorage()
-    production.add("foo.jpg", b"old")
-    local = StubLocalStorage({"foo.jpg": b"new"})
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
-    )
-    mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
-    original_save = production.save
-
-    def save_with_missing_generated_name(path, content):
-        if path == "foo.jpg":
-            return "foo_1.jpg"
-        return original_save(path, content)
-
-    mocker.patch.object(production, "save", side_effect=save_with_missing_generated_name)
-
-    with pytest.raises(CommandError, match=r"1 of 1 replacement\(s\) failed"):
-        call_command("media_replace", "foo.jpg", yes=True, stdout=output, stderr=error_output)
-
-    assert production._files["foo.jpg"] == b"old"
-    assert "storage saved replacement as foo_1.jpg; original foo.jpg was not replaced" in error_output.getvalue()
-    assert "planned=1 replaced=0 skipped=0 errors=1" in output.getvalue()
-
-
-def test_media_replace_warns_when_missing_target_is_saved_under_different_name(mocker):
-    output = StringIO()
-    error_output = StringIO()
-    production = StubProductionStorage()
-    local = StubLocalStorage({"foo.jpg": b"new"})
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
-    )
-    mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
-    original_save = production.save
-
-    def save_with_generated_name(path, content):
-        if path == "foo.jpg":
-            return original_save("foo_1.jpg", content)
-        return original_save(path, content)
-
-    mocker.patch.object(production, "save", side_effect=save_with_generated_name)
-
-    call_command("media_replace", "foo.jpg", yes=True, stdout=output, stderr=error_output)
-
-    assert "warning: foo.jpg saved as foo_1.jpg" in error_output.getvalue()
-    assert "planned=1 replaced=1 skipped=0 errors=0" in output.getvalue()
 
 
 @pytest.mark.parametrize("command", ["media_backup", "media_restore"])
@@ -1751,6 +1671,23 @@ def test_media_stale_backend_metadata_error(mocker):
     storage = StubWalkStorage({})
     mocker.patch.object(storage, "get_modified_time", side_effect=RuntimeError("backend metadata unavailable"))
     assert not MediaStaleCommand.is_old_enough(storage, "cast_audio/file.mp3", timezone.now())
+
+
+def test_media_replace_preserves_preexisting_staging_key(mocker):
+    source = StubLocalStorage({"foo.jpg": b"replacement"})
+    target = StubProductionStorage()
+    target.add("occupied.tmp", b"unrelated")
+    mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=source)
+    mocker.patch("cast.management.commands.media_replace.temporary_refresh_path", return_value="occupied.tmp")
+    mocker.patch(
+        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(target, object())
+    )
+    errors = StringIO()
+    with pytest.raises(CommandError):
+        call_command("media_replace", "foo.jpg", yes=True, stdout=StringIO(), stderr=errors)
+    assert "staging key already exists occupied.tmp" in errors.getvalue()
+    assert target._files == {"occupied.tmp": b"unrelated"}
+    assert target.saved == target.deleted == []
 
 
 def test_media_replace_removes_partial_requested_stage(mocker):

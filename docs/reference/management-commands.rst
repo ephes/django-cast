@@ -538,18 +538,16 @@ key before the target path is written. Replacement and sync share the reserved
 described above. Backup and restore inventory also skips legacy
 ``.django-cast-replace-<32 lowercase hexadecimal characters>.tmp`` keys and
 reports the excluded keys on stderr. The command verifies the staged bytes against the local file
-and reopens the published object to verify its bytes before reporting success.
+and reopens the requested target to verify its bytes before counting a replacement.
 Each SHA-256 read uses the same 16 GiB ceiling and size-scaled deadline as
-media backup. For existing production files, the command only reports success
-when the storage backend saves back to the exact
-requested path; if the backend auto-generates a different name, the generated
-file is removed, the original path is left untouched, and the path is reported
-as an error.
+media backup. The returned name must match the requested path after normalizing
+separators and redundant dot components. If storage returns another key, the
+command reports both names and leaves the returned key in place for inspection.
+This applies to both new and existing targets.
 
-A replacement error leaves the remaining paths eligible for processing. If an
-overwrite raises, including on cancellation or when closing the staging reader,
-the command reports the verified staging key it retained for recovery. It also
-retains the stage if the published object cannot be read back or its bytes differ.
+A replacement error leaves the remaining paths eligible for processing. If
+publication fails after staging, including on cancellation, a different returned
+key, or a failed content check, the command reports the verified staging key.
 Inspect that key before retrying or deleting it manually. Other staging keys
 are cleaned up, including partial writes whose save failed before returning a
 name. Cleanup failures are reported separately. After printing the summary, the

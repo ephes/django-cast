@@ -7,6 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 from .storage_backend import (
     content_digest,
     get_production_and_backup_storage,
+    normalized_media_key,
     temporary_refresh_path,
     validate_media_stage_receipt,
 )
@@ -55,45 +56,31 @@ class Command(BaseCommand):
                 if not confirmed:
                     self.stdout.write(f"planned replace: {path}")
                     continue
-                staged_names: set[str] = set()
+                cleanup_name = None
                 recovery_name = None
                 try:
                     source_digest = content_digest(fs_storage, path)
                     with fs_storage.open(path, "rb") as in_f:
                         requested_stage = temporary_refresh_path(path)
-                        staged_names.add(requested_stage)
+                        if production.exists(requested_stage):
+                            raise RuntimeError(f"staging key already exists {requested_stage}")
+                        cleanup_name = requested_stage
                         staged_name = production.save(requested_stage, in_f)
                         validate_media_stage_receipt(requested_stage, staged_name)
-                        staged_names.add(staged_name)
+                        cleanup_name = staged_name
                     if not production.exists(staged_name):
                         raise RuntimeError(f"staged replacement {staged_name} was not saved")
                     staged_digest = content_digest(production, staged_name)
                     if staged_digest != source_digest:
                         raise RuntimeError(f"staged replacement {staged_name} failed content verification")
-                    target_exists = production.exists(path)
-                    with production.open(staged_name, "rb") as staged_f:
-                        if target_exists:
-                            # A failed overwrite can leave partial bytes at the target.
-                            recovery_name = staged_name
-                        saved_name = production.save(path, staged_f)
-                    if target_exists and saved_name != path:
-                        recovery_name = None
-                        if production.exists(saved_name):
-                            try:
-                                production.delete(saved_name)
-                            except Exception as exc:
-                                self.stderr.write(
-                                    f"warning: could not remove generated replacement {saved_name}: {exc}"
-                                )
-                        raise RuntimeError(
-                            f"storage saved replacement as {saved_name}; original {path} was not replaced"
-                        )
                     recovery_name = staged_name
-                    if content_digest(production, saved_name) != staged_digest:
-                        raise RuntimeError(f"published replacement {saved_name} failed content verification")
+                    with production.open(staged_name, "rb") as staged_f:
+                        saved_name = production.save(path, staged_f)
+                    if normalized_media_key(saved_name) != normalized_media_key(path):
+                        raise RuntimeError(f"storage returned {saved_name} for requested target {path}")
+                    if content_digest(production, path) != staged_digest:
+                        raise RuntimeError(f"published replacement {path} failed content verification")
                     recovery_name = None
-                    if saved_name != path:
-                        self.stderr.write(f"warning: {path} saved as {saved_name}")
                     replaced += 1
                     self.stdout.write(f"replaced: {path}")
                 except Exception as exc:
@@ -101,14 +88,13 @@ class Command(BaseCommand):
                     self.stderr.write(f"error replacing {path}: {exc}")
                 finally:
                     if recovery_name is not None:
-                        staged_names.discard(recovery_name)
                         self.stderr.write(f"complete recovery copy retained at {recovery_name}; inspect before retry")
-                    for staged_name in sorted(staged_names):
+                    elif cleanup_name is not None:
                         try:
-                            if production.exists(staged_name):
-                                production.delete(staged_name)
+                            if production.exists(cleanup_name):
+                                production.delete(cleanup_name)
                         except Exception as exc:
-                            self.stderr.write(f"warning: could not remove staged replacement {staged_name}: {exc}")
+                            self.stderr.write(f"warning: could not remove staged replacement {cleanup_name}: {exc}")
             else:
                 skipped += 1
                 self.stdout.write(f"skipped (not found locally): {path}")

@@ -274,8 +274,12 @@ def test_staging_cleanup_is_limited_to_requested_key_and_its_alias(mocker, publi
 
     if is_alias:
         publish()
-        assert target._files == {path: b"replacement"}
-        assert set(target.deleted) == {stage, receipt}
+        if publisher == "replace":
+            assert target._files == {path: b"replacement", stage: b"replacement"}
+            assert target.deleted == [receipt]
+        else:
+            assert target._files == {path: b"replacement"}
+            assert set(target.deleted) == {stage, receipt}
     else:
         with pytest.raises(expected_error) as exc:
             publish()
@@ -393,3 +397,26 @@ def test_same_name_save_must_verify_final_bytes_before_removing_stage(mocker, mi
     assert (
         "failed content verification" if failure == "short" else "synthetic final read failure"
     ) in errors.getvalue()
+
+
+def test_replace_verifies_requested_key_when_backend_treats_alias_as_distinct(mocker):
+    path = "./media.jpg"
+    source = StubOverwriteStorage({path: b"replacement"})
+    target = StubOverwriteStorage({path: b"original"})
+    original_save = target.save
+
+    def save(name, content):
+        return original_save(name.removeprefix("./"), content)
+
+    mocker.patch.object(target, "save", side_effect=save)
+    mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=source)
+    mocker.patch(
+        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(target, object())
+    )
+    output, errors = StringIO(), StringIO()
+    with pytest.raises(CommandError):
+        call_command("media_replace", path, yes=True, stdout=output, stderr=errors)
+    stage = target.saved[0]
+    assert target._files == {path: b"original", "media.jpg": b"replacement", stage: b"replacement"}
+    assert f"complete recovery copy retained at {stage}" in errors.getvalue()
+    assert "replaced=0 skipped=0 errors=1" in output.getvalue()
