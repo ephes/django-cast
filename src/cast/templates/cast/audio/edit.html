@@ -88,10 +88,7 @@
       <div class="col2">
         <dl>
           {% block media_stats %}
-            {% if audio.m4a %}
-              <dt>{% trans "Filesize" %}</dt>
-              <dd>{% if filesize %}{{ filesize|filesizeformat }}{% else %}{% trans "File not found" %}{% endif %}</dd>
-            {% endif %}
+            {% include "cast/wagtail/_filesize.html" %}
           {% endblock %}
         </dl>
       </div>

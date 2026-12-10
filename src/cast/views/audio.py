@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import Any
 
 from django.http import HttpRequest, HttpResponse
@@ -61,8 +62,8 @@ def _audio_edit_form_initial(audio: Audio) -> dict[str, Any]:
     return {"chaptermarks": audio.chapters_as_text}
 
 
-def _audio_file_for_size(audio: Audio) -> Any:
-    return audio.m4a
+def _audio_files_for_size(audio: Audio) -> Iterable[Any]:
+    return (media_file for _, media_file in audio.uploaded_audio_files)
 
 
 audio_admin_config = MediaAdminConfig(
@@ -95,7 +96,7 @@ audio_admin_config = MediaAdminConfig(
     probe_failed_message=_("Audio probing failed."),
     lock_uploads=True,
     edit_form_initial=_audio_edit_form_initial,
-    get_file_for_size=_audio_file_for_size,
+    get_files_for_size=_audio_files_for_size,
     extra_edit_context=_extra_audio_edit_context,
 )
 

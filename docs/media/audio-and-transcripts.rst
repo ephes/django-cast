@@ -35,6 +35,12 @@ Admin deletion and search indexing
 
 These rules apply to the Wagtail admin views for audio, video and transcripts.
 
+The audio editor shows the size of the first stored file whose size it can
+read, checking MP3, M4A, OGA and Opus in that order. The video editor checks
+the original. If storage cannot return a size, the editor shows “Size
+unavailable”. The missing-file message appears only when there are no files
+attached or every attached file is reported missing.
+
 **Deletion confirms the reviewed item.** The delete confirmation page carries a
 signed fingerprint of the item exactly as it was shown: every stored column,
 including title and file names. Submitting the confirmation claims the row for

@@ -238,7 +238,8 @@ class TestVideoEdit:
 
         assert r.status_code == 200
         content = r.content.decode("utf-8")
-        assert "Delete" in content
+        assert r.context["filesize"] == video_urls.video.original.size
+        assert "The file could not be found" not in content
 
     def test_get_edit_video_without_original(self, admin_client, video_without_original):
         video = video_without_original
@@ -247,7 +248,7 @@ class TestVideoEdit:
 
         assert r.status_code == 200
         content = r.content.decode("utf-8")
-        assert "Delete" in content
+        assert "The file could not be found" in content
 
     def test_get_edit_video_with_original_no_filesize(self, settings, admin_client, video_without_file):
         settings.DEFAULT_FILE_STORAGE = "django.core.files.storage.FileSystemStorage"
@@ -257,7 +258,7 @@ class TestVideoEdit:
 
         assert r.status_code == 200
         content = r.content.decode("utf-8")
-        assert "Delete" in content
+        assert "The file could not be found" in content
 
     def test_post_edit_video_invalid_form(self, admin_client, video_urls):
         post_data = {"foo": "bar"}  # must not be empty because of if request.POST claus

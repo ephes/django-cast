@@ -95,6 +95,10 @@ Security and hardening
 Fixes
 ~~~~~
 
+- The audio editor shows a file size for MP3-only uploads and tries other
+  attached formats when a size lookup fails. Audio and video editors only
+  suggest deletion when the media file is missing.
+
 - The public transcript endpoints (``/transcripts/vtt/<pk>/``, the Podlove
   JSON and the podcastindex JSON) answer ``503 Service Unavailable`` with a
   ``Retry-After`` header when the media storage cannot be reached, for example

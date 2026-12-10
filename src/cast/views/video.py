@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 from typing import Any
 
 from django.http import HttpRequest, HttpResponse
@@ -42,8 +43,8 @@ def _video_message_arg(video: Video) -> Any:
     return video.title
 
 
-def _video_file_for_size(video: Video) -> Any:
-    return video.original
+def _video_files_for_size(video: Video) -> Iterable[Any]:
+    return (video.original,)
 
 
 def _extra_video_edit_context(request: HttpRequest, video: Video) -> dict[str, Any]:
@@ -80,7 +81,7 @@ video_admin_config = MediaAdminConfig(
     probe_failed_message=_("Video probing failed."),
     lock_uploads=True,
     edit_form_initial=None,
-    get_file_for_size=_video_file_for_size,
+    get_files_for_size=_video_files_for_size,
     extra_edit_context=_extra_video_edit_context,
 )
 

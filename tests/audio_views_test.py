@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group, Permission
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
 from wagtail.models import Collection, GroupCollectionPermission
 
@@ -315,29 +316,48 @@ class TestAudioEdit:
         content = r.content.decode("utf-8")
         assert "Delete" in content
 
-    def test_get_edit_audio_without_m4a(self, admin_client, audio_without_m4a):
-        audio = audio_without_m4a
-        edit_url = reverse("castaudio:edit", args=(audio.id,))
-        r = admin_client.get(edit_url)
+    @pytest.mark.parametrize("with_m4a", [False, True])
+    @pytest.mark.parametrize("payload", [b"", b"sample"])
+    def test_edit_shows_mp3_size(self, admin_client, audio, with_m4a, payload):
+        audio.mp3.save("sample.mp3", SimpleUploadedFile("sample.mp3", payload), save=False)
+        Audio.objects.filter(pk=audio.pk).update(mp3=audio.mp3.name, m4a=audio.m4a.name if with_m4a else "")
 
-        assert r.status_code == 200
-        content = r.content.decode("utf-8")
-        assert "Delete" in content
+        response = admin_client.get(reverse("castaudio:edit", args=(audio.pk,)))
 
-    def test_get_edit_audio_without_m4a_no_filesize(self, settings, admin_client, audio_without_m4a):
-        settings.DEFAULT_FILE_STORAGE = "django.core.files.storage.FileSystemStorage"
-        audio = audio_without_m4a
+        assert response.status_code == 200
+        assert response.context["filesize"] == len(payload)
+        assert filesizeformat(len(payload)).encode() in response.content
+        assert b"The file could not be found" not in response.content
 
-        # set the name to make bool(audio.m4a) True and save it (yes, this is needed)
-        audio.m4a.name = "foobar"
-        audio.save()
+    @pytest.mark.parametrize("mp3_error", [FileNotFoundError, TimeoutError])
+    def test_edit_tries_next_format(self, admin_client, audio, mocker, mp3_error):
+        Audio.objects.filter(pk=audio.pk).update(mp3="sample.mp3")
+        size = mocker.patch.object(audio.mp3.storage, "size", side_effect=[mp3_error(), 27])
 
-        edit_url = reverse("castaudio:edit", args=(audio.id,))
-        r = admin_client.get(edit_url)
+        response = admin_client.get(reverse("castaudio:edit", args=(audio.pk,)))
 
-        assert r.status_code == 200
-        content = r.content.decode("utf-8")
-        assert "Delete" in content
+        assert [call.args for call in size.call_args_list] == [("sample.mp3",), (audio.m4a.name,)]
+        assert filesizeformat(27).encode() in response.content
+        assert b"The file could not be found" not in response.content
+
+    def test_edit_distinguishes_storage_error_from_missing(self, admin_client, audio, mocker):
+        Audio.objects.filter(pk=audio.pk).update(mp3="sample.mp3")
+        mocker.patch.object(audio.mp3.storage, "size", side_effect=[TimeoutError(), FileNotFoundError()])
+
+        response = admin_client.get(reverse("castaudio:edit", args=(audio.pk,)))
+
+        assert b"Size unavailable" in response.content
+        assert b"File not found" not in response.content
+        assert b"The file could not be found" not in response.content
+
+    @pytest.mark.parametrize("mp3", ["", "missing.mp3"])
+    def test_edit_reports_missing_audio(self, admin_client, audio, mp3):
+        Audio.objects.filter(pk=audio.pk).update(m4a="", mp3=mp3)
+
+        response = admin_client.get(reverse("castaudio:edit", args=(audio.pk,)))
+
+        assert b"The file could not be found" in response.content
+        assert b"File not found" in response.content
 
     def test_post_edit_audio_invalid_form(self, admin_client, audio_urls):
         post_data = {"m4a": invalid_m4a_upload()}

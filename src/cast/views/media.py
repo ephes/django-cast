@@ -6,7 +6,7 @@ Extracted from the previously triplicated per-type modules (architecture review 
 import hashlib
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -151,7 +151,7 @@ class MediaAdminConfig:
     update_error_message: Any = ""
     file_missing_message: Any = ""
     edit_form_initial: Callable[[Any], dict[str, Any]] | None = None
-    get_file_for_size: Callable[[Any], Any] = field(default=lambda obj: None)
+    get_files_for_size: Callable[[Any], Iterable[Any]] = field(default=lambda obj: ())
     extra_edit_context: Callable[[HttpRequest, Any], dict[str, Any]] = field(default=lambda request, obj: {})
 
 
@@ -305,14 +305,22 @@ class MediaAdminViews:
             form = form_class(instance=obj, user=request.user)
 
         filesize = None
-        media_file = config.get_file_for_size(obj)
-        if media_file:
+        file_missing = True
+        for media_file in config.get_files_for_size(obj):
+            if not media_file:
+                continue
             try:
                 filesize = media_file.size
-            except OSError:
-                pass
+            except FileNotFoundError:
+                continue
+            except Exception:
+                # Storage backends have their own transport and permission errors.
+                logger.warning("Could not read file size for %s pk=%s", obj._meta.label, obj.pk, exc_info=True)
+            file_missing = False
+            if filesize is not None:
+                break
 
-        if not filesize:
+        if file_missing:
             messages.error(
                 request,
                 config.file_missing_message,
@@ -322,6 +330,7 @@ class MediaAdminViews:
         context = {
             config.singular_context_name: obj,
             "filesize": filesize,
+            "file_missing": file_missing,
             "form": form,
             "user_can_delete": config.permission_policy.user_has_permission_for_instance(request.user, "delete", obj),
         }
