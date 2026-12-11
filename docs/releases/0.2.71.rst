@@ -150,7 +150,9 @@ Fixes
 
 - Social previews and newsletter teasers now use overview text when the search
   description contains only whitespace. Line breaks and list items separate
-  words, and inline formatting within a word preserves its spelling.
+  words, and inline formatting within a word preserves its spelling. A
+  paragraph with long runs of unclosed tags is left out of the teaser, as
+  Django's ``strip_tags`` guard did before.
 
 - ``sync_renditions`` preserves a shared file when retiring an obsolete
   rendition, even when the remaining reference belongs to an unselected image.

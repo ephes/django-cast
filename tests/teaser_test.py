@@ -38,3 +38,34 @@ def test_blank_description_uses_word_boundaries_in_the_overview(blog):
     post = PostFactory(parent=blog, title="Overview", search_description="  ", body=json.dumps(body))
 
     assert post_teaser(post) == "Eins Zwei Podcast Tom & Jerry " + " ".join(f"word{i}" for i in range(54)) + "…"
+
+
+@pytest.mark.django_db
+def test_overview_teaser_skips_markup_with_long_unclosed_tag_runs(blog, monkeypatch):
+    from cast import teaser
+
+    fed = []
+
+    class Spy(teaser._TeaserText):
+        def feed(self, data: str) -> None:
+            fed.append(data)
+            super().feed(data)
+
+    monkeypatch.setattr(teaser, "_TeaserText", Spy)
+    flood = "<a" * 600 + "x" * 1000
+    paragraphs = [{"type": "paragraph", "value": f"<p>{flood}</p>"}, {"type": "paragraph", "value": "<p>Kept</p>"}]
+    body = [{"type": "overview", "value": paragraphs}]
+    post = PostFactory(parent=blog, title="Overview", search_description="", body=json.dumps(body))
+
+    assert post_teaser(post) == "Kept"
+    assert fed == ["<p>Kept</p>"]  # the flood never reaches HTMLParser
+
+
+@pytest.mark.django_db
+def test_search_element_separates_words(blog):
+    body = [
+        {"type": "overview", "value": [{"type": "paragraph", "value": "<div>Before<search>Find</search>After</div>"}]}
+    ]
+    post = PostFactory(parent=blog, title="Overview", search_description="", body=json.dumps(body))
+
+    assert post_teaser(post) == "Before Find After"

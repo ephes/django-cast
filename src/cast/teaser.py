@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from html.parser import HTMLParser
 from typing import TYPE_CHECKING
 
@@ -13,8 +14,16 @@ if TYPE_CHECKING:
 TEASER_WORDS = 60
 _BLOCK_TAGS = frozenset(
     "address article aside blockquote br caption dd details div dl dt fieldset figcaption figure footer form "
-    "h1 h2 h3 h4 h5 h6 header hgroup hr li main nav ol p pre section summary table td th tr ul".split()
+    "h1 h2 h3 h4 h5 h6 header hgroup hr li main menu nav ol p pre search section summary table td th tr ul".split()
 )
+# The guard Django's strip_tags applies against CVE-2025-32873: long runs of unclosed tags make
+# HTMLParser quadratic, so such markup is not parsed at all.
+_LONG_OPEN_TAG = re.compile(r"<[a-zA-Z][^>]{1000,}")
+_MAX_OPEN_TAGS = 50
+
+
+def _suspicious(markup: str) -> bool:
+    return any(match.group().count("<") >= _MAX_OPEN_TAGS for match in _LONG_OPEN_TAG.finditer(markup))
 
 
 class _TeaserText(HTMLParser):
@@ -50,8 +59,11 @@ def post_teaser(post: Post) -> str:
             continue
         for block in section.value:
             if block.block_type == "paragraph":
+                markup = str(block.value)
+                if _suspicious(markup):
+                    continue
                 parser = _TeaserText()
-                parser.feed(str(block.value))
+                parser.feed(markup)
                 parser.close()
                 paragraphs.append("".join(parser.parts))
     return Truncator(" ".join(" ".join(paragraphs).split())).words(TEASER_WORDS)
