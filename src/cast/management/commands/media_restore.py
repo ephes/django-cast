@@ -36,7 +36,9 @@ class Command(BaseCommand):
         )
         self.stdout.write("")
         if dry_run:
-            self.stdout.write(f"planned={result.planned} unchanged={result.unchanged} errors={result.errors}")
+            self.stdout.write(
+                f"planned={result.planned} unchanged={result.unchanged} errors={result.errors} skipped_links={result.skipped_links}"
+            )
         else:
             self.stdout.write(result.summary())
         if result.errors:

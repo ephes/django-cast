@@ -53,14 +53,24 @@ existing pair, including while reading both files. A concurrent command that
 needs the lock during that comparison can report a conflict on an unrelated
 path.
 
-When copying, both commands report ``copied``, ``refreshed``, ``unchanged`` and ``errors``
+When copying, both commands report ``copied``, ``refreshed``, ``unchanged``, ``errors`` and ``skipped_links``
 counts and continue processing independent paths after a file error.
 ``media_restore --dry-run`` copies nothing and reports ``planned``,
-``unchanged`` and ``errors`` instead: ``planned`` counts readable backup files
+``unchanged``, ``errors`` and ``skipped_links`` instead: ``planned`` counts readable backup files
 missing in production, each path once. Any failed
 path causes a nonzero command exit, including default backup and restore.
 Successful sibling copies remain available. Restore still copies missing paths
 only and never overwrites existing production files.
+
+For a local filesystem source, both commands start at the configured storage
+root, which may itself be a symbolic link. Below it they skip linked files and
+entire linked directories, including links pointing back into the media tree.
+Each skipped entry appears on stderr and increments ``skipped_links`` once in
+the summary, including during preview and refresh. To include media kept in a
+linked directory, back up its real location separately. Keep the directory
+layout stable during sync, especially on Windows and with custom filesystem
+storage methods, which check path components before calling the backend.
+On Windows all reparse points are skipped, including cloud placeholders.
 
 Storage inventories must list direct child names, never absolute paths, parent
 components, embedded separators, drive syntax or NULs. Unicode child names are

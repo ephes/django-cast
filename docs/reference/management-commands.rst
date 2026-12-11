@@ -381,6 +381,10 @@ Copy all media files from production storage to backup storage. By default
 only files not already present in the backup are copied; a file that exists
 under the same path in both storages is never read or compared.
 
+Backup skips symlinks below a local production storage root and reports
+their paths and the ``skipped_links`` count, including with ``--dry-run``
+and ``--refresh-changed``. See :doc:`/operations/backup`.
+
 Every missing-object copy must be saved under exactly the requested key.
 A backend returning a generated name makes the copy fail; only that newly saved
 alternate is removed. An object created concurrently at the requested path is
@@ -401,7 +405,7 @@ Options:
 ``--dry-run``
     Preview missing copies. Combine with ``--refresh-changed`` to preview
     replacements too. The summary reports ``planned_copy``, ``planned_refresh``,
-    ``unchanged`` and ``errors``. See :doc:`../operations/backup` for counts and exit status.
+    ``unchanged``, ``errors`` and ``skipped_links``. See :doc:`../operations/backup` for counts and exit status.
 
 ``--refresh-changed``
     Also compare every file that exists in both storages. Outside a dry run,
@@ -470,7 +474,7 @@ Options:
     manually.
 
     In write mode the command prints
-    ``copied=<n> refreshed=<n> unchanged=<n> errors=<n>``. A path that cannot be
+    ``copied=<n> refreshed=<n> unchanged=<n> errors=<n> skipped_links=<n>``. A path that cannot be
     checked, copied, compared or refreshed does not stop the run, but the
     command then exits with ``CommandError`` (a non-zero exit status). Without
     the option failed paths are also reported and processing continues.
@@ -495,7 +499,8 @@ media_restore
 Restore media files from backup storage to production storage. Only files
 not already present in production are copied. ``media_restore`` never
 overwrites an existing production file, so it has no ``--refresh-changed``
-option.
+option. A local backup source skips and reports links below its configured
+root in both preview and restore. The summary includes ``skipped_links``.
 
 .. code-block:: bash
 

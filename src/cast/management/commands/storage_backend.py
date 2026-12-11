@@ -16,10 +16,11 @@ from typing import Any
 from uuid import uuid4
 
 from django.core.files import File, locks
-from django.core.files.storage import InvalidStorageError, Storage, storages
+from django.core.files.storage import FileSystemStorage, InvalidStorageError, Storage, storages
 from django.core.management.base import CommandError
 
 from ...utils import StorageInventoryError, storage_walk_paths
+from ._local_media_source import LocalMediaSource
 
 logger = logging.getLogger(__name__)
 
@@ -168,9 +169,13 @@ class SyncResult:
     errors: int = 0
     planned: int = 0
     planned_refresh: int = 0
+    skipped_links: int = 0
 
     def summary(self) -> str:
-        return f"copied={self.copied} refreshed={self.refreshed} unchanged={self.unchanged} errors={self.errors}"
+        return (
+            f"copied={self.copied} refreshed={self.refreshed} unchanged={self.unchanged} errors={self.errors} "
+            f"skipped_links={self.skipped_links}"
+        )
 
 
 def temporary_refresh_path(path: str) -> str:
@@ -215,6 +220,8 @@ def is_transparently_decoded(storage: Storage, stream: Any) -> bool:
     django-storages' S3 files (``obj``) decode only on storages with ``gzip``
     enabled; Google Cloud files (``blob``) are always decoded on download.
     """
+    if isinstance(storage, LocalMediaSource):
+        storage = storage.storage
     if has_gzip_encoding(getattr(stream, "blob", None)):
         return True
     return getattr(storage, "gzip", False) is True and has_gzip_encoding(getattr(stream, "obj", None))
@@ -503,6 +510,18 @@ def sync_media_files(
     counted as an error, and the remaining paths are still processed.
     """
     result = SyncResult()
+    reported_links: set[str] = set()
+
+    def report_link(path: str) -> None:
+        # Queued descendants of a directory that became a link report the same ancestor.
+        if path in reported_links:
+            return
+        reported_links.add(path)
+        result.skipped_links += 1
+        report_sync_message(f"skipped linked media source {path}", report_error)
+
+    if isinstance(source_storage, FileSystemStorage):
+        source_storage = LocalMediaSource(source_storage, report_link)
     planned_paths: set[str] = set()
     # The preview also reports backend-specific listdir failures with its partial counts.
     inventory_error = Exception if dry_run else StorageInventoryError

@@ -49,7 +49,7 @@ class Command(BaseCommand):
         if dry_run:
             self.stdout.write(
                 f"planned_copy={result.planned} planned_refresh={result.planned_refresh} "
-                f"unchanged={result.unchanged} errors={result.errors}"
+                f"unchanged={result.unchanged} errors={result.errors} skipped_links={result.skipped_links}"
             )
             if result.errors:
                 raise CommandError("Backup preview incomplete; see the errors above.")
