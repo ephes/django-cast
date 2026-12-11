@@ -496,6 +496,8 @@ def selected_media_keys(keys: Sequence[str]) -> tuple[str, ...]:
     # Validate the entire selection before any storage access, including for call_command().
     if isinstance(keys, str):
         keys = (keys,)
+    if not isinstance(keys, (list, tuple)):
+        raise CommandError("--key requires storage key strings")
     for key in keys:
         if not isinstance(key, str):
             raise CommandError("--key requires a storage key string")
@@ -504,7 +506,8 @@ def selected_media_keys(keys: Sequence[str]) -> tuple[str, ...]:
                 validate_storage_component(component)
         except StorageInventoryError as exc:
             raise CommandError(f"Invalid --key {key!r}: {exc}") from exc
-        if is_media_staging_key(key):
+        # Case-insensitive, because a local backup may resolve a case alias to a staging file.
+        if is_media_staging_key(key.lower()):
             raise CommandError(f"Reserved media staging key: {key!r}")
     return tuple(dict.fromkeys(keys))
 

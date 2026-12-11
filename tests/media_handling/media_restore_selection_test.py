@@ -90,3 +90,21 @@ def test_restore_selected_local_files(tmp_path, mocker):
     assert "linked backup path: file-link" in errors.getvalue()
     assert "not a regular backup file" in errors.getvalue()
     assert target._files == {"good": b"good"}
+
+
+@pytest.mark.parametrize("key", [17, "A.DJANGO-CAST-REFRESH-" + "0" * 32 + ".TMP"])
+def test_restore_rejects_selection_before_resolving_storages(mocker, key):
+    storages = mocker.patch(STORAGE_PAIR, side_effect=AssertionError("storages resolved"))
+    with pytest.raises(CommandError, match="--key|Reserved"):
+        call_command("media_restore", key=key)
+    storages.assert_not_called()
+
+
+def test_local_source_refuses_a_fifo_without_blocking(tmp_path):
+    import os
+
+    from cast.management.commands._local_media_source import LocalMediaSource
+
+    os.mkfifo(tmp_path / "episode")
+    with pytest.raises(OSError, match="non-regular"):
+        LocalMediaSource(FileSystemStorage(location=tmp_path), pytest.fail).open("episode")

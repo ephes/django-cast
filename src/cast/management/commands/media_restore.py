@@ -5,7 +5,7 @@ from typing import Any
 from django.core.files.storage import Storage
 from django.core.management.base import BaseCommand, CommandError
 
-from .storage_backend import SyncResult, get_production_and_backup_storage, sync_media_files
+from .storage_backend import SyncResult, get_production_and_backup_storage, selected_media_keys, sync_media_files
 
 
 class Command(BaseCommand):
@@ -38,8 +38,10 @@ class Command(BaseCommand):
 
     def handle(self, *args: Any, **options: Any) -> None:
         dry_run = options["dry_run"]
+        # Reject an invalid selection before any storage backend is initialized.
+        keys = None if options["key"] is None else selected_media_keys(options["key"])
         result = self.restore_media_files(
-            *get_production_and_backup_storage(), keys=options["key"], dry_run=dry_run, report_error=self.stderr.write
+            *get_production_and_backup_storage(), keys=keys, dry_run=dry_run, report_error=self.stderr.write
         )
         self.stdout.write("")
         if dry_run:
