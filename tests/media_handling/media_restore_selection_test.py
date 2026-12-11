@@ -114,20 +114,24 @@ def test_local_source_refuses_a_fifo_without_blocking(tmp_path, custom):
 
     fifo = tmp_path / "episode"
     os.mkfifo(fifo)
+    storage = (SiteStorage if custom else FileSystemStorage)(location=tmp_path)
+    errors = []
 
-    def release_blocked_reader():
-        # Bounds a regression: a reader blocked in open() is released by a writer.
+    def attempt():
+        try:
+            LocalMediaSource(storage, pytest.fail).open("episode")
+        except OSError as exc:
+            errors.append(exc)
+
+    # A hard bound: a regression blocks in open(), which the join timeout detects.
+    reader = threading.Thread(target=attempt, daemon=True)
+    reader.start()
+    reader.join(10)
+    if reader.is_alive():
         with contextlib.suppress(OSError):
             os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
-
-    timer = threading.Timer(5, release_blocked_reader)
-    timer.start()
-    try:
-        storage = (SiteStorage if custom else FileSystemStorage)(location=tmp_path)
-        with pytest.raises(OSError, match="non-regular"):
-            LocalMediaSource(storage, pytest.fail).open("episode")
-    finally:
-        timer.cancel()
+        pytest.fail("opening a FIFO blocked")
+    assert len(errors) == 1 and "non-regular" in str(errors[0])
 
 
 @pytest.mark.parametrize("alias", ["GOOD", "Good"])

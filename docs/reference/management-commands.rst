@@ -514,8 +514,10 @@ an error and makes the command exit nonzero.
 Use ``--key PATH`` to select a single backup file by its exact storage-relative
 name. Repeat the option for multiple files. Duplicate keys count once.
 The command checks every key's syntax and rejects reserved staging names before
-processing the selection. It accesses selected keys directly, without listing
-directories. On a filesystem backup, each selected key must name a regular file.
+processing the selection. It accesses selected keys directly instead of walking
+the whole backup. On a filesystem backup it reads the parent directories along
+each selected path to match the exact entry names (the command needs read
+permission on them), and each selected key must name a regular file.
 A link at the file or in a parent directory below the backup root is an error.
 A missing backup key counts as an error even if production has
 the file. Other valid keys are still processed.

@@ -68,7 +68,8 @@ Features
 
 - Use ``media_restore --dry-run`` to count readable backup files missing in
   production before restoring them. Add ``--key PATH`` to preview or restore
-  a specific file. Repeat the option to select several files without listing the backup.
+  a specific file. Repeat the option to select several files without walking the
+  whole backup; a filesystem backup only reads the parent directories of each selected path.
 
 - Retry individual videos with ``recalc_video_posters --video ID``. Repeat the
   option to select several videos. Unknown IDs stop the run before publication.
