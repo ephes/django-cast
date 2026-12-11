@@ -80,11 +80,13 @@ def test_restore_selected_local_files(tmp_path, mocker):
     (root / "good").write_bytes(b"good")
     (root / "directory").mkdir()
     (root / "link").symlink_to(tmp_path, target_is_directory=True)
+    (root / "file-link").symlink_to(root / "good")
     target = StubOverwriteStorage()
     mocker.patch(STORAGE_PAIR, return_value=(target, FileSystemStorage(location=root)))
     errors = StringIO()
-    with pytest.raises(CommandError, match=r"2 path\(s\)"):
-        call_command("media_restore", key=["link/other", "directory", "good"], stderr=errors)
-    assert "linked backup path" in errors.getvalue()
+    with pytest.raises(CommandError, match=r"3 path\(s\)"):
+        call_command("media_restore", key=["link/other", "file-link", "directory", "good"], stderr=errors)
+    assert "linked backup path: link/other" in errors.getvalue()
+    assert "linked backup path: file-link" in errors.getvalue()
     assert "not a regular backup file" in errors.getvalue()
     assert target._files == {"good": b"good"}

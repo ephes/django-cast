@@ -511,7 +511,9 @@ Use ``--key PATH`` to select a single backup file by its exact storage-relative
 name. Repeat the option for multiple files. Duplicate keys count once.
 The command checks every key's syntax and rejects reserved staging names before
 processing the selection. It accesses selected keys directly, without listing
-directories. A missing backup key counts as an error even if production has
+directories. On a filesystem backup, each selected key must name a regular file.
+A link at the file or in a parent directory below the backup root is an error.
+A missing backup key counts as an error even if production has
 the file. Other valid keys are still processed.
 
 Without a selection, the dry run lists the backup and checks which files exist in production. It
