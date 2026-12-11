@@ -42,9 +42,11 @@ class LocalMediaSource(Storage):
 
     def _stock(self, *names: str) -> bool:
         # Check what is bound to the instance, so per-instance overrides keep their behaviour.
+        bound = [getattr(self.storage, name, None) for name in names]
         return all(
-            getattr(getattr(self.storage, name, None), "__func__", None) is getattr(FileSystemStorage, name)
-            for name in names
+            getattr(method, "__func__", None) is getattr(FileSystemStorage, name)
+            and getattr(method, "__self__", None) is self.storage
+            for name, method in zip(names, bound)
         )
 
     def _standard_paths(self) -> bool:

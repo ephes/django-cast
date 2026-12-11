@@ -761,7 +761,7 @@ def test_sync_counts_a_linked_ancestor_once(tmp_path, mocker):
     original = LocalMediaSource._listdir
 
     def listdir(self, path):
-        if path == "queued/a":
+        if path in {"queued/a", "queued/b"} and not (root / "queued").is_symlink():
             (root / "queued" / "a").rmdir()
             (root / "queued" / "b").rmdir()
             (root / "queued").rmdir()
@@ -773,3 +773,17 @@ def test_sync_counts_a_linked_ancestor_once(tmp_path, mocker):
     result = sync_media_files(FileSystemStorage(location=root), StubOverwriteStorage(), report_error=messages.append)
     assert (result.skipped_links, result.errors) == (1, 0)
     assert messages == ["skipped linked media source queued"]
+
+
+def test_local_source_ignores_stock_methods_bound_to_another_storage(tmp_path):
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands._local_media_source import LocalMediaSource
+
+    for name, data in (("selected", b"selected"), ("other", b"other")):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "episode").write_bytes(data)
+    storage = FileSystemStorage(location=tmp_path / "selected")
+    storage._open = FileSystemStorage(location=tmp_path / "other")._open
+    with LocalMediaSource(storage, pytest.fail).open("episode") as handle:
+        assert handle.read() == b"other"
