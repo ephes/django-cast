@@ -510,8 +510,13 @@ def sync_media_files(
     counted as an error, and the remaining paths are still processed.
     """
     result = SyncResult()
+    reported_links: set[str] = set()
 
     def report_link(path: str) -> None:
+        # Queued descendants of a directory that became a link report the same ancestor.
+        if path in reported_links:
+            return
+        reported_links.add(path)
         result.skipped_links += 1
         report_sync_message(f"skipped linked media source {path}", report_error)
 

@@ -702,3 +702,74 @@ def test_local_source_missing_directory_reports_partial_inventory(tmp_path, mock
     result = sync_media_files(source, StubOverwriteStorage(), report_error=errors.append)
     assert result.errors == 1
     assert "incomplete storage inventory" in errors[0]
+
+
+def test_local_source_uses_storage_methods_bound_to_the_instance(tmp_path):
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands._local_media_source import LocalMediaSource
+
+    (tmp_path / "episode").write_bytes(b"on disk")
+    storage = FileSystemStorage(location=tmp_path)
+    storage.open = lambda name, mode="rb": ContentFile(b"from backend", name=name)
+    storage.size = lambda name: 12
+    source = LocalMediaSource(storage, pytest.fail)
+    with source.open("episode") as handle:
+        assert handle.read() == b"from backend"
+    assert source.size("episode") == 12
+
+
+def test_local_source_fallback_keeps_a_file_that_vanished_after_listing(tmp_path):
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands._local_media_source import LocalMediaSource
+
+    class SiteStorage(FileSystemStorage):
+        def listdir(self, path):
+            listing = super().listdir(path)
+            (tmp_path / "gone").unlink()
+            return listing
+
+    (tmp_path / "gone").touch()
+    (tmp_path / "kept").touch()
+    dirs, files = LocalMediaSource(SiteStorage(location=tmp_path), pytest.fail).listdir("")
+    assert (dirs, sorted(files)) == ([], ["gone", "kept"])
+
+
+def test_local_source_missing_queued_directory_is_an_incomplete_inventory(tmp_path):
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands._local_media_source import LocalMediaSource
+    from cast.utils import StorageInventoryError
+
+    with pytest.raises(StorageInventoryError, match="could not list local media directory"):
+        LocalMediaSource(FileSystemStorage(location=tmp_path), pytest.fail).listdir("missing/child")
+
+
+def test_sync_counts_a_linked_ancestor_once(tmp_path, mocker):
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands._local_media_source import LocalMediaSource
+    from cast.management.commands.storage_backend import sync_media_files
+
+    root = tmp_path / "source"
+    for name in ("a", "b"):
+        (root / "queued" / name).mkdir(parents=True)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    original = LocalMediaSource._listdir
+
+    def listdir(self, path):
+        if path == "queued/a":
+            (root / "queued" / "a").rmdir()
+            (root / "queued" / "b").rmdir()
+            (root / "queued").rmdir()
+            (root / "queued").symlink_to(outside, target_is_directory=True)
+        return original(self, path)
+
+    mocker.patch.object(LocalMediaSource, "_listdir", autospec=True, side_effect=listdir)
+    messages = []
+    result = sync_media_files(FileSystemStorage(location=root), StubOverwriteStorage(), report_error=messages.append)
+    assert (result.skipped_links, result.errors) == (1, 0)
+    assert messages == ["skipped linked media source queued"]

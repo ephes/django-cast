@@ -40,8 +40,15 @@ class LocalMediaSource(Storage):
                 stack.callback(os.close, directory)
             yield directory
 
+    def _stock(self, *names: str) -> bool:
+        # Check what is bound to the instance, so per-instance overrides keep their behaviour.
+        return all(
+            getattr(getattr(self.storage, name, None), "__func__", None) is getattr(FileSystemStorage, name)
+            for name in names
+        )
+
     def _standard_paths(self) -> bool:
-        return os.name == "posix" and type(self.storage).path is FileSystemStorage.path
+        return os.name == "posix" and self._stock("path")
 
     def listdir(self, path: str) -> tuple[list[str], list[str]]:
         try:
@@ -58,7 +65,7 @@ class LocalMediaSource(Storage):
             raise StorageInventoryError(f"could not list local media directory {path!r}: {exc}") from exc
 
     def _listdir(self, path: str) -> tuple[list[str], list[str]]:
-        if self._standard_paths() and type(self.storage).listdir is FileSystemStorage.listdir:
+        if self._standard_paths() and self._stock("listdir"):
             with self._directory(PurePosixPath(path).parts) as directory, os.scandir(directory) as entries:
                 dirs, files = [], []
                 for entry in entries:
@@ -77,7 +84,11 @@ class LocalMediaSource(Storage):
         def keep(name: str) -> bool:
             validate_storage_component(name)
             key = str(PurePosixPath(path, name))
-            if is_directory_link(self.storage.path(key)):
+            try:
+                linked = is_directory_link(self.storage.path(key))
+            except FileNotFoundError:
+                return True  # Vanished after listing: its own copy step reports it.
+            if linked:
                 self.report_link(key)
                 return False
             return True
@@ -85,7 +96,7 @@ class LocalMediaSource(Storage):
         return [name for name in dirs if keep(name)], [name for name in files if keep(name)]
 
     def size(self, name: str) -> int:
-        if self._standard_paths() and type(self.storage).size is FileSystemStorage.size:
+        if self._standard_paths() and self._stock("size"):
             *parents, leaf = PurePosixPath(name).parts
             with self._directory(tuple(parents)) as directory:
                 info = os.stat(leaf, dir_fd=directory, follow_symlinks=False)
@@ -96,11 +107,7 @@ class LocalMediaSource(Storage):
         return self.storage.size(name)
 
     def _open(self, name: str, mode: str = "rb") -> File:
-        if (
-            self._standard_paths()
-            and type(self.storage).open is FileSystemStorage.open
-            and getattr(type(self.storage), "_open") is getattr(FileSystemStorage, "_open")
-        ):
+        if self._standard_paths() and self._stock("open", "_open"):
             *parents, leaf = PurePosixPath(name).parts
             with self._directory(tuple(parents)) as directory:
 
