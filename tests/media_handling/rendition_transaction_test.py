@@ -537,3 +537,30 @@ def test_rendition_writer_loads_only_requested_specs(disk_image):
     assert storage.exists(broken.file.name)
     assert storage.exists(disk_image.renditions.get(filter_spec="height-1").file.name)
     assert disk_image.renditions.count() == 34
+
+
+@pytest.mark.django_db
+def test_sync_retirement_rechecks_file_references_after_commit(
+    post, disk_image, mocker, django_capture_on_commit_callbacks
+):
+    post.images.add(disk_image)
+    old = disk_image.get_rendition("width-1")
+    disk_image.get_rendition("width-1|srgb")
+    old_bytes = Path(old.file.path).read_bytes()
+    mocker.patch(
+        "cast.management.commands.sync_renditions.get_obsolete_and_missing_rendition_strings",
+        return_value=({old.pk}, {}),
+    )
+    with django_capture_on_commit_callbacks() as callbacks:
+        call_command("sync_renditions", post_slug=post.slug)
+    assert not Rendition.objects.filter(pk=old.pk).exists()
+    # A rendition that starts using the file before the cleanup runs keeps it.
+    other = Image.objects.create(title="Late reference", file=disk_image.file.name, collection=disk_image.collection)
+    late = other.renditions.create(filter_spec="width-1", file=old.file.name, width=1, height=1)
+    for callback in callbacks:
+        callback()
+    assert Path(late.file.path).read_bytes() == old_bytes
+    late.delete()
+    for callback in callbacks:
+        callback()
+    assert not old.file.storage.exists(old.file.name)

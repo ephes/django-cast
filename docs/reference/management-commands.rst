@@ -243,10 +243,10 @@ the primary therefore serves the discovery scan as well as the repairs.
 It loads images in batches, preserving every role of a shared image. Before it deletes an obsolete rendition, it rechecks
 the source and the exact verified replacement on the writer database.
 A changed pair is reported as a conflict and its old rendition is retained.
-Rerun the command to reconcile the current files. If any other rendition on the writer database
-uses the same stored filename, the command removes only the obsolete row and
-its cache entry. This preserves files used outside the selected post or blog.
-Removing the last reference also triggers Wagtail's usual file cleanup.
+Rerun the command to reconcile the current files. Retiring a rendition
+removes its database row and cache entry. After the writer database commits,
+the command deletes the stored file only if no rendition on that database uses
+the filename then. This preserves files used outside the selected post or blog.
 
 Run this as a one-off migration step after a deployment that changes rendition
 specifications or policy; it is not required for every normal application

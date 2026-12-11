@@ -1,6 +1,7 @@
 from argparse import ArgumentParser, RawTextHelpFormatter
 from collections import defaultdict
 from collections.abc import Iterator
+from functools import partial
 from typing import Any, NamedTuple
 
 from django.core.files.storage import Storage
@@ -210,11 +211,14 @@ By default all posts are synced.
                         continue
                     # Cache invalidation uses the image. Keep it on the locked writer row.
                     old_row.image = current
-                    if renditions.filter(file=old.name).exclude(pk=old.pk).exists():
-                        # Wagtail's post_delete would delete the file still used by another row.
-                        renditions.filter(pk=old.pk)._raw_delete(using)
-                        old_row.purge_from_cache()
-                    else:
-                        old_row.delete(using=using)
+                    # Wagtail's post_delete would schedule the file removal on the default
+                    # connection without rechecking other rows. Remove only the row, then
+                    # delete the file after the writer commits if no rendition uses it then.
+                    renditions.filter(pk=old.pk)._raw_delete(using)
+                    old_row.purge_from_cache()
+                    transaction.on_commit(
+                        partial(discard_unreferenced_rendition_files, [(old_row.file.storage, old.name)], using=using),
+                        using=using,
+                    )
         if conflicts:
             raise CommandError(f"{conflicts} rendition retirement conflict(s). Rerun sync_renditions.")
