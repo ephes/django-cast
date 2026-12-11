@@ -488,8 +488,9 @@ For backup, restore, and replacement, a backend must return the requested stagin
 key, allowing Django's relative-path normalization and an alphanumeric rename
 before ``.tmp`` or before the full compound extension. Publication reports any
 other receipt as an error, leaves that key untouched, and attempts to clean up
-the requested stage. Reserved source keys are skipped in every sync mode and
-reported by name. They remain on the source storage. Similar names outside this
+the requested stage. Reserved source keys are skipped and reported by name whenever a command walks
+the whole storage; ``media_restore --key`` rejects a reserved key in any letter
+case before it initializes the storages. They remain on the source storage. Similar names outside this
 precise pattern remain ordinary media. Inspect reported leftovers before
 removing them manually.
 
@@ -499,15 +500,29 @@ media_restore
 Restore media files from backup storage to production storage. Only files
 not already present in production are copied. ``media_restore`` never
 overwrites an existing production file, so it has no ``--refresh-changed``
-option. A local backup source skips and reports links below its configured
-root in both preview and restore. The summary includes ``skipped_links``.
+option. When it walks the whole backup, a local backup source skips and reports
+links below its configured root in both preview and restore, and the summary
+includes ``skipped_links``. With ``--key``, a selected path that is a link, has
+a linked parent, is not a regular file or is missing (exact spelling) counts as
+an error and makes the command exit nonzero.
 
 .. code-block:: bash
 
     python manage.py media_restore --dry-run
     python manage.py media_restore
 
-The dry run lists the backup and checks which files exist in production. It
+Use ``--key PATH`` to select a single backup file by its exact storage-relative
+name. Repeat the option for multiple files. Duplicate keys count once.
+The command checks every key's syntax and rejects reserved staging names before
+processing the selection. It accesses selected keys directly instead of walking
+the whole backup. On a filesystem backup it reads the parent directories along
+each selected path to match the exact entry names (the command needs read
+permission on them), and each selected key must name a regular file.
+A link at the file or in a parent directory below the backup root is an error.
+A missing backup key counts as an error even if production has
+the file. Other valid keys are still processed.
+
+Without a selection, the dry run lists the backup and checks which files exist in production. It
 reads each missing file from backup to verify readability and counts it as
 ``planned``. Existing files count as ``unchanged``. Reserved staging keys are
 skipped. Neither storage is modified. An incomplete listing or a failed check

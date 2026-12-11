@@ -114,8 +114,19 @@ class LocalMediaSource(Storage):
             with self._directory(tuple(parents)) as directory:
 
                 def opener(filename: str, flags: int) -> int:
-                    return os.open(filename, flags | os.O_NOFOLLOW, dir_fd=directory)
+                    # Non-blocking, so a FIFO swapped in after listing cannot hang the open.
+                    fd = os.open(filename, flags | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                    try:
+                        if not stat.S_ISREG(os.fstat(fd).st_mode):
+                            raise OSError(f"refused non-regular media source {name}")
+                        os.set_blocking(fd, True)
+                    except BaseException:
+                        os.close(fd)
+                        raise
+                    return fd
 
                 return File(open(leaf, "rb", opener=opener), name=name)
         self._checked_path(name)
+        if not stat.S_ISREG(os.stat(self.storage.path(name)).st_mode):
+            raise OSError(f"refused non-regular media source {name}")
         return self.storage.open(name, mode)

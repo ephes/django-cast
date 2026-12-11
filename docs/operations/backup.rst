@@ -63,7 +63,7 @@ Successful sibling copies remain available. Restore still copies missing paths
 only and never overwrites existing production files.
 
 For a local filesystem source, both commands start at the configured storage
-root, which may itself be a symbolic link. Below it they skip linked files and
+root, which may itself be a symbolic link. When they walk the whole storage, they skip linked files and
 entire linked directories, including links pointing back into the media tree.
 Each skipped entry appears on stderr and increments ``skipped_links`` once in
 the summary, including during preview and refresh. To include media kept in a
@@ -71,6 +71,19 @@ linked directory, back up its real location separately. Keep the directory
 layout stable during sync, especially on Windows and with custom filesystem
 storage methods, which check path components before calling the backend.
 On Windows all reparse points are skipped, including cloud placeholders.
+
+To recover one missing episode, use its exact storage key for both commands:
+
+.. code-block:: bash
+
+    python manage.py media_restore --dry-run --key 'cast_audio/episode-42.mp3'
+    python manage.py media_restore --key 'cast_audio/episode-42.mp3'
+
+The preview reports ``planned=1`` when the backup is readable and the production
+file is missing. Repeat ``--key`` to select more files in the same run. A
+selected key must name a regular backup file: a link in the key's path, a
+missing key or a reserved staging key (in any letter case) counts as an error
+and makes the command exit nonzero instead of increasing ``skipped_links``.
 
 Storage inventories must list direct child names, never absolute paths, parent
 components, embedded separators, drive syntax or NULs. Unicode child names are
