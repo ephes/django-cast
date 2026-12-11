@@ -11,6 +11,7 @@ from django.core.files.storage import FileSystemStorage, Storage
 from django.core.management.base import BaseCommand, CommandError
 from django.db import models, router
 from django.utils import timezone
+from wagtail.images import get_image_model
 from wagtail.images.models import Image, Rendition
 
 from ... import appsettings
@@ -88,6 +89,11 @@ def reference_aliases(model: type[models.Model]) -> list[str]:
     return list(dict.fromkeys((router.db_for_read(model), router.db_for_write(model))))
 
 
+def image_reference_models() -> tuple[type[models.Model], ...]:
+    configured = get_image_model()
+    return tuple(dict.fromkeys((Image, Rendition, configured, configured.get_rendition_model())))
+
+
 class Command(BaseCommand):
     help = (
         "show media files which are in the production storage backend, but not in database and optionally delete them "
@@ -157,12 +163,10 @@ class Command(BaseCommand):
 
     @staticmethod
     def get_image_paths() -> set[str]:
-        # Rendition reads may be routed apart from image reads and a read
-        # replica may lag, so renditions are read on their read and write
-        # databases: an extra reference only keeps a file.
-        paths = set(Image.objects.values_list("file", flat=True).iterator())
-        for alias in reference_aliases(Rendition):
-            paths.update(Rendition.objects.using(alias).values_list("file", flat=True).iterator())
+        paths: set[str] = set()
+        for model in image_reference_models():
+            for alias in reference_aliases(model):
+                paths.update(model._base_manager.using(alias).values_list("file", flat=True).iterator())
         return paths
 
     def get_models_paths(self) -> set[str]:
@@ -175,10 +179,10 @@ class Command(BaseCommand):
         # The last check before a deletion: a read replica may lag behind a
         # reference saved meanwhile.
         file_id = local_file_id(local_storage, path) if local_storage is not None else None
-        for model in (*apps.get_app_config("cast").get_models(), Image, Rendition):
+        for model in dict.fromkeys((*apps.get_app_config("cast").get_models(), *image_reference_models())):
             file_fields = [field.name for field in model._meta.get_fields() if isinstance(field, models.FileField)]
             for alias in reference_aliases(model):
-                manager = model._default_manager.db_manager(alias)
+                manager = model._base_manager.db_manager(alias)
                 if local_storage is None:
                     if any(manager.filter(**{name: path}).exists() for name in file_fields):
                         return True

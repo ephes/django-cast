@@ -148,6 +148,11 @@ Security and hardening
 Fixes
 ~~~~~
 
+- ``media_stale`` now preserves originals and renditions referenced by a
+  site's configured Wagtail image model as well as the standard tables.
+  The inventory queries each model once per distinct read or write database.
+  The final deletion check also sees references newly saved on the writer.
+
 - Social previews and newsletter teasers now use overview text when the search
   description contains only whitespace. Line breaks and list items separate
   words, and inline formatting within a word preserves its spelling. A
@@ -302,14 +307,6 @@ Fixes
 
 Internal
 ~~~~~~~~
-
-- ``media_stale`` collects Wagtail original and rendition file names in two
-  queries (three when renditions have a separate write database), eliminating
-  one query per image during the reference scan.
-  Renditions in the scan, and every model in the check right before
-  ``--delete`` removes a file, are read on the model's read database and, if
-  the router names a different one, on its write database, so a lagging read
-  replica cannot hide a reference.
 
 - ``just messages`` regenerates the German catalog and compiles
   ``django.mo``; ``just check-messages`` (part of ``just check``) fails when the
