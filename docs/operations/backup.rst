@@ -72,6 +72,16 @@ layout stable during sync, especially on Windows and with custom filesystem
 storage methods, which check path components before calling the backend.
 On Windows all reparse points are skipped, including cloud placeholders.
 
+To recover one missing episode, use its exact storage key for both commands:
+
+.. code-block:: bash
+
+    python manage.py media_restore --dry-run --key 'cast_audio/episode-42.mp3'
+    python manage.py media_restore --key 'cast_audio/episode-42.mp3'
+
+The preview reports ``planned=1`` when the backup is readable and the production
+file is missing. Repeat ``--key`` to select more files in the same run.
+
 Storage inventories must list direct child names, never absolute paths, parent
 components, embedded separators, drive syntax or NULs. Unicode child names are
 supported. Backup/restore refuse an unsafe listing before copying its files.

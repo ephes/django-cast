@@ -6,7 +6,7 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator, Iterator, Sequence
 from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass, field
 from io import BufferedReader, RawIOBase
@@ -19,7 +19,7 @@ from django.core.files import File, locks
 from django.core.files.storage import FileSystemStorage, InvalidStorageError, Storage, storages
 from django.core.management.base import CommandError
 
-from ...utils import StorageInventoryError, storage_walk_paths
+from ...utils import StorageInventoryError, is_directory_link, storage_walk_paths, validate_storage_component
 from ._local_media_source import LocalMediaSource
 
 logger = logging.getLogger(__name__)
@@ -492,10 +492,44 @@ def preview_media_file(
     planned_paths.add(path)
 
 
+def selected_media_keys(keys: Sequence[str]) -> tuple[str, ...]:
+    # Validate the entire selection before any storage access, including for call_command().
+    if isinstance(keys, str):
+        keys = (keys,)
+    for key in keys:
+        if not isinstance(key, str):
+            raise CommandError("--key requires a storage key string")
+        try:
+            for component in key.split("/"):
+                validate_storage_component(component)
+        except StorageInventoryError as exc:
+            raise CommandError(f"Invalid --key {key!r}: {exc}") from exc
+        if is_media_staging_key(key):
+            raise CommandError(f"Reserved media staging key: {key!r}")
+    return tuple(dict.fromkeys(keys))
+
+
+def check_selected_source(storage: Storage, key: str) -> None:
+    if isinstance(storage, LocalMediaSource):
+        # Reads still go through the wrapper's no-follow opens; check the key on the local storage itself.
+        storage = storage.storage
+    if isinstance(storage, FileSystemStorage):
+        # Direct lookup skips the inventory. Check each component below the configured root.
+        parts = key.split("/")
+        for depth in range(1, len(parts) + 1):
+            if is_directory_link(storage.path("/".join(parts[:depth]))):
+                raise ValueError(f"linked backup path: {key}")
+        if not os.path.isfile(storage.path(key)):
+            raise ValueError(f"not a regular backup file: {key}")
+    elif not storage.exists(key):
+        raise FileNotFoundError(f"backup key does not exist: {key}")
+
+
 def sync_media_files(
     source_storage: Storage,
     target_storage: Storage,
     *,
+    keys: Sequence[str] | None = None,
     refresh_changed: bool = False,
     dry_run: bool = False,
     report_error: Callable[[str], None] | None = None,
@@ -525,13 +559,16 @@ def sync_media_files(
     planned_paths: set[str] = set()
     # The preview also reports backend-specific listdir failures with its partial counts.
     inventory_error = Exception if dry_run else StorageInventoryError
+    paths = storage_walk_paths(source_storage) if keys is None else selected_media_keys(keys)
     try:
-        for num, path in enumerate(storage_walk_paths(source_storage)):
+        for num, path in enumerate(paths):
             if is_media_staging_key(path):
                 message = f"skipped reserved media staging key {path}; inspect and remove manually"
                 report_sync_message(message, report_error)
                 continue
             try:
+                if keys is not None:
+                    check_selected_source(source_storage, path)
                 if dry_run:
                     preview_media_file(source_storage, target_storage, path, refresh_changed, result, planned_paths)
                 else:

@@ -67,7 +67,8 @@ Features
   ``--refresh-changed`` to count the backup copies that would be replaced.
 
 - Use ``media_restore --dry-run`` to count readable backup files missing in
-  production before restoring them.
+  production before restoring them. Add ``--key PATH`` to preview or restore
+  a specific file. Repeat the option to select several files without listing the backup.
 
 - Retry individual videos with ``recalc_video_posters --video ID``. Repeat the
   option to select several videos. Unknown IDs stop the run before publication.
