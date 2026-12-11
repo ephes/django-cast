@@ -488,8 +488,9 @@ For backup, restore, and replacement, a backend must return the requested stagin
 key, allowing Django's relative-path normalization and an alphanumeric rename
 before ``.tmp`` or before the full compound extension. Publication reports any
 other receipt as an error, leaves that key untouched, and attempts to clean up
-the requested stage. Reserved source keys are skipped in every sync mode and
-reported by name. They remain on the source storage. Similar names outside this
+the requested stage. Reserved source keys are skipped and reported by name whenever a command walks
+the whole storage; ``media_restore --key`` rejects a reserved key in any letter
+case before it initializes the storages. They remain on the source storage. Similar names outside this
 precise pattern remain ordinary media. Inspect reported leftovers before
 removing them manually.
 
@@ -499,8 +500,11 @@ media_restore
 Restore media files from backup storage to production storage. Only files
 not already present in production are copied. ``media_restore`` never
 overwrites an existing production file, so it has no ``--refresh-changed``
-option. A local backup source skips and reports links below its configured
-root in both preview and restore. The summary includes ``skipped_links``.
+option. When it walks the whole backup, a local backup source skips and reports
+links below its configured root in both preview and restore, and the summary
+includes ``skipped_links``. With ``--key``, a selected path that is a link, has
+a linked parent, is not a regular file or is missing (exact spelling) counts as
+an error and makes the command exit nonzero.
 
 .. code-block:: bash
 

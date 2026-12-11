@@ -520,6 +520,10 @@ def check_selected_source(storage: Storage, key: str) -> None:
         # Direct lookup skips the inventory. Check each component below the configured root.
         parts = key.split("/")
         for depth in range(1, len(parts) + 1):
+            # The exact directory entry, so a case-insensitive filesystem cannot map an
+            # alias onto another name (for example a reserved staging file).
+            if parts[depth - 1] not in os.listdir(storage.path("/".join(parts[: depth - 1]))):
+                raise FileNotFoundError(f"backup key does not exist: {key}")
             if is_directory_link(storage.path("/".join(parts[:depth]))):
                 raise ValueError(f"linked backup path: {key}")
         if not os.path.isfile(storage.path(key)):

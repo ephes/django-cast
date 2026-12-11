@@ -1,5 +1,8 @@
 """A targeted restore addresses backup keys without enumerating either storage."""
 
+import contextlib
+import os
+import threading
 from io import StringIO
 
 import pytest
@@ -100,11 +103,42 @@ def test_restore_rejects_selection_before_resolving_storages(mocker, key):
     storages.assert_not_called()
 
 
-def test_local_source_refuses_a_fifo_without_blocking(tmp_path):
-    import os
-
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs POSIX FIFOs")
+@pytest.mark.parametrize("custom", [False, True])
+def test_local_source_refuses_a_fifo_without_blocking(tmp_path, custom):
     from cast.management.commands._local_media_source import LocalMediaSource
 
-    os.mkfifo(tmp_path / "episode")
-    with pytest.raises(OSError, match="non-regular"):
-        LocalMediaSource(FileSystemStorage(location=tmp_path), pytest.fail).open("episode")
+    class SiteStorage(FileSystemStorage):
+        def path(self, name):
+            return super().path(name)
+
+    fifo = tmp_path / "episode"
+    os.mkfifo(fifo)
+
+    def release_blocked_reader():
+        # Bounds a regression: a reader blocked in open() is released by a writer.
+        with contextlib.suppress(OSError):
+            os.close(os.open(fifo, os.O_WRONLY | os.O_NONBLOCK))
+
+    timer = threading.Timer(5, release_blocked_reader)
+    timer.start()
+    try:
+        storage = (SiteStorage if custom else FileSystemStorage)(location=tmp_path)
+        with pytest.raises(OSError, match="non-regular"):
+            LocalMediaSource(storage, pytest.fail).open("episode")
+    finally:
+        timer.cancel()
+
+
+@pytest.mark.parametrize("alias", ["GOOD", "Good"])
+def test_restore_requires_the_exact_local_entry_name(tmp_path, mocker, alias):
+    root = tmp_path / "backup"
+    root.mkdir()
+    (root / "good").write_bytes(b"good")
+    target = StubOverwriteStorage()
+    mocker.patch(STORAGE_PAIR, return_value=(target, FileSystemStorage(location=root)))
+    errors = StringIO()
+    with pytest.raises(CommandError, match=r"1 path\(s\)"):
+        call_command("media_restore", key=[alias], stderr=errors)
+    assert f"backup key does not exist: {alias}" in errors.getvalue()
+    assert not target._files

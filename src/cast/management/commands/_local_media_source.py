@@ -127,4 +127,6 @@ class LocalMediaSource(Storage):
 
                 return File(open(leaf, "rb", opener=opener), name=name)
         self._checked_path(name)
+        if not stat.S_ISREG(os.stat(self.storage.path(name)).st_mode):
+            raise OSError(f"refused non-regular media source {name}")
         return self.storage.open(name, mode)
