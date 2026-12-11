@@ -33,6 +33,11 @@ Media Backup/Restore
 Backup and restore are supported by the `media_backup` and `media_restore`
 :ref:`management commands <cast_management_commands>`.
 
+When both storage aliases use local filesystems, configure ``production`` and
+``backup`` with separate directories. Neither directory may contain the other,
+including through a symlink. Both commands check this before listing or
+reading any files, including previews and restores with ``--key``.
+
 ``media_backup`` only copies files that are missing in the backup. After
 replacing a file in place (``media_replace``), run
 ``media_backup --refresh-changed`` so the backup does not keep the old bytes

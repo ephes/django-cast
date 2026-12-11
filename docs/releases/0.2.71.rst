@@ -4,6 +4,10 @@
 Upgrade actions
 ~~~~~~~~~~~~~~~
 
+- Configure disjoint directories for local ``production`` and ``backup``
+  storages. Backup and restore now refuse identical or nested roots,
+  including paths that overlap through symlinks.
+
 - Check for intentionally linked media below local production and backup
   roots. ``media_backup`` and ``media_restore`` now skip those files and
   directories and report ``skipped_links``. Back up their real locations

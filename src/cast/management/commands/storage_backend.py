@@ -510,6 +510,18 @@ def check_selected_source(storage: Storage, key: str) -> None:
         raise FileNotFoundError(f"backup key does not exist: {key}")
 
 
+def _root_contains(root: Path, other: Path) -> bool:
+    if other.is_relative_to(root):
+        return True
+    # Spelling may differ on case-insensitive volumes. A destination (or
+    # some of its parents) may still need to be created on the first backup.
+    for directory in (other, *other.parents):
+        with suppress(FileNotFoundError):
+            if root.samefile(directory):
+                return True
+    return False
+
+
 def sync_media_files(
     source_storage: Storage,
     target_storage: Storage,
@@ -528,6 +540,12 @@ def sync_media_files(
     a path that cannot be checked, copied, compared or refreshed is reported and
     counted as an error, and the remaining paths are still processed.
     """
+    if isinstance(source_storage, FileSystemStorage) and isinstance(target_storage, FileSystemStorage):
+        source_root = Path(source_storage.path("")).resolve()
+        target_root = Path(target_storage.path("")).resolve()
+        if _root_contains(source_root, target_root) or _root_contains(target_root, source_root):
+            raise CommandError("Configure production and backup storages with separate, non-overlapping directories.")
+
     result = SyncResult()
     reported_links: set[str] = set()
 
