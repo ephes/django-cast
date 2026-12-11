@@ -1,16 +1,17 @@
 from argparse import ArgumentParser, RawTextHelpFormatter
 from collections import defaultdict
 from collections.abc import Iterator
+from functools import partial
 from typing import Any, NamedTuple
 
 from django.core.files.storage import Storage
 from django.core.management.base import BaseCommand, CommandError, CommandParser
-from django.db import transaction
-from django.db.models import F, QuerySet
+from django.db import router, transaction
+from django.db.models import F, Prefetch, QuerySet
 from rich.progress import track
 from wagtail.images.models import Filter, Image, Rendition
 
-from ...models import Blog, Post
+from ...models import Blog, Gallery, Post
 from ...models.image_renditions import (
     RenditionCacheInvalidationError,
     create_rendition_with_receipt,
@@ -90,28 +91,32 @@ By default all posts are synced.
         post_slug = options.get("post_slug")
         blog_slug = options.get("blog_slug")
 
-        posts_queryset = Post.objects.all()
+        using = router.db_for_write(Rendition)
+        posts_queryset = Post.objects.using(using)
         if blog_slug is not None:
-            matching_blogs = list(Blog.objects.filter(slug=blog_slug).order_by("pk")[:2])
+            matching_blogs = list(Blog.objects.using(using).filter(slug=blog_slug).order_by("pk")[:2])
             if not matching_blogs:
                 raise CommandError(f"No blog found for slug '{blog_slug}'.")
             if len(matching_blogs) > 1:
                 raise CommandError(
                     f"Multiple blogs found for slug '{blog_slug}'. Use a unique slug or target posts more explicitly."
                 )
-            posts_queryset = Post.objects.descendant_of(matching_blogs[0])
+            posts_queryset = Post.objects.descendant_of(matching_blogs[0]).using(using)
         if post_slug is not None:
             posts_queryset = posts_queryset.filter(slug=post_slug)
         if (post_slug is not None or blog_slug is not None) and not posts_queryset.exists():
             raise CommandError("No posts found for the supplied selectors.")
 
-        using = posts_queryset.db
-        posts = posts_queryset.using(using).prefetch_related("images", "galleries__images")
+        images = Image.objects.using(using)
+        posts = posts_queryset.prefetch_related(
+            Prefetch("images", queryset=images),
+            Prefetch("galleries", queryset=Gallery.objects.using(using)),
+            Prefetch("galleries__images", queryset=images),
+        )
         roles: dict[int, set[ImageType]] = defaultdict(set)
         for role, image in Post.get_all_images_from_queryset(posts.iterator(chunk_size=BATCH_SIZE)):
             roles[image.pk].add(role)
 
-        images = Image.objects.using(using)
         obsolete_by_image: dict[int, list[RenditionIdentity]] = defaultdict(list)
         renditions = Rendition.objects.using(using)
         missing_renditions: dict[int, set[str]] = {}
@@ -204,12 +209,16 @@ By default all posts are synced.
                         conflicts += 1
                         self.stderr.write(f"Rendition retirement conflict for image {image_id}, rendition {old.pk}.")
                         continue
-                    if old.name == replacement.name:
-                        # Wagtail's post_delete file cleanup would also delete the replacement's
-                        # file, so remove only the row and purge its cache entry like Wagtail does.
-                        renditions.filter(pk=old.pk)._raw_delete(using)
-                        old_row.purge_from_cache()
-                    else:
-                        old_row.delete(using=using)
+                    # Cache invalidation uses the image. Keep it on the locked writer row.
+                    old_row.image = current
+                    # Wagtail's post_delete would schedule the file removal on the default
+                    # connection without rechecking other rows. Remove only the row, then
+                    # delete the file after the writer commits if no rendition uses it then.
+                    renditions.filter(pk=old.pk)._raw_delete(using)
+                    old_row.purge_from_cache()
+                    transaction.on_commit(
+                        partial(discard_unreferenced_rendition_files, [(old_row.file.storage, old.name)], using=using),
+                        using=using,
+                    )
         if conflicts:
             raise CommandError(f"{conflicts} rendition retirement conflict(s). Rerun sync_renditions.")
