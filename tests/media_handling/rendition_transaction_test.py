@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from django.core.management import CommandError, call_command
+from django.test import override_settings
 from wagtail.images.models import Filter, Image, Rendition
 
 
@@ -333,6 +334,48 @@ def test_sync_revalidates_first_replacement_after_another_image(disk_image, post
         assert Rendition.objects.filter(pk=old.pk).exists()
     assert second.renditions.filter(filter_spec="width-1").exists()
     assert old.file.storage.exists(old.file.name)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("shared", [False, True], ids=["last-reference", "unselected-image"])
+def test_sync_retirement_preserves_other_rendition_files(
+    post, disk_image, mocker, django_capture_on_commit_callbacks, shared
+):
+    from cast.models import Blog, Gallery, Post
+
+    class ReplicaRouter:
+        def db_for_read(self, model, **hints):
+            if model in (Blog, Post, Gallery, Image, Rendition):
+                return "migration_other"
+
+    post.images.add(disk_image)
+    old = disk_image.get_rendition("width-1")
+    replacement = disk_image.get_rendition("width-1|srgb")
+    assert replacement.file.name != old.file.name
+    replacement_bytes = Path(replacement.file.path).read_bytes()
+    if shared:
+        other = Image.objects.create(
+            title="Outside selection", file=disk_image.file.name, collection=disk_image.collection
+        )
+        survivor = other.renditions.create(filter_spec="width-1", file=old.file.name, width=1, height=1)
+        shared_bytes = Path(old.file.path).read_bytes()
+    mocker.patch(
+        "cast.management.commands.sync_renditions.get_obsolete_and_missing_rendition_strings",
+        return_value=({old.pk}, {}),
+    )
+    purge = mocker.spy(Rendition, "purge_from_cache")
+    blog_slug = post.get_parent().slug
+    with override_settings(DATABASE_ROUTERS=[ReplicaRouter()]), django_capture_on_commit_callbacks(execute=True):
+        call_command("sync_renditions", post_slug=post.slug, blog_slug=blog_slug)
+    assert not Rendition.objects.filter(pk=old.pk).exists()
+    replacement.refresh_from_db()
+    assert Path(replacement.file.path).read_bytes() == replacement_bytes
+    if shared:
+        survivor.refresh_from_db()
+        assert Path(survivor.file.path).read_bytes() == shared_bytes
+        assert [call.args[0].pk for call in purge.call_args_list] == [old.pk]
+    else:
+        assert not old.file.storage.exists(old.file.name)
 
 
 @pytest.mark.django_db(transaction=True)
