@@ -661,3 +661,44 @@ def test_local_source_checks_each_open_and_size(tmp_path, component, custom):
         source.open("folder/episode", "rb")
     with pytest.raises(OSError):
         source.size("folder/episode")
+
+
+@pytest.mark.parametrize("command", ["media_backup", "media_restore"])
+def test_writing_sync_reports_directory_link_created_after_listing(tmp_path, mocker, command):
+    from django.core.files.storage import FileSystemStorage
+
+    source = FileSystemStorage(location=tmp_path / "source")
+    root = tmp_path / "source"
+    queued = root / "queued"
+    queued.mkdir(parents=True)
+    (root / "episode").write_bytes(b"episode")
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    target = StubOverwriteStorage()
+    original_save = target.save
+
+    def save(name, content):
+        if name == "episode":
+            queued.rmdir()
+            queued.symlink_to(outside, target_is_directory=True)
+        return original_save(name, content)
+
+    mocker.patch.object(target, "save", side_effect=save)
+    pair = (source, target) if command == "media_backup" else (target, source)
+    mocker.patch(f"cast.management.commands.{command}.get_production_and_backup_storage", return_value=pair)
+    output, errors = StringIO(), StringIO()
+    call_command(command, stdout=output, stderr=errors)
+    assert "copied=1 refreshed=0 unchanged=0 errors=0 skipped_links=1" in output.getvalue()
+    assert "skipped linked media source queued" in errors.getvalue()
+
+
+def test_local_source_missing_directory_reports_partial_inventory(tmp_path, mocker):
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands.storage_backend import sync_media_files
+
+    source = FileSystemStorage(location=tmp_path / "missing")
+    errors = []
+    result = sync_media_files(source, StubOverwriteStorage(), report_error=errors.append)
+    assert result.errors == 1
+    assert "incomplete storage inventory" in errors[0]

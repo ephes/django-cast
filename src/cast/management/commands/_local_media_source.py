@@ -9,7 +9,7 @@ from pathlib import PurePosixPath
 from django.core.files import File
 from django.core.files.storage import FileSystemStorage, Storage
 
-from ...utils import is_directory_link, validate_storage_component
+from ...utils import StorageInventoryError, is_directory_link, validate_storage_component
 
 
 class LocalMediaSource(Storage):
@@ -17,11 +17,17 @@ class LocalMediaSource(Storage):
         self.storage = storage
         self.report_link = report_link
 
-    def _checked_path(self, name: str) -> None:
+    def _linked_component(self, name: str) -> str | None:
         parts = PurePosixPath(name).parts
         for n in range(1, len(parts) + 1):
-            if is_directory_link(self.storage.path("/".join(parts[:n]))):
-                raise OSError(f"refused linked media source {name}")
+            key = "/".join(parts[:n])
+            if is_directory_link(self.storage.path(key)):
+                return key
+        return None
+
+    def _checked_path(self, name: str) -> None:
+        if self._linked_component(name) is not None:
+            raise OSError(f"refused linked media source {name}")
 
     @contextmanager
     def _directory(self, parts: tuple[str, ...]) -> Iterator[int]:
@@ -38,6 +44,20 @@ class LocalMediaSource(Storage):
         return os.name == "posix" and type(self.storage).path is FileSystemStorage.path
 
     def listdir(self, path: str) -> tuple[list[str], list[str]]:
+        try:
+            return self._listdir(path)
+        except OSError as exc:
+            # A queued directory may have become a link since listing its parent.
+            try:
+                link = self._linked_component(path)
+            except OSError:
+                link = None
+            if link is not None:
+                self.report_link(link)
+                return [], []
+            raise StorageInventoryError(f"could not list local media directory {path!r}: {exc}") from exc
+
+    def _listdir(self, path: str) -> tuple[list[str], list[str]]:
         if self._standard_paths() and type(self.storage).listdir is FileSystemStorage.listdir:
             with self._directory(PurePosixPath(path).parts) as directory, os.scandir(directory) as entries:
                 dirs, files = [], []
@@ -83,7 +103,10 @@ class LocalMediaSource(Storage):
         ):
             *parents, leaf = PurePosixPath(name).parts
             with self._directory(tuple(parents)) as directory:
-                fd = os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory)
-            return File(os.fdopen(fd, "rb"), name=name)
+
+                def opener(filename: str, flags: int) -> int:
+                    return os.open(filename, flags | os.O_NOFOLLOW, dir_fd=directory)
+
+                return File(open(leaf, "rb", opener=opener), name=name)
         self._checked_path(name)
         return self.storage.open(name, mode)

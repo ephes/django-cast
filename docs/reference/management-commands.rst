@@ -405,7 +405,7 @@ Options:
 ``--dry-run``
     Preview missing copies. Combine with ``--refresh-changed`` to preview
     replacements too. The summary reports ``planned_copy``, ``planned_refresh``,
-    ``unchanged`` and ``errors``. See :doc:`../operations/backup` for counts and exit status.
+    ``unchanged``, ``errors`` and ``skipped_links``. See :doc:`../operations/backup` for counts and exit status.
 
 ``--refresh-changed``
     Also compare every file that exists in both storages. Outside a dry run,
@@ -474,7 +474,7 @@ Options:
     manually.
 
     In write mode the command prints
-    ``copied=<n> refreshed=<n> unchanged=<n> errors=<n>``. A path that cannot be
+    ``copied=<n> refreshed=<n> unchanged=<n> errors=<n> skipped_links=<n>``. A path that cannot be
     checked, copied, compared or refreshed does not stop the run, but the
     command then exits with ``CommandError`` (a non-zero exit status). Without
     the option failed paths are also reported and processing continues.
