@@ -648,8 +648,8 @@ Find media files in production storage that are not referenced by any
 database record. The command checks paths referenced by image, video,
 audio, transcript and contributor voice-reference records before classifying
 anything as stale. For django-cast models, this scan reads only the stored
-file-name columns. For Wagtail images, it scans both the configured and
-standard original and rendition models. Each distinct model is queried once
+file-name columns. For Wagtail images, it scans every file column of both the
+configured and standard original and rendition models. Each distinct model is queried once
 per distinct read or write database, regardless of the number of images.
 Immediately before deletion, the command rechecks references on each model's
 read and write databases so a lagging replica cannot hide a new reference. Only known

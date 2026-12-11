@@ -1747,10 +1747,12 @@ def test_media_stale_reads_references_on_read_and_write_alias(
 def test_media_stale_protects_configured_images_and_renditions(image, settings, mocker, capsys, late_reference):
     standard = image.renditions.create(filter_spec="original", file="images/standard.jpg", width=1, height=1)
     original, thumbnail, orphan = "original_images/custom.jpg", "images/custom.jpg", "images/orphan.jpg"
+    poster = "original_images/poster.jpg"
     kept = {
         image.file.name: b"standard",
         standard.file.name: b"standard rendition",
         original: b"custom",
+        poster: b"custom poster",
         thumbnail: b"custom rendition",
     }
     storage = StubOverwriteStorage({**kept, orphan: b"orphan"})
@@ -1762,7 +1764,13 @@ def test_media_stale_protects_configured_images_and_renditions(image, settings, 
 
     def save_references():
         PreviewImage.objects.using("default").create(
-            pk=image.pk, collection_id=image.collection_id, file=original, width=1, height=1, title="Custom"
+            pk=image.pk,
+            collection_id=image.collection_id,
+            file=original,
+            poster=poster,
+            width=1,
+            height=1,
+            title="Custom",
         )
         PreviewRendition.objects.using("default").create(
             pk=standard.pk, image_id=image.pk, file=thumbnail, width=1, height=1, filter_spec="original"
@@ -1787,7 +1795,7 @@ def test_media_stale_protects_configured_images_and_renditions(image, settings, 
 
     call_command("media_stale", delete=True)
     output = capsys.readouterr().out
-    assert f"skipped-newly-referenced={2 if late_reference else 0}" in output
+    assert f"skipped-newly-referenced={3 if late_reference else 0}" in output
     assert storage.deleted == [orphan]
     assert storage._files == kept
 

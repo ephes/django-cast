@@ -149,7 +149,8 @@ Fixes
 ~~~~~
 
 - ``media_stale`` now preserves originals and renditions referenced by a
-  site's configured Wagtail image model as well as the standard tables.
+  site's configured Wagtail image model (every file column) as well as the
+  standard tables.
   The inventory queries each model once per distinct read or write database.
   The final deletion check also sees references newly saved on the writer.
 

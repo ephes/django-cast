@@ -10,6 +10,7 @@ from django.apps import apps
 from django.core.files.storage import FileSystemStorage, Storage
 from django.core.management.base import BaseCommand, CommandError
 from django.db import models, router
+from django.db.models import Q
 from django.utils import timezone
 from wagtail.images import get_image_model
 from wagtail.images.models import Image, Rendition
@@ -89,6 +90,10 @@ def reference_aliases(model: type[models.Model]) -> list[str]:
     return list(dict.fromkeys((router.db_for_read(model), router.db_for_write(model))))
 
 
+def file_field_names(model: type[models.Model]) -> list[str]:
+    return [field.name for field in model._meta.get_fields() if isinstance(field, models.FileField)]
+
+
 def image_reference_models() -> tuple[type[models.Model], ...]:
     configured = get_image_model()
     return tuple(dict.fromkeys((Image, Rendition, configured, configured.get_rendition_model())))
@@ -154,7 +159,7 @@ class Command(BaseCommand):
     def get_cast_file_field_paths() -> set[str]:
         paths: set[str] = set()
         for model in apps.get_app_config("cast").get_models():
-            file_fields = [field.name for field in model._meta.get_fields() if isinstance(field, models.FileField)]
+            file_fields = file_field_names(model)
             if not file_fields:
                 continue
             for names in model._default_manager.values_list(*file_fields).iterator():
@@ -165,8 +170,10 @@ class Command(BaseCommand):
     def get_image_paths() -> set[str]:
         paths: set[str] = set()
         for model in image_reference_models():
+            file_fields = file_field_names(model)
             for alias in reference_aliases(model):
-                paths.update(model._base_manager.using(alias).values_list("file", flat=True).iterator())
+                for names in model._base_manager.using(alias).values_list(*file_fields).iterator():
+                    paths.update(name for name in names if name)
         return paths
 
     def get_models_paths(self) -> set[str]:
@@ -180,13 +187,18 @@ class Command(BaseCommand):
         # reference saved meanwhile.
         file_id = local_file_id(local_storage, path) if local_storage is not None else None
         for model in dict.fromkeys((*apps.get_app_config("cast").get_models(), *image_reference_models())):
-            file_fields = [field.name for field in model._meta.get_fields() if isinstance(field, models.FileField)]
+            file_fields = file_field_names(model)
+            if not file_fields:
+                continue
             for alias in reference_aliases(model):
                 manager = model._base_manager.db_manager(alias)
                 if local_storage is None:
-                    if any(manager.filter(**{name: path}).exists() for name in file_fields):
+                    query = Q()
+                    for name in file_fields:
+                        query |= Q(**{name: path})
+                    if manager.filter(query).exists():
                         return True
-                elif file_fields:
+                else:
                     # File identity also catches spelling variants and symlink aliases.
                     for row in manager.values_list(*file_fields).iterator():
                         if any(
