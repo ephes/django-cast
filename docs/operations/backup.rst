@@ -100,7 +100,10 @@ and refuses an unsafe inventory before deleting files.
 Missing copies now use the same owned temporary staging as refreshes. A failed
 staging save removes both the requested and any returned temporary key; a failed
 final save for a previously absent target also removes that invocation's partial
-final key, allowing an ordinary retry. Cleanup errors remain visible alongside
+final key, allowing an ordinary retry. A final save that returns a different key
+is not cleaned up: verify or repair the object at the requested key before
+retrying, because an ordinary run counts an existing key as unchanged
+(``media_backup --refresh-changed`` compares it). Cleanup errors remain visible alongside
 the original failure. An existing staging name is a conflict and is never
 removed. A killed process can still leave scratch/partial keys: inspect these
 before retrying; this is exception recovery, not a crash transaction.
