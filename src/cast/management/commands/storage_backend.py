@@ -364,8 +364,7 @@ def publish_staged_file(
 
     Writers outside this same-host lock require backend conditional operations;
     they must be quiesced. Generic Storage has no compare-and-swap primitive.
-    Keep the verified stage if a refresh's final overwrite raises or its
-    same-name save cannot be verified. A missing copy keeps no stage. Reserved
+    Keep the verified stage until a refresh's final overwrite is confirmed. Reserved
     recovery keys are excluded from sync enumeration.
     """
     target_exists = target_storage.exists(path)
@@ -396,45 +395,24 @@ def publish_staged_file(
         ):
             raise RuntimeError(f"media publication conflict: target changed while staging {path}")
         with open_media_for_save(target_storage, staged_name) as staged_f:
+            if not missing:
+                recovery_name = staged_name
             try:
                 saved_name = target_storage.save(path, staged_f)
             except BaseException:
                 if missing:
-                    # Absence was revalidated while holding the writer lock:
-                    # a failed final save can only have created our own key.
+                    # Absence was revalidated while holding the writer lock.
                     staged_names.add(path)
-                else:
-                    # The failed overwrite may have left partial bytes over the
-                    # previous target: keep the verified stage as the recovery
-                    # copy. A renamed save never touched the target and needs none.
-                    recovery_name = staged_name
                 raise
-            if saved_name == path:
-                if missing:
-                    # The source is intact, so an ordinary retry repairs an
-                    # unverified copy: drop its final key and the stage.
-                    staged_names.add(path)
-                else:
-                    recovery_name = staged_name
-        if saved_name != path:
-            if missing:
-                message = (
-                    f"storage saved copy as {saved_name} instead of requested {path}; "
-                    "nothing was published at the requested path"
-                )
-            else:
-                message = (
-                    f"storage saved copy as {saved_name} instead of requested {path}; "
-                    "the existing copy was kept (the target storage must overwrite existing names)"
-                )
-            try:
-                if target_storage.exists(saved_name):
-                    target_storage.delete(saved_name)
-            except Exception as cleanup_error:
+            if saved_name != path:
+                # A receipt alone cannot establish ownership of this key.
+                staged_names.discard(saved_name)
                 raise RuntimeError(
-                    f"{message}; could not remove generated copy {saved_name}: {cleanup_error}"
-                ) from cleanup_error
-            raise RuntimeError(message)
+                    f"storage returned {saved_name} instead of requested {path}; "
+                    "publication unconfirmed; inspect both keys before retrying"
+                )
+            if missing:
+                staged_names.add(path)
         if content_digest(target_storage, path) != source_before:
             raise RuntimeError(f"published copy {path} failed content verification")
         staged_names.discard(path)

@@ -388,9 +388,9 @@ their paths and the ``skipped_links`` count, including with ``--dry-run``
 and ``--refresh-changed``. See :doc:`/operations/backup`.
 
 Every missing-object copy must be saved under exactly the requested key.
-A backend returning a generated name makes the copy fail; only that newly saved
-alternate is removed. An object created concurrently at the requested path is
-kept. Inventory paths use forward-slash separators on every platform, preserving
+If storage returns a different key, backup and restore report both keys and
+count a path error. Either key may already contain data. Inspect both before
+removing a leftover or retrying the copy. Inventory paths use forward-slash separators on every platform, preserving
 literal characters within storage keys.
 Use storage backends that preserve requested names for backup and restore.
 
@@ -437,18 +437,12 @@ Options:
     In write mode a changed file is first copied to a temporary key next to the target
     (``<path>.django-cast-refresh-<random>.tmp``) in the backup storage, and
     the existing backup copy is only overwritten from that complete staged
-    copy. The existing copy is never deleted first. If production cannot be
-    read, the staged copy cannot be written, or the backup storage stores the
-    new bytes under a generated name instead of overwriting (Django's
-    ``FileSystemStorage`` without ``allow_overwrite``, or S3 storage with
-    ``file_overwrite = False``), the previous backup copy is kept, the generated
-    copy is removed, and the path is reported as an error. A staged copy is
-    verified against the source SHA-256 digest before the final write. Failed
-    or incomplete staging is removed. A same-name save is followed by a
-    SHA-256 read of the final key. If this read fails or the digest differs,
-    the path is reported as an error and the verified stage is retained for
-    recovery. A final overwrite that raises also retains the stage. A save
-    under a generated name keeps no stage.
+    copy. The existing copy is never deleted first. The command verifies the stage
+    against the source SHA-256 digest before the final write. It attempts to remove
+    failed or incomplete staging. If the final overwrite raises, returns a different
+    key, or fails SHA-256 verification at the requested key, the command reports a
+    path error and retains the verified stage for recovery. A backend configured to
+    generate a new name on collision can leave an additional object at the reported key.
     Verified publication attempts to remove its stage. A deletion failure
     reports the leftover key as a warning while the copy still counts as
     copied or refreshed. On publication failure, cleanup attempts every

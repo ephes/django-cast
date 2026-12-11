@@ -363,10 +363,13 @@ def test_media_backup_refresh_keeps_backup_copy_when_storage_does_not_overwrite(
     with pytest.raises(CommandError):
         call_command("media_backup", refresh_changed=True, stdout=StringIO(), stderr=error_output)
 
-    # The renamed save never touched the target: no recovery stage is kept, and
-    # neither the stray generated copy nor the staged copy is left behind.
-    assert backup._files == {"video.mp4": b"old!"}
-    assert "saved copy as video_1.mp4 instead of requested video.mp4" in error_output.getvalue()
+    [stage] = backup.staged()
+    expected = {"video.mp4": b"old!", stage: b"new!"}
+    if generated_copy_exists:
+        expected["video_1.mp4"] = b"new!"
+    assert backup._files == expected
+    assert "storage returned video_1.mp4 instead of requested video.mp4" in error_output.getvalue()
+    assert f"complete recovery copy retained at {stage}" in error_output.getvalue()
 
 
 @pytest.mark.parametrize("refresh", [False, True])

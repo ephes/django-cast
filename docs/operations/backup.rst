@@ -154,15 +154,19 @@ for that.
 
 Before dropping the stage, backup and restore hash the final key after a
 same-name save. A failed final refresh can leave partial destination bytes.
-If a refresh's final overwrite raises, or if its saved object is unreadable
+If a refresh's final overwrite raises, returns a different key, or its saved object is unreadable
 or differs from its stage, the command reports an error and retains a
 SHA-256-verified complete recovery copy at its exact reserved
 ``.django-cast-refresh-<random>.tmp`` key. Backup and restore skip
 these keys. Retry with the original source when available; otherwise inspect
 and explicitly recover from the reported key, verify the destination, and
 delete the key manually. See :doc:`/reference/management-commands` for details.
-A failed missing copy keeps no recovery key: the command removes its stage
-and its unverified final key, and an ordinary retry copies the file again.
+If a final save returns a different key, inspect both the requested and returned
+keys before retrying backup or restore. The returned key may belong to another
+object or contain a newly generated copy. The command leaves both keys in place.
+For a missing copy it cleans up its own staging files unless named by the receipt.
+If a missing copy's final save raises or its same-name verification fails,
+the command also cleans up the unverified final key.
 
 Once we have a unified way to backup and restore the database, we can also
 integrate the media backup and restore into a single command.

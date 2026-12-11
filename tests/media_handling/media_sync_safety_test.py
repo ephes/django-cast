@@ -10,21 +10,24 @@ from tests.management_command_helpers import StubOverwriteStorage
 
 
 @pytest.mark.parametrize("mode", ["backup", "refresh", "restore"])
-@pytest.mark.parametrize("saved_alternate", [True, False])
-def test_missing_copy_requires_exact_name_and_keeps_concurrent_writer(mocker, mode, saved_alternate):
-    source = StubOverwriteStorage({"media.jpg": b"source"})
+@pytest.mark.parametrize("receipt", ["unrelated.jpg", "renamed.jpg"])
+def test_unconfirmed_final_receipt_preserves_objects(mocker, mode, receipt):
+    path = "media.jpg"
+    source = StubOverwriteStorage({path: b"source"})
     target = StubOverwriteStorage({"unrelated.jpg": b"unrelated"})
+    if mode == "refresh":
+        target._files[path] = b"original"
     original_save = target.save
 
-    def renamed_save(name, content):
-        if name != "media.jpg":
+    def save(name, content):
+        if name != path:
             return original_save(name, content)
-        target._files[name] = b"concurrent writer"
-        if saved_alternate:
-            return original_save("media_other.jpg", content)
-        return "media_other.jpg"
+        if receipt == "renamed.jpg":
+            return original_save(receipt, content)
+        target._files[path] = b"partial"
+        return receipt
 
-    mocker.patch.object(target, "save", side_effect=renamed_save)
+    mocker.patch.object(target, "save", side_effect=save)
     command = "media_restore" if mode == "restore" else "media_backup"
     storages = (target, source) if mode == "restore" else (source, target)
     mocker.patch(f"cast.management.commands.{command}.get_production_and_backup_storage", return_value=storages)
@@ -32,13 +35,41 @@ def test_missing_copy_requires_exact_name_and_keeps_concurrent_writer(mocker, mo
     options = {"refresh_changed": True} if mode == "refresh" else {}
     with pytest.raises(CommandError):
         call_command(command, stdout=output, stderr=errors, **options)
-    assert target._files == {"media.jpg": b"concurrent writer", "unrelated.jpg": b"unrelated"}
-    assert [name for name in target.deleted if ".django-cast-refresh-" not in name] == (
-        ["media_other.jpg"] if saved_alternate else []
-    )
-    assert len(target.deleted) == 1 + int(saved_alternate)
     assert "copied=0 refreshed=0 unchanged=0 errors=1" in output.getvalue()
-    assert "media_other.jpg" in errors.getvalue()
+    assert f"storage returned {receipt} instead of requested {path}" in errors.getvalue()
+    assert target._files["unrelated.jpg"] == b"unrelated"
+    if receipt == "renamed.jpg":
+        assert target._files[receipt] == b"source"
+        assert target._files.get(path) == (b"original" if mode == "refresh" else None)
+    else:
+        assert target._files[path] == b"partial"
+    if mode == "refresh":
+        [stage] = target.staged()
+        assert f"complete recovery copy retained at {stage}" in errors.getvalue()
+        with target.open(stage, "rb") as recovery:
+            assert recovery.read() == b"source"
+    else:
+        assert not target.staged()
+
+
+def test_missing_copy_preserves_stage_named_by_final_receipt(mocker):
+    from cast.management.commands.storage_backend import copy_missing_file
+
+    source = StubOverwriteStorage({"media.jpg": b"source"})
+    target = StubOverwriteStorage()
+    original_save = target.save
+
+    def save(name, content):
+        if name == "media.jpg":
+            return target.saved[0]
+        return original_save(name, content)
+
+    mocker.patch.object(target, "save", side_effect=save)
+    with pytest.raises(RuntimeError, match="publication unconfirmed") as error:
+        copy_missing_file(source, target, "media.jpg")
+    [stage] = target.staged()
+    assert stage in str(error.value)
+    assert target._files == {stage: b"source"}
 
 
 @pytest.mark.parametrize("both_fail", [False, True])
@@ -145,31 +176,6 @@ def test_nested_storage_keys_are_compared_with_portable_separators(mocker, mode)
     assert ".django-cast-refresh-" in target.deleted[0]
 
 
-@pytest.mark.parametrize("failure", ["exists", "delete"])
-def test_renamed_copy_reports_leftover_when_cleanup_fails(mocker, failure):
-    from cast.management.commands.storage_backend import copy_missing_file
-
-    source = StubOverwriteStorage({"media.jpg": b"source"})
-    target = StubOverwriteStorage()
-    original_save = target.save
-    mocker.patch.object(
-        target,
-        "save",
-        side_effect=lambda name, content: original_save("alternate.jpg" if name == "media.jpg" else name, content),
-    )
-    original_operation = getattr(target, failure)
-
-    def fail_on_alternate(name):
-        if name == "alternate.jpg":
-            raise OSError("cleanup denied")
-        return original_operation(name)
-
-    mocker.patch.object(target, failure, side_effect=fail_on_alternate)
-    with pytest.raises(RuntimeError, match="alternate.jpg.*requested media.jpg.*cleanup denied"):
-        copy_missing_file(source, target, "media.jpg")
-    assert target._files == {"alternate.jpg": b"source"}
-
-
 def test_inventory_refuses_literal_backslash_keys():
     from cast.management.commands.storage_backend import sync_media_files
 
@@ -179,27 +185,6 @@ def test_inventory_refuses_literal_backslash_keys():
     assert target._files == {}
     assert result.copied == 0
     assert result.errors == 1
-
-
-@pytest.mark.parametrize("failure", ["exists", "delete"])
-def test_refresh_reports_generated_alternate_when_cleanup_fails(mocker, failure):
-    source = StubOverwriteStorage({"media.jpg": b"new"})
-    target = StubOverwriteStorage({"media.jpg": b"old"})
-    original_save, original_operation = target.save, getattr(target, failure)
-
-    def save(name, content):
-        return original_save("alternate.jpg" if name == "media.jpg" else name, content)
-
-    def fail_on_alternate(name):
-        if name == "alternate.jpg":
-            raise OSError("cleanup denied")
-        return original_operation(name)
-
-    mocker.patch.object(target, "save", side_effect=save)
-    mocker.patch.object(target, failure, side_effect=fail_on_alternate)
-    with pytest.raises(RuntimeError, match="alternate.jpg.*media.jpg.*cleanup denied"):
-        refresh_existing_file(source, target, "media.jpg")
-    assert target._files == {"media.jpg": b"old", "alternate.jpg": b"new"}
 
 
 @pytest.mark.parametrize("mode", ["truncated", "unreserved"])
@@ -326,43 +311,6 @@ def test_real_filesystem_keeps_complete_stage_after_partial_final_write(tmp_path
     assert stages[0].read_bytes() == b"complete synthetic new bytes"
     assert stages[0].name in errors[0]
     assert not source.exists("video.mp4")
-
-
-def test_renamed_missing_copy_reports_that_nothing_was_published():
-    from cast.management.commands.storage_backend import sync_media_files
-    from tests.management_command_helpers import StubOverwriteStorage
-
-    class RenamingStorage(StubOverwriteStorage):
-        def save(self, name, content):
-            if ".django-cast-refresh-" in name:
-                return super().save(name, content)
-            return super().save(name + "_renamed", content)
-
-    errors = []
-    target = RenamingStorage()
-    result = sync_media_files(StubOverwriteStorage({"media.jpg": b"abc"}), target, report_error=errors.append)
-    assert result.errors == 1
-    reported = "\n".join(errors)
-    assert "nothing was published at the requested path" in reported
-    assert "was removed" not in reported
-    assert "media.jpg" not in target._files and "media.jpg_renamed" not in target._files
-    # A missing copy keeps no recovery stage: an ordinary retry repairs it.
-    assert target.staged() == []
-
-    class StuckRenamingStorage(RenamingStorage):
-        def delete(self, path):
-            if path.endswith("_renamed"):
-                raise OSError("synthetic delete refusal")
-            super().delete(path)
-
-    errors.clear()
-    stuck = StuckRenamingStorage()
-    result = sync_media_files(StubOverwriteStorage({"media.jpg": b"abc"}), stuck, report_error=errors.append)
-    assert result.errors == 1
-    reported = "\n".join(errors)
-    assert "could not remove generated copy media.jpg_renamed" in reported
-    assert "synthetic delete refusal" in reported
-    assert "was removed" not in reported
 
 
 @pytest.mark.parametrize("missing", [False, True])

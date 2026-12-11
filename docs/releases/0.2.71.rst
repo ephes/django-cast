@@ -148,6 +148,10 @@ Security and hardening
 Fixes
 ~~~~~
 
+- When a final save returns a different storage key, ``media_backup`` and
+  ``media_restore`` report both keys and preserve their contents for inspection.
+  A failed refresh also reports the verified staging key for recovery.
+
 - ``media_stale`` now preserves originals and renditions referenced by a
   site's configured Wagtail image model (every file column) as well as the
   standard tables.
