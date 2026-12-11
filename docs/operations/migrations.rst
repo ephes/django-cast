@@ -68,7 +68,7 @@ Steps
 	#. Remove the moved attributes from the old model
 	#. Rename the attributes prefixed with `new_` in the new model
 #. Dump local database and restore to production
-	#. Change site back to `python-podcast.staging.wersdoerfer.de` with port `443`
+	#. Change site back to `python-podcast.staging.django-cast.com` with port `443`
 	#. `pg_dump python_podcast | gzip > backups/db.staging.psql.gz`
 	#. `cd deploy && ansible-playbook restore_database.yml --limit staging`
 
