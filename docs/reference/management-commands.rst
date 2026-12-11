@@ -381,6 +381,10 @@ Copy all media files from production storage to backup storage. By default
 only files not already present in the backup are copied; a file that exists
 under the same path in both storages is never read or compared.
 
+Backup skips symlinks below a local production storage root and reports
+their paths and the ``skipped_links`` count, including with ``--dry-run``
+and ``--refresh-changed``. See :doc:`/operations/backup`.
+
 Every missing-object copy must be saved under exactly the requested key.
 A backend returning a generated name makes the copy fail; only that newly saved
 alternate is removed. An object created concurrently at the requested path is
@@ -495,7 +499,8 @@ media_restore
 Restore media files from backup storage to production storage. Only files
 not already present in production are copied. ``media_restore`` never
 overwrites an existing production file, so it has no ``--refresh-changed``
-option.
+option. A local backup source skips and reports links below its configured
+root in both preview and restore. The summary includes ``skipped_links``.
 
 .. code-block:: bash
 

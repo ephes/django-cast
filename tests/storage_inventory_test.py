@@ -561,3 +561,103 @@ def test_unreadable_candidate_identity_does_not_stop_preview(tmp_path, mocker, c
     assert "Skipped too young or unknown age: cast_videos/unreadable" in output
     assert "cast_videos/healthy" in output
     assert "candidates=1 deleted=0" in output
+
+
+@pytest.mark.parametrize("command", ["media_backup", "media_restore"])
+@pytest.mark.parametrize("preview", [False, True])
+@pytest.mark.parametrize("custom", [False, True])
+def test_local_sync_reports_links_below_configured_root(tmp_path, mocker, command, preview, custom):
+    from django.core.files.storage import FileSystemStorage
+
+    class SiteStorage(FileSystemStorage):
+        def listdir(self, path):
+            return super().listdir(path)
+
+        def _open(self, name, mode="rb"):
+            assert name == "nested/episode"
+            return super()._open(name, mode)
+
+        def size(self, name):
+            assert name == "nested/episode"
+            return super().size(name)
+
+    media = tmp_path / "media"
+    (media / "nested").mkdir(parents=True)
+    (media / "nested/episode").write_bytes(b"episode")
+    outside = tmp_path / "sibling"
+    outside.mkdir()
+    (outside / "fixture").write_bytes(b"fixture")
+    (media / "linked-dir").symlink_to(outside, target_is_directory=True)
+    (media / "nested/linked-file").symlink_to(outside / "fixture")
+    (media / "dangling").symlink_to(outside / "missing")
+    root = tmp_path / "configured"
+    root.symlink_to(media, target_is_directory=True)
+    source = (SiteStorage if custom else FileSystemStorage)(location=root)
+    target = StubOverwriteStorage()
+    pair = (source, target) if command == "media_backup" else (target, source)
+    mocker.patch(f"cast.management.commands.{command}.get_production_and_backup_storage", return_value=pair)
+    output, errors = StringIO(), StringIO()
+    call_command(command, dry_run=preview, stdout=output, stderr=errors)
+
+    assert "skipped_links=3" in output.getvalue()
+    assert "errors=0" in output.getvalue()
+    for path in ["linked-dir", "nested/linked-file", "dangling"]:
+        assert f"skipped linked media source {path}\n" in errors.getvalue()
+    if preview:
+        assert ("planned_copy=1" if command == "media_backup" else "planned=1") in output.getvalue()
+        assert target._files == {}
+    else:
+        assert target._files == {"nested/episode": b"episode"}
+
+
+@pytest.mark.parametrize("preview", [False, True])
+def test_local_refresh_ignores_linked_source(tmp_path, mocker, preview):
+    from django.core.files.storage import FileSystemStorage
+
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "episode").write_bytes(b"new")
+    (tmp_path / "fixture").write_bytes(b"fixture")
+    (media / "linked").symlink_to(tmp_path / "fixture")
+    target = StubOverwriteStorage({"episode": b"old", "linked": b"keep"})
+    mocker.patch(
+        "cast.management.commands.media_backup.get_production_and_backup_storage",
+        return_value=(FileSystemStorage(location=media), target),
+    )
+    output = StringIO()
+    call_command("media_backup", dry_run=preview, refresh_changed=True, stdout=output, stderr=StringIO())
+    assert ("planned_refresh=1" if preview else "refreshed=1") in output.getvalue()
+    assert "errors=0 skipped_links=1" in output.getvalue()
+    assert target._files == {"episode": b"old" if preview else b"new", "linked": b"keep"}
+
+
+@pytest.mark.parametrize("component", ["file", "directory"])
+@pytest.mark.parametrize("custom", [False, True])
+def test_local_source_checks_each_open_and_size(tmp_path, component, custom):
+    from django.core.files.storage import FileSystemStorage
+
+    from cast.management.commands._local_media_source import LocalMediaSource
+
+    class SiteStorage(FileSystemStorage):
+        def path(self, name):
+            return super().path(name)
+
+    media = tmp_path / "media"
+    folder = media / "folder"
+    folder.mkdir(parents=True)
+    item = folder / "episode"
+    item.touch()
+    source = LocalMediaSource((SiteStorage if custom else FileSystemStorage)(location=media), pytest.fail)
+    assert source.listdir("folder") == ([], ["episode"])
+    if component == "file":
+        fixture = tmp_path / "fixture"
+        fixture.touch()
+        item.unlink()
+        item.symlink_to(fixture)
+    else:
+        folder.rename(tmp_path / "fixture")
+        folder.symlink_to(tmp_path / "fixture", target_is_directory=True)
+    with pytest.raises(OSError):
+        source.open("folder/episode", "rb")
+    with pytest.raises(OSError):
+        source.size("folder/episode")

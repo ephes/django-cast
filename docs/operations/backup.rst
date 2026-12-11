@@ -62,6 +62,15 @@ path causes a nonzero command exit, including default backup and restore.
 Successful sibling copies remain available. Restore still copies missing paths
 only and never overwrites existing production files.
 
+For a local filesystem source, both commands start at the configured storage
+root, which may itself be a symbolic link. Below it they skip linked files and
+entire linked directories, including links pointing back into the media tree.
+Each skipped entry appears on stderr and increments ``skipped_links`` once in
+the summary, including during preview and refresh. To include media kept in a
+linked directory, back up its real location separately. Keep the directory
+layout stable during sync, especially on Windows and with custom filesystem
+storage methods, which check path components before calling the backend.
+
 Storage inventories must list direct child names, never absolute paths, parent
 components, embedded separators, drive syntax or NULs. Unicode child names are
 supported. Backup/restore refuse an unsafe listing before copying its files.

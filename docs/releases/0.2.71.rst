@@ -4,6 +4,11 @@
 Upgrade actions
 ~~~~~~~~~~~~~~~
 
+- Check for intentionally linked media below local production and backup
+  roots. ``media_backup`` and ``media_restore`` now skip those files and
+  directories and report ``skipped_links``. Back up their real locations
+  separately if needed.
+
 - Update parsers of ``media_sizes`` output. Podcast audio now has its own
   subtotal and leaves the ``misc`` subtotal. Sizes carry the ``MiB`` unit,
   and totals also include exact byte counts. Use ``--summary-only`` to omit
