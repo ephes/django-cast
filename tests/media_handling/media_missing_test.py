@@ -96,6 +96,34 @@ def test_local_files(user, tmp_path, mocker):
     assert "keys=3 missing=1 backup_hits=0 errors=1" in output.getvalue()
 
 
+def test_local_backup_hits_match_the_restore_lookup(user, tmp_path, mocker):
+    (tmp_path / "backup").mkdir()
+    (tmp_path / "backup" / "EPISODE.mp3").write_bytes(b"other spelling")
+    (tmp_path / "backup" / "exact.mp3").write_bytes(b"ok")
+    Audio.objects.bulk_create([Audio(user=user, mp3="episode.mp3", m4a="exact.mp3")])
+    backup = FileSystemStorage(location=tmp_path / "backup")
+    mocker.patch(STORAGES, {"production": StubOverwriteStorage(), "backup": backup})
+    output = StringIO()
+    call_command("media_missing", type="audio", check_backup=True, stdout=output)
+    assert "backup missing 'episode.mp3'" in output.getvalue()
+    assert "--key=exact.mp3" in output.getvalue()
+    assert "keys=2 missing=2 backup_hits=1 errors=0" in output.getvalue()
+
+
+def test_local_subclass_keeps_its_own_lookup(user, tmp_path, mocker):
+    class RemoteStorage(FileSystemStorage):
+        def exists(self, name):
+            raise TimeoutError
+
+    Audio.objects.bulk_create([Audio(user=user, mp3="gone")])
+    mocker.patch(STORAGES, {"production": RemoteStorage(location=tmp_path)})
+    output, errors = StringIO(), StringIO()
+    with pytest.raises(CommandError, match="incomplete"):
+        call_command("media_missing", stdout=output, stderr=errors)
+    assert "production unknown (TimeoutError) 'gone'" in errors.getvalue()
+    assert "missing=0" in output.getvalue()
+
+
 def test_invalid_options(mocker):
     mocker.patch(STORAGES, {"production": StubOverwriteStorage()})
     with pytest.raises(CommandError, match="--type"):

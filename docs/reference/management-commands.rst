@@ -373,7 +373,8 @@ Media Backup and Restore
 ========================
 
 These commands require both ``production`` and ``backup`` storage backends to be
-configured in your ``STORAGES`` setting. See
+configured in your ``STORAGES`` setting. ``media_missing`` needs ``backup`` only
+with ``--check-backup``. See
 :doc:`../reference/settings` for storage configuration details.
 
 media_backup

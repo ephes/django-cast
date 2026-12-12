@@ -11,7 +11,7 @@ from django.db.models import Model
 from wagtail.images import get_image_model
 
 from ...models import Audio, Video
-from .storage_backend import selected_media_keys
+from .storage_backend import check_selected_source, selected_media_keys
 
 MEDIA_TYPES = ("audio", "video", "image")
 
@@ -35,7 +35,7 @@ def references(media_type: str | None) -> dict[str, list[str]]:
 
 
 def object_exists(storage: Storage, key: str) -> bool:
-    if isinstance(storage, FileSystemStorage):
+    if isinstance(storage, FileSystemStorage) and type(storage).exists is FileSystemStorage.exists:
         # FileSystemStorage.exists uses lexists, which also returns False on permission errors.
         try:
             info = os.lstat(storage.path(key))
@@ -81,16 +81,16 @@ class Command(BaseCommand):
             if backup is None:
                 continue
             try:
-                found = object_exists(backup, key)
+                # The lookup of media_restore --key, so its preview accepts every hit.
+                check_selected_source(backup, key)
+            except FileNotFoundError:
+                self.stdout.write(f"  backup missing {key!r}")
             except Exception as exc:
                 errors += 1
                 self.stderr.write(f"backup unknown {key!r} ({type(exc).__name__})")
-                continue
-            if found:
+            else:
                 hits += 1
                 self.stdout.write(f"  python manage.py media_restore --dry-run --key={shlex.quote(key)}")
-            else:
-                self.stdout.write(f"  backup missing {key!r}")
 
         self.stdout.write(f"keys={len(by_key)} missing={missing} backup_hits={hits} errors={errors}")
         if errors:
