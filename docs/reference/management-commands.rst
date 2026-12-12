@@ -490,6 +490,35 @@ case before it initializes the storages. They remain on the source storage. Simi
 precise pattern remain ordinary media. Inspect reported leftovers before
 removing them manually.
 
+media_missing
+-------------
+
+Find database references to missing files without changing media or records.
+
+.. code-block:: bash
+
+    python manage.py media_missing
+    python manage.py media_missing --type audio --check-backup
+
+By default the command checks every populated audio format, video original
+and poster, and the original ``file`` of the configured Wagtail image model.
+It skips empty fields and image renditions. Use ``--type audio``, ``--type video``
+or ``--type image`` to reduce storage requests. The command groups references
+in memory and checks each distinct key once on ``production``. For each missing
+key it lists every matching model, record ID and field.
+
+Only ``--check-backup`` requires the ``backup`` storage alias. It checks each
+missing key once there and prints a POSIX shell preview command for each
+hit. This checks existence only. Run the preview to verify readability
+and restore eligibility, including local path and link checks.
+
+The summary counts distinct ``keys``, confirmed production misses (``missing``),
+``backup_hits`` and ``errors``. Missing objects alone leave the exit status
+zero. Invalid or reserved keys, local non-regular files and storage exceptions
+are reported as unknown on stderr. The command continues with other keys
+and exits nonzero for an incomplete report. Remote backends must raise
+lookup errors and return false only for absent objects.
+
 media_restore
 -------------
 

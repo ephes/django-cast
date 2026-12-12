@@ -52,6 +52,10 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- Use ``media_missing`` to trace missing audio, video and original image files
+  to their database records. Add ``--check-backup`` to get restore previews
+  for keys found in backup storage.
+
 - ``media_stale --prefix cast_videos`` previews stale files in the video
   directory. Use ``--prefix`` with ``--delete`` to clean a single managed directory.
   Filesystem inventories skip directory symlinks and Windows junctions. Keep

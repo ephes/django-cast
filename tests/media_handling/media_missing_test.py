@@ -1,0 +1,104 @@
+import shlex
+from io import StringIO
+
+import pytest
+from django.core.files.storage import FileSystemStorage
+from django.core.management import CommandError, call_command
+
+from cast.models import Audio, Video
+from tests.management_command_helpers import StubOverwriteStorage
+from tests.preview_image_app.models import PreviewImage, PreviewRendition
+
+STORAGES = "cast.management.commands.media_missing.storages"
+
+
+def test_shared_missing_key(user, mocker):
+    key = "cast_audio/It's Über time.mp3"
+    first, second = Audio.objects.bulk_create([Audio(user=user, mp3=key, opus=""), Audio(user=user, mp3=key)])
+    production, backup = StubOverwriteStorage(), StubOverwriteStorage({key: b"audio"})
+    mocker.patch(STORAGES, {"production": production, "backup": backup})
+    checks = [mocker.spy(store, "exists") for store in (production, backup)]
+    output = StringIO()
+    call_command("media_missing", "--check-backup", stdout=output)
+    report = output.getvalue()
+    for audio in (first, second):
+        assert f"cast.Audio id={audio.pk} field=mp3" in report
+    for check in checks:
+        check.assert_called_once_with(key)
+    assert "keys=1 missing=1 backup_hits=1 errors=0" in report
+    (preview,) = [line for line in report.splitlines() if "media_restore" in line]
+    assert shlex.split(preview) == ["python", "manage.py", "media_restore", "--dry-run", f"--key={key}"]
+    for store in (production, backup):
+        assert not (store.opened or store.saved or store.deleted)
+
+
+def test_configured_original_only(image, user, settings, mocker):
+    settings.WAGTAILIMAGES_IMAGE_MODEL = "preview_image_app.PreviewImage"
+    custom = PreviewImage.objects.create(
+        collection_id=image.collection_id, title="Custom", file="original.jpg", poster="extra", width=1, height=1
+    )
+    PreviewRendition.objects.create(image=custom, file="thumb.jpg", width=1, height=1, filter_spec="original")
+    Audio.objects.bulk_create([Audio(user=user, m4a="audio")])
+    store = StubOverwriteStorage()
+    check = mocker.spy(store, "exists")
+    mocker.patch(STORAGES, {"production": store})
+    output = StringIO()
+    call_command("media_missing", "--type", "image", stdout=output)
+    check.assert_called_once_with("original.jpg")
+    assert f"preview_image_app.PreviewImage id={custom.pk} field=file" in output.getvalue()
+
+
+def test_video_and_missing_backup_object(user, mocker):
+    (video,) = Video.objects.bulk_create([Video(user=user, original="movie", poster="poster")])
+    production, backup = StubOverwriteStorage({"movie": b"movie"}), StubOverwriteStorage()
+    check = mocker.spy(backup, "exists")
+    mocker.patch(STORAGES, {"production": production, "backup": backup})
+    output = StringIO()
+    call_command("media_missing", type="video", check_backup=True, stdout=output)
+    check.assert_called_once_with("poster")
+    assert f"cast.Video id={video.pk} field=poster" in output.getvalue()
+    assert "backup missing 'poster'" in output.getvalue()
+    assert "media_restore" not in output.getvalue()
+
+
+def test_partial_report(user, mocker):
+    (audio,) = Audio.objects.bulk_create(
+        [Audio(user=user, mp3="timeout", m4a="unknown", oga="missing", opus="../bad")]
+    )
+    production, backup = StubOverwriteStorage(), StubOverwriteStorage({"missing": b"sound"})
+    mocker.patch(STORAGES, {"production": production, "backup": backup})
+    prod = mocker.patch.object(production, "exists", side_effect=[TimeoutError("private"), False, False])
+    back = mocker.patch.object(backup, "exists", side_effect=[TimeoutError("private"), True])
+    output, errors = StringIO(), StringIO()
+    with pytest.raises(CommandError, match="incomplete"):
+        call_command("media_missing", type="audio", check_backup=True, stdout=output, stderr=errors)
+    assert [c.args for c in prod.call_args_list] == [("timeout",), ("unknown",), ("missing",)]
+    assert [c.args for c in back.call_args_list] == [("unknown",), ("missing",)]
+    assert f"cast.Audio id={audio.pk} field=mp3" in errors.getvalue()
+    assert "production unknown (TimeoutError) 'timeout'" in errors.getvalue()
+    assert "backup unknown 'unknown' (TimeoutError)" in errors.getvalue()
+    assert "private" not in errors.getvalue()
+    assert "timeout" not in output.getvalue()
+    assert output.getvalue().count("media_restore") == 1
+    assert "keys=4 missing=2 backup_hits=1 errors=3" in output.getvalue()
+
+
+def test_local_files(user, tmp_path, mocker):
+    (tmp_path / "present").write_bytes(b"ok")
+    (tmp_path / "directory").mkdir()
+    Audio.objects.bulk_create([Audio(user=user, mp3="present", m4a="directory", oga="gone")])
+    mocker.patch(STORAGES, {"production": FileSystemStorage(location=tmp_path)})
+    output, errors = StringIO(), StringIO()
+    with pytest.raises(CommandError, match="incomplete"):
+        call_command("media_missing", stdout=output, stderr=errors)
+    assert "production missing 'gone'" in output.getvalue()
+    assert "directory" in errors.getvalue()
+    assert "keys=3 missing=1 backup_hits=0 errors=1" in output.getvalue()
+
+
+def test_invalid_options(mocker):
+    mocker.patch(STORAGES, {"production": StubOverwriteStorage()})
+    with pytest.raises(CommandError, match="--type"):
+        call_command("media_missing", type="other")
+    with pytest.raises(CommandError, match="Cannot resolve"):
+        call_command("media_missing", check_backup=True)

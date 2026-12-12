@@ -77,6 +77,19 @@ layout stable during sync, especially on Windows and with custom filesystem
 storage methods, which check path components before calling the backend.
 On Windows all reparse points are skipped, including cloud placeholders.
 
+If you do not know the key, start with the episode's audio record ID and
+look for it in the report from this read-only check.
+
+.. code-block:: bash
+
+    python manage.py media_missing --type audio --check-backup
+
+Check the model, ID and format listed under the missing key. If several
+records share it, one restore covers them all. A backup hit prints a
+``media_restore --dry-run`` command. If the backup also lacks the key,
+locate another copy. Resolve any unknown results and repeat the check
+before relying on the report.
+
 To recover one missing episode, use its exact storage key for both commands:
 
 .. code-block:: bash
