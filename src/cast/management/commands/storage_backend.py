@@ -490,6 +490,10 @@ def selected_media_keys(keys: Sequence[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(keys))
 
 
+class BackupKeyMissing(FileNotFoundError):
+    """The backup answered and does not hold the key, unlike a failed lookup."""
+
+
 def check_selected_source(storage: Storage, key: str) -> None:
     if isinstance(storage, LocalMediaSource):
         # Reads still go through the wrapper's no-follow opens; check the key on the local storage itself.
@@ -501,13 +505,13 @@ def check_selected_source(storage: Storage, key: str) -> None:
             # The exact directory entry, so a case-insensitive filesystem cannot map an
             # alias onto another name (for example a reserved staging file).
             if parts[depth - 1] not in os.listdir(storage.path("/".join(parts[: depth - 1]))):
-                raise FileNotFoundError(f"backup key does not exist: {key}")
+                raise BackupKeyMissing(f"backup key does not exist: {key}")
             if is_directory_link(storage.path("/".join(parts[:depth]))):
                 raise ValueError(f"linked backup path: {key}")
         if not os.path.isfile(storage.path(key)):
             raise ValueError(f"not a regular backup file: {key}")
     elif not storage.exists(key):
-        raise FileNotFoundError(f"backup key does not exist: {key}")
+        raise BackupKeyMissing(f"backup key does not exist: {key}")
 
 
 def _root_contains(root: Path, other: Path) -> bool:

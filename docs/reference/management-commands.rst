@@ -511,7 +511,7 @@ key it lists every matching model, record ID and field.
 Only ``--check-backup`` requires the ``backup`` storage alias. It checks each
 missing key once there and prints a POSIX shell preview command for each
 hit. A local backup must hold a regular file with exactly that name and no
-link on its path, as ``media_restore`` requires. Run the preview to verify
+link below the backup root, as ``media_restore`` requires. Run the preview to verify
 readability.
 
 The summary counts distinct ``keys``, confirmed production misses (``missing``),
