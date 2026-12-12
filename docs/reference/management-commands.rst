@@ -510,12 +510,14 @@ key it lists every matching model, record ID and field.
 
 Only ``--check-backup`` requires the ``backup`` storage alias. It checks each
 missing key once there and prints a POSIX shell preview command for each
-hit. This checks existence only. Run the preview to verify readability
-and restore eligibility, including local path and link checks.
+hit. A local backup must hold a regular file with exactly that name and no
+link on its path, as ``media_restore`` requires. Run the preview to verify
+readability.
 
 The summary counts distinct ``keys``, confirmed production misses (``missing``),
 ``backup_hits`` and ``errors``. Missing objects alone leave the exit status
-zero. Invalid or reserved keys, local non-regular files and storage exceptions
+zero. Invalid or reserved keys, local non-regular files, an absent local
+storage directory (for example an unmounted disk) and storage exceptions
 are reported as unknown on stderr. The command continues with other keys
 and exits nonzero for an incomplete report. Remote backends must raise
 lookup errors and return false only for absent objects.

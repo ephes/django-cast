@@ -35,16 +35,31 @@ def references(media_type: str | None) -> dict[str, list[str]]:
 
 
 def object_exists(storage: Storage, key: str) -> bool:
-    if isinstance(storage, FileSystemStorage) and type(storage).exists is FileSystemStorage.exists:
+    if getattr(storage.exists, "__func__", None) is FileSystemStorage.exists and isinstance(
+        storage, FileSystemStorage
+    ):
         # FileSystemStorage.exists uses lexists, which also returns False on permission errors.
         try:
             info = os.lstat(storage.path(key))
         except FileNotFoundError:
+            os.stat(storage.location)  # An absent root, such as an unmounted disk, proves nothing.
             return False
         if not stat.S_ISREG(info.st_mode):
             raise ValueError("not a regular file")
         return True
     return storage.exists(key)
+
+
+def restorable(backup: Storage, key: str) -> bool:
+    if not object_exists(backup, key):
+        return False
+    if isinstance(backup, FileSystemStorage):
+        # The lookup of media_restore --key, so its preview finds every reported hit.
+        try:
+            check_selected_source(backup, key)
+        except FileNotFoundError:
+            return False  # Only another spelling exists on a case-insensitive filesystem.
+    return True
 
 
 class Command(BaseCommand):
@@ -81,16 +96,16 @@ class Command(BaseCommand):
             if backup is None:
                 continue
             try:
-                # The lookup of media_restore --key, so its preview accepts every hit.
-                check_selected_source(backup, key)
-            except FileNotFoundError:
-                self.stdout.write(f"  backup missing {key!r}")
+                found = restorable(backup, key)
             except Exception as exc:
                 errors += 1
                 self.stderr.write(f"backup unknown {key!r} ({type(exc).__name__})")
-            else:
+                continue
+            if found:
                 hits += 1
                 self.stdout.write(f"  python manage.py media_restore --dry-run --key={shlex.quote(key)}")
+            else:
+                self.stdout.write(f"  backup missing {key!r}")
 
         self.stdout.write(f"keys={len(by_key)} missing={missing} backup_hits={hits} errors={errors}")
         if errors:

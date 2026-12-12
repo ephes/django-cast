@@ -124,6 +124,19 @@ def test_local_subclass_keeps_its_own_lookup(user, tmp_path, mocker):
     assert "missing=0" in output.getvalue()
 
 
+def test_backup_lookup_failures_are_not_misses(user, tmp_path, mocker):
+    Audio.objects.bulk_create([Audio(user=user, mp3="gone")])
+    broken = StubOverwriteStorage()
+    mocker.patch.object(broken, "exists", side_effect=FileNotFoundError("index"))
+    for backup in (broken, FileSystemStorage(location=tmp_path / "unmounted")):
+        mocker.patch(STORAGES, {"production": StubOverwriteStorage(), "backup": backup})
+        output, errors = StringIO(), StringIO()
+        with pytest.raises(CommandError, match="incomplete"):
+            call_command("media_missing", check_backup=True, stdout=output, stderr=errors)
+        assert "backup unknown 'gone' (FileNotFoundError)" in errors.getvalue()
+        assert "backup missing" not in output.getvalue()
+
+
 def test_invalid_options(mocker):
     mocker.patch(STORAGES, {"production": StubOverwriteStorage()})
     with pytest.raises(CommandError, match="--type"):
