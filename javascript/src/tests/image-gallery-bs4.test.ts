@@ -690,4 +690,98 @@ describe("image gallery test", () => {
         expect(modals[2].isConnected).toBe(false);
         expect(modals[0].isConnected && modals[1].isConnected).toBe(true);
     });
+
+    test.each([
+        ["the owner opened it first", ["owner", "guest"]],
+        ["the guest opened it first", ["guest", "owner"]],
+        ["only the guest opened it", ["guest"]],
+    ])("a modal shown by another gallery stays with the gallery it was rendered in (%s)", (_label, clickOrder) => {
+        const thumbnail = (index: number) => `
+            <a class="cast-gallery-modal" data-target="#sharedModal" data-full="full-${index}.jpg">
+                <picture>
+                    <source data-modal-srcset="modal-${index}.avif" />
+                    <img data-prev="false" data-next="false" data-modal-src="modal-${index}.jpg" alt="Image ${index}" />
+                </picture>
+            </a>
+        `;
+        const owner = new ImageGalleryBs4();
+        owner.id = "gallery-owner";
+        owner.innerHTML = `
+            ${thumbnail(0)}
+            <div id="sharedModal" class="modal">
+                <div class="modal-body"><a><picture><source /><img /></picture></a></div>
+                <div class="modal-footer"></div>
+            </div>
+        `;
+        const guest = new ImageGalleryBs4();
+        guest.id = "gallery-guest";
+        guest.innerHTML = thumbnail(1);
+        document.body.append(owner, guest);
+        owner.connectedCallback();
+        guest.connectedCallback();
+        const galleries: Record<string, ImageGalleryBs4> = { owner, guest };
+        const modal = owner.querySelector(".modal") as HTMLElement;
+
+        const replaceImage = {
+            owner: vi.spyOn(owner, "replaceImage"),
+            guest: vi.spyOn(guest, "replaceImage"),
+        };
+        const pressArrowRight = () =>
+            modal.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+
+        for (const name of clickOrder) {
+            galleries[name].querySelector("img")!.dispatchEvent(
+                new dom.window.MouseEvent("click", { bubbles: true, cancelable: true })
+            );
+            expect(galleries[name].currentModal).toBe(modal);
+            // Keys in the modal go to the gallery that showed it last.
+            pressArrowRight();
+            for (const other of Object.keys(galleries)) {
+                expect(replaceImage[other as keyof typeof replaceImage]).toHaveBeenCalledTimes(
+                    other === name ? 1 : 0
+                );
+            }
+            replaceImage.owner.mockClear();
+            replaceImage.guest.mockClear();
+        }
+
+        guest.remove();
+        expect(modal.isConnected).toBe(true);
+        pressArrowRight();
+        expect(replaceImage.guest).not.toHaveBeenCalled();
+        expect(replaceImage.owner).toHaveBeenCalledTimes(clickOrder.at(-1) === "owner" ? 1 : 0);
+        owner.remove();
+        expect(modal.isConnected).toBe(false);
+    });
+
+    test.each(["guest", "owner"])("an open shared modal closes when the %s gallery leaves the page", leaving => {
+        const thumbnail = `
+            <a class="cast-gallery-modal" data-target="#openModal" data-full="full.jpg">
+                <picture><source data-modal-srcset="modal.avif" /><img data-prev="false" data-next="false" alt="Image" /></picture>
+            </a>
+        `;
+        const owner = new ImageGalleryBs4();
+        owner.innerHTML = `${thumbnail}
+            <div id="openModal" class="modal">
+                <div class="modal-body"><a><picture><source /><img /></picture></a></div>
+                <div class="modal-footer"></div>
+            </div>
+        `;
+        const guest = new ImageGalleryBs4();
+        guest.innerHTML = thumbnail;
+        document.body.append(owner, guest);
+        owner.connectedCallback();
+        guest.connectedCallback();
+        const modal = owner.querySelector(".modal") as HTMLElement;
+
+        // Without Bootstrap JS the gallery shows the modal itself.
+        guest.querySelector("img")!.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
+        expect(modal.classList.contains("show")).toBe(true);
+        expect(document.body.classList.contains("modal-open")).toBe(true);
+
+        (leaving === "guest" ? guest : owner).remove();
+        expect(modal.classList.contains("show")).toBe(false);
+        expect(document.body.classList.contains("modal-open")).toBe(false);
+        expect(modal.isConnected).toBe(leaving === "guest");
+    });
 })

@@ -164,8 +164,14 @@ Fixes
   their DOM ids and HTMX ``block_id`` from the new ``cast_gallery_id`` tag in
   ``cast_extras``, which derives a stable id from the gallery's position in the
   body and its images and captions when the block has none.
-  ``image-gallery-bs4`` prefers the matching modal inside its own gallery and
-  removes only its own modal when it disconnects.
+  The ``plain`` ``post_body.html`` renders each block of a section on its own,
+  with the same ``w-block-…`` wrappers as before, so galleries in one section no
+  longer share the section's id; this affected blocks with ids as well.
+  ``image-gallery-bs4`` prefers the matching modal rendered in its own gallery
+  and removes only that modal when it disconnects, not one it showed from
+  another gallery. Keys and buttons of a modal that several galleries show
+  act on the gallery that showed it last, and a gallery that leaves the page
+  closes such a modal while it is open.
   Stored content is unchanged.
 
 - When a final save returns a different storage key, ``media_backup`` and

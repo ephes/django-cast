@@ -17,7 +17,10 @@
   {% for block in page.body %}
     {% if block.block_type != "detail" or render_detail %}
       <section class="block-{{ block.block_type }}">
-        {% include_block block %}
+        {% comment %}Render each child with its own block, so galleries in one section get their own ids.{% endcomment %}
+        {% for block in block.value %}
+          <div class="w-block-{{ block.block_type }} block-{{ block.block_type }}">{% include_block block %}</div>
+        {% endfor %}
       </section>
       {% block detail_link %}{% endblock %}
     {% endif %}

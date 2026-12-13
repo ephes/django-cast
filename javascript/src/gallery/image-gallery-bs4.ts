@@ -8,6 +8,9 @@ interface BsModalConstructor {
     new (element: HTMLElement): BsModalInstance;
 }
 
+// The gallery whose handlers listen on a modal: a modal shown by several galleries follows the last one.
+const modalListeners = new WeakMap<HTMLElement, ImageGalleryBs4>();
+
 export default class ImageGalleryBs4 extends HTMLElement {
     currentImage: HTMLElement | null;
     currentModal: HTMLElement | null;
@@ -20,6 +23,7 @@ export default class ImageGalleryBs4 extends HTMLElement {
     private loadingSequence: number;
     private bsModalInstance: BsModalInstance | null;
     private bsModalElement: HTMLElement | null;
+    private ownedModals: Set<HTMLElement>;
 	constructor () {
 		super();
         this.currentImage = null;
@@ -33,6 +37,7 @@ export default class ImageGalleryBs4 extends HTMLElement {
         this.loadingSequence = 0;
         this.bsModalInstance = null;
         this.bsModalElement = null;
+        this.ownedModals = new Set();
     }
     static register(tagName: string):void {
         if ("customElements" in window) {
@@ -58,7 +63,7 @@ export default class ImageGalleryBs4 extends HTMLElement {
                 // Blocks saved without an id rendered the same target in every gallery,
                 // so prefer this gallery's match over the first one in the page.
                 const modals = Array.from(document.querySelectorAll<HTMLElement>(target));
-                const modal = modals.find(candidate => candidate === this.currentModal || this.contains(candidate)) ?? modals[0];
+                const modal = modals.find(candidate => this.ownsModal(candidate)) ?? modals[0];
                 if (modal) {
                     return modal;
                 }
@@ -143,6 +148,10 @@ export default class ImageGalleryBs4 extends HTMLElement {
             return;
         }
         // Manual fallback
+        this.closeModalNow(modal);
+    }
+
+    private closeModalNow(modal: HTMLElement): void {
         modal.classList.remove("show");
         modal.style.display = "none";
         modal.setAttribute("aria-hidden", "true");
@@ -276,6 +285,11 @@ export default class ImageGalleryBs4 extends HTMLElement {
     }
 
     private bindModalEvents(modal: HTMLElement): void {
+        const listener = modalListeners.get(modal);
+        if (listener && listener !== this) {
+            listener.unbindModalEvents(modal);
+        }
+        modalListeners.set(modal, this);
         const modalFooter = modal.querySelector(".modal-footer");
         if (modalFooter && !modalFooter.hasAttribute("data-gallery-footer-bound")) {
             modalFooter.addEventListener("click", this.boundFooterClick);
@@ -294,6 +308,10 @@ export default class ImageGalleryBs4 extends HTMLElement {
     }
 
     private unbindModalEvents(modal: HTMLElement): void {
+        if (modalListeners.get(modal) !== this) {
+            return;
+        }
+        modalListeners.delete(modal);
         const modalFooter = modal.querySelector(".modal-footer");
         if (modalFooter && modalFooter.hasAttribute("data-gallery-footer-bound")) {
             modalFooter.removeEventListener("click", this.boundFooterClick);
@@ -311,13 +329,27 @@ export default class ImageGalleryBs4 extends HTMLElement {
         }
     }
 
+    private ownsModal(modal: HTMLElement): boolean {
+        // A modal rendered inside this gallery is its own, also after it moved to the body.
+        return this.ownedModals.has(modal) || this.contains(modal);
+    }
+
     private ensureModalInBody(modal: HTMLElement): void {
+        // Before the move, record the gallery the modal was rendered in as its owner, or this one
+        // for a modal outside any gallery that no gallery owns yet. Galleries rendered with the
+        // same id share a data-gallery-owner value, so that value cannot tell them apart.
+        const renderer = modal.closest("image-gallery-bs4");
+        const unclaimed = !renderer && !modal.hasAttribute("data-gallery-owner");
+        const owner = renderer instanceof ImageGalleryBs4 ? renderer : unclaimed ? this : null;
+        if (owner) {
+            owner.ownedModals.add(modal);
+            if (owner.id && !modal.hasAttribute("data-gallery-owner")) {
+                modal.setAttribute("data-gallery-owner", owner.id);
+            }
+        }
         // Bootstrap modals need to live at the document body to avoid scroll/clip issues.
         if (modal.parentElement !== document.body) {
             document.body.appendChild(modal);
-        }
-        if (this.id && !modal.hasAttribute("data-gallery-owner")) {
-            modal.setAttribute("data-gallery-owner", this.id);
         }
         this.bindModalEvents(modal);
     }
@@ -325,13 +357,23 @@ export default class ImageGalleryBs4 extends HTMLElement {
     private cleanupModal(): void {
         this.clearPendingImageListeners();
         this.disposeBsModal();
-        const ownerId = this.id;
-        const selector = ownerId ? `.modal[data-gallery-owner="${ownerId}"]` : null;
-        // Galleries rendered with the same id share an owner value, so prefer our own modal.
-        const modal = this.currentModal ?? (selector ? document.querySelector<HTMLElement>(selector) : null);
-        if (modal && modal.parentElement === document.body) {
-            this.unbindModalEvents(modal);
-            modal.remove();
+        // Remove only modals this gallery owns; another gallery may still use the one it showed last.
+        // A modal that is open loses its handlers or its node here, so close it first.
+        for (const modal of this.ownedModals) {
+            if (modal.parentElement === document.body) {
+                if (modal.classList.contains("show")) {
+                    this.closeModalNow(modal);
+                }
+                modalListeners.get(modal)?.unbindModalEvents(modal);
+                modal.remove();
+            }
+        }
+        this.ownedModals.clear();
+        if (this.currentModal && modalListeners.get(this.currentModal) === this) {
+            if (this.currentModal.classList.contains("show")) {
+                this.closeModalNow(this.currentModal);
+            }
+            this.unbindModalEvents(this.currentModal);
         }
         this.currentModal = null;
     }

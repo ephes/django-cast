@@ -167,6 +167,33 @@ class TestPostDetail:
         content = r.content.decode("utf-8")
         assert "cast-gallery-thumbnail" in content
 
+    @pytest.mark.parametrize("template_base_dir", ["plain", "bootstrap4"])
+    @pytest.mark.parametrize("with_ids", [True, False], ids=["block_ids", "no_block_ids"])
+    def test_identical_galleries_in_one_section_open_their_own_modal(
+        self, client, blog, image, template_base_dir, with_ids
+    ):
+        gallery = {"layout": "htmx", "gallery": [{"type": "item", "value": {"image": image.pk, "caption": ""}}]}
+        galleries = [{"type": "gallery", "value": gallery}, {"type": "gallery", "value": gallery}]
+        post = PostFactory(owner=blog.owner, parent=blog, title="galleries", slug="galleries", body=json.dumps([]))
+        # Posts written before django-cast assigned ids to nested blocks store none at all.
+        raw_body = [{"type": "overview", "value": galleries, "id": "overview"}]
+        if with_ids:
+            for index, block in enumerate(galleries):
+                block["id"] = f"gallery-{index}"
+        Post.objects.filter(pk=post.pk).update(body=raw_body)
+        post.refresh_from_db()
+        assert [child.id for child in post.body[0].value] == (["gallery-0", "gallery-1"] if with_ids else [None, None])
+
+        response = client.get(post.get_url(), {"template_base_dir": template_base_dir})
+
+        assert response.status_code == 200
+        content = response.content.decode("utf-8")
+        modal_ids = re.findall(r'id="(imageGalleryModal-[^"]+)"', content)
+        assert len(modal_ids) == 2
+        assert len(set(modal_ids)) == 2
+        for modal_id in modal_ids:
+            assert content.count(f'data-hx-target="#{modal_id}"') == 1
+
 
 @pytest.mark.django_db
 def test_post_social_description_falls_back_to_the_overview_teaser(client, blog):

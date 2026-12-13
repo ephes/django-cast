@@ -191,8 +191,13 @@ view would reject, it returns an ``auto-…`` id derived from the counters of th
 enclosing ``{% for %}`` loops (the body sections and blocks of
 ``post_body.html``) and the gallery's ``image_pks`` and captions. It is the same
 on every rendering, and several such galleries on one page, even identical
-ones, do not share a modal. When several elements match a thumbnail's ``data-target``, the
-element prefers the one inside the gallery.
+ones, do not share a modal. A theme's ``post_body.html`` therefore has to
+render each block of a section with ``{% include_block %}`` inside its own
+``{% for block in block.value %}`` loop, as the bundled themes do; a single
+``{% include_block %}`` per section hands every gallery the section's
+``block``. When several elements match a thumbnail's ``data-target``, the
+element prefers the one rendered inside the gallery and removes only that one
+when the gallery leaves the page.
 
 .. code-block:: html+django
 
