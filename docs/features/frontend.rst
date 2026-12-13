@@ -184,12 +184,23 @@ thumbnail is an ``<a>`` tag with a nested ``<picture>`` and ``<img>``. The
 ``<img>`` carries data attributes that define the modal-size image sources and
 navigation links.
 
+The DOM ids come from ``{% cast_gallery_id block as gallery_id %}``
+(``cast_extras``). It keeps the StreamField block id. When a block has none
+(blocks written before the editor API assigned ids) or one the gallery modal
+view would reject, it returns an ``auto-…`` id derived from the gallery's
+``image_pks`` and captions: the same on every rendering, and different for
+galleries with different content, so several such galleries on one page do not
+share a modal. When several elements match a thumbnail's ``data-target``, the
+element prefers the one inside the gallery.
+
 .. code-block:: html+django
 
-   <image-gallery-bs4 id="gallery-{{ block.id }}">
+   {% load cast_extras %}
+   {% cast_gallery_id block as gallery_id %}
+   <image-gallery-bs4 id="gallery-{{ gallery_id }}">
      <div class="cast-gallery-container">
        <a class="cast-gallery-modal"
-          data-toggle="modal" data-target="#galleryModal-{{ block.id }}"
+          data-toggle="modal" data-target="#galleryModal-{{ gallery_id }}"
           data-full="{{ image.modal.src.jpeg }}">
          <picture>
            <source srcset="{{ image.thumbnail.srcset.avif }}" type="image/avif"
@@ -197,7 +208,7 @@ navigation links.
                    data-modal-src="{{ image.modal.src.avif }}"
                    data-modal-srcset="{{ image.modal.srcset.avif }}"
                    data-modal-sizes="{{ image.modal.sizes }}">
-           <img id="img-{{ block.id }}-0"
+           <img id="img-{{ gallery_id }}-0"
                 class="cast-gallery-thumbnail"
                 alt="{{ image.default_alt_text }}"
                 src="{{ image.thumbnail.src.jpeg }}"
@@ -211,13 +222,13 @@ navigation links.
                 data-modal-width="{{ image.modal.width }}"
                 data-modal-height="{{ image.modal.height }}"
                 data-prev="false"
-                data-next="img-{{ block.id }}-1"
+                data-next="img-{{ gallery_id }}-1"
                 loading="lazy" />
          </picture>
        </a>
        <!-- more thumbnails -->
 
-       <div class="modal fade" id="galleryModal-{{ block.id }}"
+       <div class="modal fade" id="galleryModal-{{ gallery_id }}"
             tabindex="-1" role="dialog" aria-hidden="true">
          <!-- Bootstrap modal with placeholder image -->
        </div>
@@ -519,6 +530,9 @@ The server-rendered modal content includes Prev/Next links that also use HTMX:
 This allows keyboard navigation (ArrowLeft/ArrowRight) within the modal,
 handled entirely by HTMX trigger filters. Pressing Escape clears the modal
 content via the ``data-hx-on-keyup`` handler on the container.
+
+``BLOCK_ID`` is the ``gallery_id`` from ``{% cast_gallery_id block as gallery_id %}``,
+so galleries whose block has no id still get distinct targets.
 
 The backing view (``cast.views.gallery.gallery_modal``) receives the image
 primary keys, current index, and block ID as query parameters. It prefetches

@@ -55,7 +55,10 @@ export default class ImageGalleryBs4 extends HTMLElement {
         if (link) {
             const target = link.getAttribute("data-target");
             if (target) {
-                const modal = document.querySelector<HTMLElement>(target);
+                // Blocks saved without an id rendered the same target in every gallery,
+                // so prefer this gallery's match over the first one in the page.
+                const modals = Array.from(document.querySelectorAll<HTMLElement>(target));
+                const modal = modals.find(candidate => candidate === this.currentModal || this.contains(candidate)) ?? modals[0];
                 if (modal) {
                     return modal;
                 }

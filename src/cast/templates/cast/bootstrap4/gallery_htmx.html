@@ -1,16 +1,17 @@
-{% load i18n %}
+{% load i18n cast_extras %}
+{% cast_gallery_id block as gallery_id %}
 <div class="cast-gallery-container">
   {% for entry in gallery_entries %}
       {% with image=entry.image %}
       {% if entry.caption %}<figure class="cast-gallery-figure">{% endif %}
     <a
-      data-hx-get="{% url 'cast:gallery-modal' template_base_dir=template_base_dir %}?image_pks={{ image_pks }}&current_image_index={{ forloop.counter0 }}&block_id={{ block.id }}&gallery_token={{ gallery_token|urlencode }}"
+      data-hx-get="{% url 'cast:gallery-modal' template_base_dir=template_base_dir %}?image_pks={{ image_pks }}&current_image_index={{ forloop.counter0 }}&block_id={{ gallery_id }}&gallery_token={{ gallery_token|urlencode }}"
       data-hx-trigger="click"
-      data-hx-target="#imageGalleryModal-{{ block.id }}"
+      data-hx-target="#imageGalleryModal-{{ gallery_id }}"
       class="cast-image-gallery-thumbnail cast-gallery-modal"
       data-full="{{ image.modal.src.jpeg }}"
       data-toggle="modal"
-      data-target="#imageGalleryModal-{{ block.id }}"
+      data-target="#imageGalleryModal-{{ gallery_id }}"
     >
       <picture>
         <source
@@ -22,7 +23,7 @@
           data-modal-sizes="{{ image.modal.sizes }}"
         >
         <img
-          id="img-{{ block.id }}-{{ forloop.counter0 }}"
+          id="img-{{ gallery_id }}-{{ forloop.counter0 }}"
           class="cast-gallery-thumbnail"
           alt="{{ image.default_alt_text }}"
           src="{{ image.thumbnail.src.jpeg }}"
@@ -35,8 +36,8 @@
           data-modal-sizes="{{ image.modal.sizes }}"
           data-modal-width="{{ image.modal.width }}"
           data-modal-height="{{ image.modal.height }}"
-          data-prev="{% if forloop.first %}false{% else %}img-{{ block.id }}-{{ forloop.counter0|add:"-1" }}{% endif %}"
-          data-next="{% if forloop.last %}false{% else %}img-{{ block.id }}-{{ forloop.counter0|add:"1" }}{% endif %}"
+          data-prev="{% if forloop.first %}false{% else %}img-{{ gallery_id }}-{{ forloop.counter0|add:"-1" }}{% endif %}"
+          data-next="{% if forloop.last %}false{% else %}img-{{ gallery_id }}-{{ forloop.counter0|add:"1" }}{% endif %}"
           loading="lazy"
         />
       </picture>
@@ -45,12 +46,12 @@
       {% endwith %}
     {% endfor %}
   <!-- Modal -->
-  <div class="modal fade" id="imageGalleryModal-{{ block.id }}" tabindex="-1" role="dialog"
-       aria-labelledby="galleryModalLabel-{{ block.id }}" aria-hidden="true">
+  <div class="modal fade" id="imageGalleryModal-{{ gallery_id }}" tabindex="-1" role="dialog"
+       aria-labelledby="galleryModalLabel-{{ gallery_id }}" aria-hidden="true">
     <div class="modal-dialog modal-lg cast-gallery-lg" role="document">
       <div class="modal-content cast-gallery-content">
         <div class="modal-header cast-gallery-header">
-          <h2 id="galleryModalLabel-{{ block.id }}" class="sr-only">{% translate "Image gallery" %}</h2>
+          <h2 id="galleryModalLabel-{{ gallery_id }}" class="sr-only">{% translate "Image gallery" %}</h2>
           <button type="button" class="close" data-dismiss="modal" aria-label="{% translate "Close" %}">
             <span aria-hidden="true">&times;</span>
           </button>

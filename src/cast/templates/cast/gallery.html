@@ -1,5 +1,6 @@
-{% load i18n %}
-<image-gallery-bs4 id="gallery-{{ block.id }}">
+{% load i18n cast_extras %}
+{% cast_gallery_id block as gallery_id %}
+<image-gallery-bs4 id="gallery-{{ gallery_id }}">
   <div class="cast-gallery-container">
     {% for entry in gallery_entries %}
       {% with image=entry.image %}
@@ -7,7 +8,7 @@
       <a
         class="cast-gallery-modal"
         data-toggle="modal"
-        data-target="#galleryModal-{{ block.id }}"
+        data-target="#galleryModal-{{ gallery_id }}"
         data-full="{{ image.modal.src.jpeg }}"
       >
         <picture>
@@ -20,7 +21,7 @@
             data-modal-sizes="{{ image.modal.sizes }}"
           >
           <img
-            id="img-{{ block.id }}-{{ forloop.counter0 }}"
+            id="img-{{ gallery_id }}-{{ forloop.counter0 }}"
             class="cast-gallery-thumbnail"
             alt="{{ image.default_alt_text }}"
             src="{{ image.thumbnail.src.jpeg }}"
@@ -33,8 +34,8 @@
             data-modal-sizes="{{ image.modal.sizes }}"
             data-modal-width="{{ image.modal.width }}"
             data-modal-height="{{ image.modal.height }}"
-            data-prev="{% if forloop.first %}false{% else %}img-{{ block.id }}-{{ forloop.counter0|add:"-1" }}{% endif %}"
-            data-next="{% if forloop.last %}false{% else %}img-{{ block.id }}-{{ forloop.counter0|add:"1" }}{% endif %}"
+            data-prev="{% if forloop.first %}false{% else %}img-{{ gallery_id }}-{{ forloop.counter0|add:"-1" }}{% endif %}"
+            data-next="{% if forloop.last %}false{% else %}img-{{ gallery_id }}-{{ forloop.counter0|add:"1" }}{% endif %}"
             loading="lazy"
           />
         </picture>
@@ -43,12 +44,12 @@
       {% endwith %}
     {% endfor %}
     <!-- Modal -->
-    <div class="modal fade" id="galleryModal-{{ block.id }}" tabindex="-1" role="dialog"
-         aria-labelledby="galleryModalLabel-{{ block.id }}" aria-hidden="true">
+    <div class="modal fade" id="galleryModal-{{ gallery_id }}" tabindex="-1" role="dialog"
+         aria-labelledby="galleryModalLabel-{{ gallery_id }}" aria-hidden="true">
       <div class="modal-dialog modal-lg cast-gallery-lg" role="document">
         <div class="modal-content cast-gallery-content">
           <div class="modal-header cast-gallery-header">
-            <h2 id="galleryModalLabel-{{ block.id }}" class="sr-only">{% translate "Image gallery" %}</h2>
+            <h2 id="galleryModalLabel-{{ gallery_id }}" class="sr-only">{% translate "Image gallery" %}</h2>
             <button type="button" class="close" data-dismiss="modal" aria-label="{% translate "Close" %}">
               <span aria-hidden="true">&times;</span>
             </button>

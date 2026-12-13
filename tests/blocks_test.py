@@ -1,7 +1,10 @@
+import re
 from types import SimpleNamespace
 from typing import cast
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from bs4 import BeautifulSoup
 from django.core.exceptions import ValidationError
 from django.core.files.storage import Storage
 from django.template.loader import get_template
@@ -96,8 +99,10 @@ def test_fallback_repositories_use_isolated_mapping_instances():
     assert gallery_second.renditions_for_posts == {}
 
 
-def test_fallback_gallery_template_uses_bootstrap4_web_component():
-    image = SimpleNamespace(
+@pytest.fixture
+def gallery_template_image():
+    return SimpleNamespace(
+        pk=7,
         default_alt_text="alt text",
         modal=SimpleNamespace(
             src=SimpleNamespace(avif="https://example.com/modal.avif", jpeg="https://example.com/modal.jpeg"),
@@ -118,10 +123,61 @@ def test_fallback_gallery_template_uses_bootstrap4_web_component():
             height=50,
         ),
     )
-    html = get_template("cast/gallery.html").render({"block": SimpleNamespace(id="fallback"), "images": [image]})
+
+
+def test_fallback_gallery_template_uses_bootstrap4_web_component(gallery_template_image):
+    html = get_template("cast/gallery.html").render(
+        {"block": SimpleNamespace(id="fallback"), "images": [gallery_template_image]}
+    )
 
     assert "<image-gallery-bs4" in html
     assert "</image-gallery-bs4>" in html
+
+
+@pytest.mark.parametrize(
+    "template_name, modal_prefix",
+    [
+        ("cast/gallery.html", "galleryModal-"),
+        ("cast/bootstrap4/gallery.html", "galleryModal-"),
+        ("cast/bootstrap4/gallery_htmx.html", "imageGalleryModal-"),
+        ("cast/plain/gallery_htmx.html", "imageGalleryModal-"),
+    ],
+)
+@pytest.mark.parametrize(
+    "block", [SimpleNamespace(id=None), SimpleNamespace(id=""), None], ids=["none", "empty", "missing"]
+)
+def test_galleries_without_block_id_get_distinct_ids(template_name, modal_prefix, block, gallery_template_image):
+    # Blocks saved without an id rendered galleryModal-None in every gallery on the page.
+    def context(index):
+        entries = [{"image": gallery_template_image, "caption": caption} for caption in ("", f"Gallery {index}")]
+        return {
+            "block": block,
+            "gallery_entries": entries,
+            "image_pks": "7,7",
+            "gallery_token": "token",
+            "template_base_dir": "plain",
+        }
+
+    template = get_template(template_name)
+    page = BeautifulSoup("".join(template.render(context(index)) for index in range(3)), "html.parser")
+    # The fallback id is derived from the content, so cached and fresh renderings agree.
+    assert template.render(context(0)) == template.render(context(0))
+
+    ids = [tag["id"] for tag in page.select("[id]")]
+    assert len(ids) == len(set(ids))
+    modals = [tag for tag in page.select("[id]") if tag["id"].startswith(modal_prefix)]
+    assert len(modals) == 3
+    for modal in modals:
+        gallery_id = modal["id"].removeprefix(modal_prefix)
+        assert re.fullmatch(r"auto-[0-9a-f]{16}", gallery_id)
+        links = page.select(f'[data-target="#{modal["id"]}"], [data-hx-target="#{modal["id"]}"]')
+        assert len(links) == 2
+        if "htmx" in template_name:
+            assert all(parse_qs(urlsplit(link["data-hx-get"]).query)["block_id"] == [gallery_id] for link in links)
+        if "plain" not in template_name:
+            assert [link.img["id"] for link in links] == [f"img-{gallery_id}-0", f"img-{gallery_id}-1"]
+            assert links[0].img["data-next"] == f"img-{gallery_id}-1"
+            assert modal["aria-labelledby"] == f"galleryModalLabel-{gallery_id}"
 
 
 class StubWagtailImage:

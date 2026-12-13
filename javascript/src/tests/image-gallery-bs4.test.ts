@@ -648,4 +648,39 @@ describe("image gallery test", () => {
         thumbnailImage.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
         expect(modalImage.style.aspectRatio).toBe("1000 / 500");
     });
+
+    test("galleries rendered with the same modal ID each open their own modal", () => {
+        // Blocks without a StreamField id rendered #galleryModal-None in every gallery.
+        const galleries = [0, 1, 2].map(index => {
+            const gallery = new ImageGalleryBs4();
+            gallery.innerHTML = `
+                <div class="cast-gallery-container">
+                    <a class="cast-gallery-modal" data-target="#galleryModal-None" data-full="full-${index}.jpg">
+                        <picture>
+                            <source data-modal-srcset="modal-${index}.avif" />
+                            <img data-prev="false" data-next="false" data-modal-src="modal-${index}.jpg" alt="Gallery ${index}" />
+                        </picture>
+                    </a>
+                </div>
+                <div id="galleryModal-None" class="modal">
+                    <div class="modal-body">
+                        <a><picture><source /><img /></picture></a>
+                    </div>
+                    <div class="modal-footer"></div>
+                </div>
+            `;
+            document.body.appendChild(gallery);
+            gallery.connectedCallback();
+            return gallery;
+        });
+        const modals = galleries.map(gallery => gallery.querySelector(".modal") as HTMLElement);
+
+        for (const index of [1, 0, 2, 1]) {
+            const thumbnail = galleries[index].querySelector(".cast-gallery-container img") as HTMLElement;
+            thumbnail.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true, cancelable: true }));
+            expect(galleries[index].currentModal).toBe(modals[index]);
+            expect(modals[index].querySelector(".modal-body img")!.getAttribute("alt")).toBe(`Gallery ${index}`);
+        }
+        expect(galleries.map(gallery => gallery.currentModal)).toEqual(modals);
+    });
 })

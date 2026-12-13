@@ -1,3 +1,6 @@
+import re
+from types import SimpleNamespace
+
 import pytest
 from django.http import QueryDict
 from django.template import Context, Template
@@ -5,6 +8,7 @@ from django.test import RequestFactory
 
 from cast.filters import PostFilterset, get_active_facets, has_active_filters
 from cast.models import PostCategory
+from cast.templatetags.cast_extras import cast_gallery_id
 
 # --- remove_filter_url template tag tests ---
 
@@ -46,6 +50,32 @@ def test_remove_filter_url_preserves_other_params():
     assert "o=" not in result
     assert "search=django" in result
     assert "tag_facets=python" in result
+
+
+# --- cast_gallery_id template tag tests ---
+
+
+@pytest.mark.parametrize(
+    "make_block", [lambda block_id: {"id": block_id}, lambda block_id: SimpleNamespace(id=block_id)]
+)
+def test_cast_gallery_id_keeps_streamfield_block_ids(make_block):
+    block_id = "0b8f6a3e-3f0e-4c55-9a59-0f7f4a8c2d11"
+    assert cast_gallery_id(Context(), make_block(block_id)) == block_id
+
+
+@pytest.mark.parametrize(
+    "block",
+    [None, {"id": None}, {"id": ""}, {"id": 7}, {"id": "a" * 65}, {"id": 'x" onclick="alert(1)'}, "INVALID"],
+)
+def test_cast_gallery_id_derives_a_stable_id_for_rejected_block_ids(block):
+    context = Context({"image_pks": "7,3", "gallery_entries": [{"caption": ""}, {"caption": "Second"}]})
+    gallery_id = cast_gallery_id(context, block)
+    assert re.fullmatch(r"auto-[0-9a-f]{16}", gallery_id)
+    assert cast_gallery_id(context, block) == gallery_id
+    assert cast_gallery_id(Context({"image_pks": "7,4"}), block) != gallery_id
+    assert (
+        cast_gallery_id(Context({"image_pks": "7,3", "gallery_entries": [{"caption": "Other"}]}), block) != gallery_id
+    )
 
 
 # --- get_active_facets helper tests ---

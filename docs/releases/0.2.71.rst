@@ -156,6 +156,17 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Several galleries on one page whose blocks have no StreamField id (written by
+  the editor API before it assigned ids) each open their own modal again. They
+  all rendered ``galleryModal-None``/``imageGalleryModal-None``, so the second
+  and later galleries opened the first one's modal or followed the link to the
+  image. The ``cast``, ``bootstrap4`` and ``plain`` gallery templates take
+  their DOM ids and HTMX ``block_id`` from the new ``cast_gallery_id`` tag in
+  ``cast_extras``, which derives a stable id from the gallery's images and
+  captions when the block has none, and ``image-gallery-bs4`` prefers the
+  matching modal inside its own gallery.
+  Stored content is unchanged.
+
 - When a final save returns a different storage key, ``media_backup`` and
   ``media_restore`` report both keys and preserve their contents for inspection.
   A failed refresh also reports the verified staging key for recovery.
