@@ -187,10 +187,11 @@ navigation links.
 The DOM ids come from ``{% cast_gallery_id block as gallery_id %}``
 (``cast_extras``). It keeps the StreamField block id. When a block has none
 (blocks written before the editor API assigned ids) or one the gallery modal
-view would reject, it returns an ``auto-…`` id derived from the gallery's
-``image_pks`` and captions: the same on every rendering, and different for
-galleries with different content, so several such galleries on one page do not
-share a modal. When several elements match a thumbnail's ``data-target``, the
+view would reject, it returns an ``auto-…`` id derived from the counters of the
+enclosing ``{% for %}`` loops (the body sections and blocks of
+``post_body.html``) and the gallery's ``image_pks`` and captions. It is the same
+on every rendering, and several such galleries on one page, even identical
+ones, do not share a modal. When several elements match a thumbnail's ``data-target``, the
 element prefers the one inside the gallery.
 
 .. code-block:: html+django

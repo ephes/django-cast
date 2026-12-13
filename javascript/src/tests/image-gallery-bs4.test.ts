@@ -653,6 +653,7 @@ describe("image gallery test", () => {
         // Blocks without a StreamField id rendered #galleryModal-None in every gallery.
         const galleries = [0, 1, 2].map(index => {
             const gallery = new ImageGalleryBs4();
+            gallery.id = "gallery-None";
             gallery.innerHTML = `
                 <div class="cast-gallery-container">
                     <a class="cast-gallery-modal" data-target="#galleryModal-None" data-full="full-${index}.jpg">
@@ -682,5 +683,11 @@ describe("image gallery test", () => {
             expect(modals[index].querySelector(".modal-body img")!.getAttribute("alt")).toBe(`Gallery ${index}`);
         }
         expect(galleries.map(gallery => gallery.currentModal)).toEqual(modals);
+
+        // The modals now live in body under one shared owner id; removing a gallery removes only its own.
+        expect(modals.every(modal => modal.getAttribute("data-gallery-owner") === "gallery-None")).toBe(true);
+        galleries[2].remove();
+        expect(modals[2].isConnected).toBe(false);
+        expect(modals[0].isConnected && modals[1].isConnected).toBe(true);
     });
 })

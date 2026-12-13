@@ -162,9 +162,10 @@ Fixes
   and later galleries opened the first one's modal or followed the link to the
   image. The ``cast``, ``bootstrap4`` and ``plain`` gallery templates take
   their DOM ids and HTMX ``block_id`` from the new ``cast_gallery_id`` tag in
-  ``cast_extras``, which derives a stable id from the gallery's images and
-  captions when the block has none, and ``image-gallery-bs4`` prefers the
-  matching modal inside its own gallery.
+  ``cast_extras``, which derives a stable id from the gallery's position in the
+  body and its images and captions when the block has none.
+  ``image-gallery-bs4`` prefers the matching modal inside its own gallery and
+  removes only its own modal when it disconnects.
   Stored content is unchanged.
 
 - When a final save returns a different storage key, ``media_backup`` and

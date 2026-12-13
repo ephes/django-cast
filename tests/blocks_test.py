@@ -7,6 +7,7 @@ import pytest
 from bs4 import BeautifulSoup
 from django.core.exceptions import ValidationError
 from django.core.files.storage import Storage
+from django.template import Context, Template
 from django.template.loader import get_template
 from wagtail.images.blocks import ImageChooserBlock
 from wagtail.images.models import AbstractImage, AbstractRendition, Image
@@ -178,6 +179,39 @@ def test_galleries_without_block_id_get_distinct_ids(template_name, modal_prefix
             assert [link.img["id"] for link in links] == [f"img-{gallery_id}-0", f"img-{gallery_id}-1"]
             assert links[0].img["data-next"] == f"img-{gallery_id}-1"
             assert modal["aria-labelledby"] == f"galleryModalLabel-{gallery_id}"
+
+
+@pytest.mark.parametrize(
+    "template_name, modal_prefix",
+    [
+        ("cast/gallery.html", "galleryModal-"),
+        ("cast/bootstrap4/gallery_htmx.html", "imageGalleryModal-"),
+        ("cast/plain/gallery_htmx.html", "imageGalleryModal-"),
+    ],
+)
+def test_identical_galleries_without_block_id_in_a_body_loop_get_distinct_ids(
+    template_name, modal_prefix, gallery_template_image
+):
+    # Post bodies render each content block inside nested {% for %} loops.
+    body = Template(
+        "{% for section in sections %}{% for block in section %}{% include template_name %}{% endfor %}{% endfor %}"
+    )
+    context = {
+        "sections": [[SimpleNamespace(id=None), SimpleNamespace(id=None)], [SimpleNamespace(id=None)]],
+        "template_name": template_name,
+        "gallery_entries": [{"image": gallery_template_image, "caption": ""}],
+        "image_pks": "7",
+        "gallery_token": "token",
+        "template_base_dir": "plain",
+    }
+    rendered = body.render(Context(context))
+    assert body.render(Context(context)) == rendered
+
+    page = BeautifulSoup(rendered, "html.parser")
+    modals = [tag for tag in page.select("[id]") if tag["id"].startswith(modal_prefix)]
+    assert len({modal["id"] for modal in modals}) == 3
+    for modal in modals:
+        assert len(page.select(f'[data-target="#{modal["id"]}"], [data-hx-target="#{modal["id"]}"]')) == 1
 
 
 class StubWagtailImage:

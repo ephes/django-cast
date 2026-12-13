@@ -327,7 +327,8 @@ export default class ImageGalleryBs4 extends HTMLElement {
         this.disposeBsModal();
         const ownerId = this.id;
         const selector = ownerId ? `.modal[data-gallery-owner="${ownerId}"]` : null;
-        const modal = selector ? document.querySelector<HTMLElement>(selector) : this.currentModal;
+        // Galleries rendered with the same id share an owner value, so prefer our own modal.
+        const modal = this.currentModal ?? (selector ? document.querySelector<HTMLElement>(selector) : null);
         if (modal && modal.parentElement === document.body) {
             this.unbindModalEvents(modal);
             modal.remove();
