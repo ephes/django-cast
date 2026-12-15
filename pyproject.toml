@@ -90,7 +90,7 @@ test = [
     "pytest-cov >= 3",
     "pytest-django",
     "pytest-mock",
-    "pytest-randomly",
+    "pytest-randomly >= 5.1",  # shuffles before pytest-django moves transactional tests last
     "pytest-xdist",
     "pytz",
 ]

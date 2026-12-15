@@ -5,7 +5,11 @@ from io import StringIO
 import pytest
 from django.core.management import CommandError, call_command
 
-from cast.management.commands.storage_backend import refresh_existing_file, remove_staged_copies
+from cast.management.commands.storage_backend import (
+    refresh_existing_file,
+    remove_staged_copies,
+    validate_media_stage_receipt,
+)
 from tests.management_command_helpers import StubOverwriteStorage
 
 
@@ -377,3 +381,8 @@ def test_replace_verifies_requested_key_when_backend_treats_alias_as_distinct(mo
     assert target._files == {path: b"original", "media.jpg": b"replacement", stage: b"replacement"}
     assert f"complete recovery copy retained at {stage}" in errors.getvalue()
     assert "replaced=0 skipped=0 errors=1" in output.getvalue()
+
+
+def test_stage_receipt_accepts_the_normalized_key():
+    # FileSystemStorage returns the requested key normalized.
+    validate_media_stage_receipt("dir\\./media.jpg.tmp", "dir/media.jpg.tmp")

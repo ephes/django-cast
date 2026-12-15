@@ -376,3 +376,13 @@ Internal
   listing with ``offset``/``limit`` pagination and ``meta.total_count``, Cast's
   post filter, and the matching facet counts. ``BACKLOG.md`` records what the
   move to Wagtail 8.2 and 9 has to keep.
+- The test group requires pytest-randomly 5.1 or later. Older releases
+  could shuffle the tests after pytest-django had moved the transactional tests
+  to the end, so a test that flushes the database ran before others and took
+  the root page and collection with it; a checkout locked to pytest-randomly 4
+  failed about 1,600 tests in ``just test``. Version 5.1 shuffles first and
+  pytest-django groups on top. A unit test now covers the normalized key in
+  ``validate_media_stage_receipt``, which no test reached, so ``just test``
+  meets the coverage threshold again, and the bundled ``ajaxcomments.js`` is
+  rebuilt from the locked JavaScript toolchain, which changes only its region
+  comments, so ``just check-javascript`` finds no stale build.
