@@ -690,6 +690,9 @@ occurs more than once in a section is ambiguous and is not exposed; those
 blocks round-trip as new blocks with fresh IDs. Omit the field for
 new blocks; conversion allocates a fresh UUID for each new block. Unsupported
 placeholders keep their existing preservation contract and do not accept this field.
+Blocks stored without an ID, such as those written by this API before it
+assigned IDs, expose none; ``manage.py backfill_block_ids`` gives them one (see
+:ref:`backfill_block_ids_command`).
 
 A gallery with an exposed ``existing_block_id`` can also expose
 ``existing_item_id`` on each image reference. Return both fields on PATCH to

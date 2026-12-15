@@ -26,6 +26,68 @@ new signups; run it from cron if you want a hard deadline.
 
 See :doc:`/features/newsletter`.
 
+Post Content
+============
+
+.. _backfill_block_ids_command:
+
+backfill_block_ids
+------------------
+
+Give every block of ``Post.body`` (posts and episodes) that was stored without
+an ID a UUID: the section blocks, the blocks inside them and gallery items in
+Wagtail's list format. Bodies written outside Wagtail's forms, such as by the
+editor API before it assigned IDs, keep their nested blocks without one. Such
+blocks are not exposed with ``existing_block_id`` in the editor API, and their
+templates render ``None`` where they use ``block.id``.
+
+The command changes the page row, its live and latest revision and revisions
+still approved for scheduled publishing in place, and updates the page's
+reference index entries to the new block paths.
+It creates no revision and does not publish: ``live``, the draft state and the
+revision history stay as they were. Existing IDs, block values and their order
+are kept. List items get an ID only where Wagtail reads them as item wrappers:
+those that already have an ``id`` key, and ``{"type": "item", "value": …}``
+entries of galleries, which the editor API wrote without one. Other legacy list
+values stay as they are, and so does the value of a block whose type the body
+no longer defines; that block itself gets an ID.
+
+A block keeps the ID of its counterpart between the page and its revisions,
+matched first by an existing ID and type, else by equal content: the page takes
+an ID the latest or else the live revision already has, and a revision takes
+the page's. So the rendered page and the editor API, which reads the page but
+writes against the latest revision, name every block alike. Blocks only in a
+draft get IDs of their own. For a live post without unpublished changes, every
+ID the page gains must occur once on the page and once in the latest revision;
+otherwise,
+for example when the page was changed outside Wagtail's revisions, the post is
+skipped and reported, because the editor API would offer IDs it then rejects.
+Publish such a post again before the backfill.
+
+Each post is written in its own transaction; after a run that wrote IDs, also
+one that stopped at a later post, the feed cache is rotated. Wagtail's
+``publish_scheduled`` command can publish a revision it read before the
+backfill changed it, which restores the page without the new IDs: pause
+scheduled publishing while ``--apply`` runs, or check afterwards with a dry
+run.
+
+Without ``--apply`` the command only reports. It prints one line per post with
+the number of IDs it adds to the page and each revision, a line per skipped
+post, then a total. A second run after ``--apply`` reports ``0``.
+
+.. code-block:: bash
+
+    python manage.py backfill_block_ids
+    python manage.py backfill_block_ids --apply
+    python manage.py backfill_block_ids --post 802 --apply
+
+Options:
+
+- ``--apply``: write the IDs. Back up the database first. Requires the
+  database router to send reference index reads and writes to the database of
+  the posts.
+- ``--post ID``: limit the run to this post or episode; repeat for several.
+
 Transcripts
 ===========
 

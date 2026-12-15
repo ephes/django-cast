@@ -52,6 +52,13 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- ``manage.py backfill_block_ids`` gives the blocks of ``Post.body`` that were
+  stored without an ID a UUID, on the page and its live, latest and scheduled
+  revisions, without a new revision or publication. Posts written by the editor API
+  before it assigned IDs to nested blocks then expose ``existing_block_id`` and
+  render their block IDs. It is a dry run unless ``--apply`` is given; back up
+  the database before applying.
+
 - The *Passages to check* panel of the transcript editor has a ``Without a
   speaker`` filter. It lists the passages that applying leaves without a name.
   A theme that groups consecutive passages under one speaker heading shows
