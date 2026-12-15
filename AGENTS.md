@@ -5,7 +5,7 @@
 - `tests/`: Pytest suite using `tests.settings` (set via `DJANGO_SETTINGS_MODULE`); mirrors app modules and holds fixtures.
 - `docs/`: Sphinx documentation (`just docs` builds HTML).
 - `javascript/`: Vite-based frontend with npm scripts for dev/build/test.
-- `example/`: Example Django project for development.
+- `example/`: Example Django project for development (`just dev` runs it plus the Vite dev servers from `Procfile.dev`).
 
 ## Build, Test, and Development Commands
 - List commands: `just --list` (or plain `just`).
@@ -18,7 +18,8 @@
 - Full matrix: `just tox` for multi-environment testing. `just check-compatibility` runs the six former dependency CI combinations; `just check-python` covers Python 3.13 (the remaining supported version); `just check-postgres` requires a local PostgreSQL service.
 - All workflows are manual-only (`on: workflow_dispatch`); do not add automatic triggers or rely on Actions for qualification.
 - Docs preview: `just docs` to rebuild Sphinx and open HTML locally.
-- Pre-commit hooks: `just pre-commit` or `pre-commit run --all-files`.
+- Pre-commit hooks: `just pre-commit` (runs `uv run pre-commit run --all-files`).
+- Browser tests (`tests/**/*_browser_test.py`) are opt-in: `CAST_RUN_BROWSER=1 uv run pytest <file>` after `uv run playwright install chromium`; `just screenshot`/`just check-page` wrap `scripts/playwright_utils.py`.
 - Run `just check` before delivery; it runs `just lint`, `just typecheck`, `just check-messages`, `just check-collect`, and `just test` in sequence then JavaScript checks/build/audit, docs, runtime audit and advisory-floor audit; all must pass. Because `just test` enforces `fail_under = 100`, `just check` fails if coverage drops below 100%.
 - `just check-collect` collects in an isolated environment with only the `test` dependency group and the `markdown` extra. It catches unconditional imports of dev-only packages (including Playwright). It needs a warm uv cache or network; if environment creation alone is blocked, run the other local gates separately, report the blocked collect check, and have the integrator run the dependency-compatibility tox environments.
 - Do not consider a task done until `just check` passes (or the environment-creation exception above is explicitly handed off).
@@ -71,13 +72,16 @@
 
 ## Important Notes
 - Generated artifacts: avoid editing `docs/_build/`, `htmlcov/`, and built assets under `src/cast/static/` (edit sources in `javascript/` instead).
-- Main branch is `develop`.
+- Branches: `develop` is the trunk where all work happens; `main` (the GitHub default branch) only receives release merges from `develop` (see `docs/release.rst`). Never commit directly to `main`.
 - Documentation at https://django-cast.readthedocs.io/
 - Source at https://github.com/ephes/django-cast
 - Local planning lives in `BACKLOG.md`; link open feature notes from there. Design documents live in
   `docs/design/`. Dated validation/handoff records of finished work stay in `backlog/` without index links.
 - Before committing, bring `BACKLOG.md` and linked `backlog/` notes up to date with the current repo state:
   remove completed items from active sections and mark retained planning notes as implemented or historical.
+
+## Sibling Repos
+
 ### Theme Repos (provide templates that extend django-cast)
 - `../cast-bootstrap5` — Bootstrap 5 theme: templates in `cast_bootstrap5/templates/cast/bootstrap5/`
 - `../cast-vue` — Vue.js theme: templates in `cast_vue/templates/cast/vue/`
@@ -107,5 +111,5 @@
 3. Note any sibling repo changes needed in the commit message or PR description
 
 ## Skills
-- `playwright-smoke-tests` (in `~/.codex/skills/playwright-smoke-tests`): Run staging/local Playwright smoke checks for filters/list pages after deploys.
-- Playwright e2e patterns: `.claude/skills/playwright/SKILL.md` (repository-local).
+- Playwright patterns: `.claude/skills/playwright/SKILL.md` (repository-local; general pytest-playwright guidance, the
+  repo's actual browser tests are the `*_browser_test.py` files above).
