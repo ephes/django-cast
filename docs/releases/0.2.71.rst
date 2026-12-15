@@ -169,6 +169,13 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Video uploads through the editor API (``POST api/editor/media/videos/``) and
+  the legacy ``upload_video/`` endpoint larger than ``FILE_UPLOAD_MAX_MEMORY_SIZE``
+  (2.5 MB by default) work again. The view deep-copied ``request.data``, which
+  includes the uploaded file; a file Django had spooled to disk cannot be
+  copied, so every such upload ended in an HTTP 500 without storing anything.
+  The view now copies the form data shallowly, as the image upload already did.
+
 - Name a guest without a voice reference when diarization splits them over
   several labels. The guest rule required exactly one label tied to no known
   speaker, so on Django Chat episodes 210 and 211 the guest stayed blank and

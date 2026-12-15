@@ -591,7 +591,8 @@ class EditorVideoListCreateView(EditorMediaListMixin, EditorAPIView):
             request, _usable_owned_media_collections(request.user, policy=video_permission_policy)
         )
         video = Video(user=request.user, collection=collection)
-        form_data = request.data.copy()
+        # QueryDict.copy() deep-copies uploads, which fails for disk-backed files.
+        form_data = copy(request.data)
         form_data["collection"] = str(collection.pk)
         form_class = cast(CollectionMemberFormClass, get_video_form())
         form = self._video_form(form_class, form_data, request, video)

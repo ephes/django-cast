@@ -903,6 +903,23 @@ class TestEditorMediaEndpoints:
         assert response.status_code == 500
         assert response.json() == {"code": "cleanup_failed", "detail": "Upload cleanup failed."}
 
+    @pytest.mark.parametrize("url_name", ["cast:api:editor_media_videos", "cast:api:upload_video"])
+    def test_video_upload_spooled_to_disk(self, api_client, superuser, minimal_mp4, settings, url_name):
+        # Uploads above FILE_UPLOAD_MAX_MEMORY_SIZE (2.5 MB) arrive as temporary files, which cannot be deep-copied.
+        settings.FILE_UPLOAD_MAX_MEMORY_SIZE = 0
+        api_client.force_authenticate(user=superuser)
+
+        response = api_client.post(
+            reverse(url_name),
+            {"title": "Spooled video", "tags": '"claas", "video"', "original": minimal_mp4},
+            format="multipart",
+        )
+
+        assert response.status_code == 201, response.content
+        video = Video.objects.get()
+        assert video.title == "Spooled video"
+        assert sorted(video.tags.names()) == ["claas", "video"]
+
     def test_video_upload_form_and_post_save_errors(self, api_client, superuser, minimal_mp4, mocker):
         upload_bytes = minimal_mp4.read()
         first_upload = SimpleUploadedFile("first.mp4", upload_bytes, content_type="video/mp4")
