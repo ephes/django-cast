@@ -68,7 +68,7 @@ the editor API would offer IDs it then rejects. Publish such a post again
 before the backfill. A post is also skipped when a gallery would take an ID
 that another gallery of the page or revision already has: the themes render
 the galleries of all sections on one page and name each gallery modal after
-its ID.
+its ID. A skipped post, its page and its revisions stay unchanged.
 
 Each post is written in its own transaction; after a run that wrote IDs, also
 one that stopped at a later post, the feed cache is rotated. Wagtail's

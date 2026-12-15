@@ -579,6 +579,18 @@ def test_new_gallery_ids_stay_unique_across_sections(live_post, image):
     assert page_body(live_post) == page
 
 
+def test_galleries_of_retired_sections_are_left_alone(live_post, image):
+    item = {"type": "item", "value": {"image": image.pk, "caption": ""}}
+    retired = {"id": "r", "type": "retired", "value": [{"type": "gallery", "value": {"gallery": [item]}}]}
+    page = [retired, {"id": "o", "type": "overview", "value": [{"type": "paragraph", "value": "<p>A</p>"}]}]
+    store(live_post, page)
+
+    output = run("--apply")
+
+    assert f"post {live_post.pk}: page 1" in output
+    assert _PageBody("default").read(live_post.pk)[0] == retired
+
+
 def test_ids_the_editor_cannot_index_are_not_offered(live_post, image):
     too_long = "x" * 65
     item = {"type": "item", "value": {"image": image.pk, "caption": ""}}

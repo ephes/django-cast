@@ -57,7 +57,11 @@ Features
   revisions, without a new revision or publication. Posts written by the editor API
   before it assigned IDs to nested blocks then expose ``existing_block_id`` and
   render their block IDs. It is a dry run unless ``--apply`` is given; back up
-  the database before applying.
+  the database before applying. It skips and reports a post, leaving the page
+  and its revisions unchanged, when the editor API could not bind the IDs the
+  live page gains against the latest revision, or when a gallery on the page
+  or in one of those revisions would take the ID of another gallery in the
+  same body, which names the gallery modals (:ref:`backfill_block_ids_command`).
 
 - The *Passages to check* panel of the transcript editor has a ``Without a
   speaker`` filter. It lists the passages that applying leaves without a name.

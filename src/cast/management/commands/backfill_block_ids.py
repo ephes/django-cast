@@ -127,16 +127,17 @@ def _new_gallery_ids_unique(raw: list[Any], filled: list[Any]) -> bool:
     """
 
     def galleries(body: list[Any]) -> list[dict[str, Any]]:
+        # Only sections the body still defines are rendered, and filled.
         return [
             block
             for section in _sections(body)
-            if isinstance(section.get("value"), list)
+            if section.get("type") in POST_BODY_SECTIONS and isinstance(section.get("value"), list)
             for block in section["value"]
             if isinstance(block, dict) and block.get("type") == "gallery"
         ]
 
     filled_galleries = galleries(filled)
-    # Filling gives every gallery an id.
+    # Every stored id counts: some themes use block.id as the modal id without checking it.
     counts = Counter(block["id"] for block in filled_galleries)
     return all(
         counts[block["id"]] == 1
