@@ -2,7 +2,7 @@
 
 import json
 from argparse import ArgumentParser
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -75,14 +75,20 @@ def _gallery_items(block: dict[str, Any]) -> list[Any]:
     return items if isinstance(items, list) else []
 
 
+def _sections(body: list[Any]) -> list[dict[str, Any]]:
+    # Wagtail skips stray top-level values; section lookup expects dicts.
+    return [entry for entry in body if isinstance(entry, dict)]
+
+
 def _editor_binds_new_ids(page_raw: list[Any], page_filled: list[Any], latest: list[Any]) -> bool:
     """Whether the editor API can bind every id the page gains back to the latest revision.
 
     It reads the first section of each type and exposes a block id only when it is
-    unique in that section, and a gallery item id only when it is unique in its
-    gallery. PATCH resolves both against the same section and gallery of the latest
-    revision.
+    unique in that section, and a gallery item id only when the gallery id is exposed
+    and the item id is unique in its gallery. PATCH resolves both against the same
+    section and gallery of the latest revision.
     """
+    page_raw, page_filled, latest = _sections(page_raw), _sections(page_filled), _sections(latest)
     for section_type in POST_BODY_SECTIONS:
         raw_section = section_value(page_raw, section_type)
         page_section = section_value(page_filled, section_type)
@@ -91,12 +97,14 @@ def _editor_binds_new_ids(page_raw: list[Any], page_filled: list[Any], latest: l
         for raw_block, block in zip(raw_section, page_section, strict=True):
             if not (isinstance(block, dict) and block.get("id")):
                 continue
+            # An id the editor cannot index (invalid or repeated) is not exposed, so it is never sent back.
+            exposed = page_ids.get(block["id"]) is not None
             match = latest_ids.get(block["id"])
             if not raw_block.get("id") and (
-                page_ids[block["id"]] is None or match is None or latest_section[match].get("type") != block["type"]
+                not exposed or match is None or latest_section[match].get("type") != block["type"]
             ):
                 return False
-            if block["type"] != "gallery" or match is None:
+            if block["type"] != "gallery" or not exposed or match is None:
                 continue
             page_items, latest_items = _gallery_items(block), _gallery_items(latest_section[match])
             page_item_ids, latest_item_ids = unique_identities(page_items), unique_identities(latest_items)
@@ -105,10 +113,36 @@ def _editor_binds_new_ids(page_raw: list[Any], page_filled: list[Any], latest: l
                     isinstance(item, dict)
                     and item.get("id")
                     and not raw_item.get("id")
-                    and (page_item_ids[item["id"]] is None or latest_item_ids.get(item["id"]) is None)
+                    and (page_item_ids.get(item["id"]) is None or latest_item_ids.get(item["id"]) is None)
                 ):
                     return False
     return True
+
+
+def _new_gallery_ids_unique(raw: list[Any], filled: list[Any]) -> bool:
+    """Whether every gallery id the body gains is the only gallery with that id across all sections.
+
+    The themes render the galleries of all sections on one page and name each modal
+    after its gallery id, so a repeated id lets a thumbnail open another gallery.
+    """
+
+    def galleries(body: list[Any]) -> list[dict[str, Any]]:
+        return [
+            block
+            for section in _sections(body)
+            if isinstance(section.get("value"), list)
+            for block in section["value"]
+            if isinstance(block, dict) and block.get("type") == "gallery"
+        ]
+
+    filled_galleries = galleries(filled)
+    # Filling gives every gallery an id.
+    counts = Counter(block["id"] for block in filled_galleries)
+    return all(
+        counts[block["id"]] == 1
+        for raw_block, block in zip(galleries(raw), filled_galleries, strict=True)
+        if not raw_block.get("id")
+    )
 
 
 class _Filler:
@@ -251,8 +285,8 @@ class _PageBody:
 class _PostResult:
     page: int = 0
     revisions: dict[int, int] = field(default_factory=dict)
-    # The latest revision, when the editor API could not bind the page's new ids and the post was skipped.
-    diverging_revision: int | None = None
+    # Why the post was skipped, when it was.
+    skipped: str | None = None
 
     @property
     def total(self) -> int:
@@ -296,12 +330,9 @@ class Command(BaseCommand):
             for pk in list(posts.values_list("pk", flat=True)):
                 with transaction.atomic(using=using):
                     result = self.backfill_post(pk, stream_block, using=using, apply=apply)
-                if result is not None and result.diverging_revision is not None:
+                if result is not None and result.skipped is not None:
                     skipped_posts += 1
-                    self.stdout.write(
-                        f"post {pk}: skipped, its live page differs from revision {result.diverging_revision}; "
-                        "the editor API would offer ids it then rejects. Publish the page again first."
-                    )
+                    self.stdout.write(f"post {pk}: skipped, {result.skipped}")
                     continue
                 if result is None or not result.total:
                     continue
@@ -357,15 +388,29 @@ class Command(BaseCommand):
         }
 
         latest_id = post.latest_revision_id
-        if result.page and post.live and not post.has_unpublished_changes and latest_id in filled_bodies:
-            # The editor API reads such a page but binds block ids against the latest revision.
-            if not _editor_binds_new_ids(page_raw, page_filled, filled_bodies[latest_id][0]):
-                return _PostResult(diverging_revision=latest_id)
+        if result.page and post.live and not post.has_unpublished_changes and latest_id:
+            # The editor API reads such a page but binds block ids against the latest revision;
+            # a latest revision without a stored stream binds none.
+            latest = filled_bodies[latest_id][0] if latest_id in filled_bodies else []
+            if not _editor_binds_new_ids(page_raw, page_filled, latest):
+                return _PostResult(
+                    skipped=f"its live page differs from revision {latest_id}; the editor API would offer ids "
+                    "it then rejects. Publish the page again first."
+                )
+        checked = [(page_raw, page_filled)] if result.page else []
+        checked += [(bodies[rev_id], filled) for rev_id, (filled, _added) in filled_bodies.items()]
+        if not all(_new_gallery_ids_unique(raw, filled) for raw, filled in checked):
+            return _PostResult(
+                skipped="a new gallery id would repeat another gallery's id on the page. "
+                "Give the galleries distinct ids first."
+            )
 
         if apply and result.page:
             page_body.write(pk, page_filled)
             # The raw write skips Wagtail's save hooks; index references under the new block paths.
-            ReferenceIndex.create_or_update_for_object(post.specific_class.objects.using(using).get(pk=pk))
+            # Without its specific model installed, the page is indexed as a Post.
+            model = post.specific_class or Post
+            ReferenceIndex.create_or_update_for_object(model.objects.using(using).get(pk=pk))
         for rev_id, (filled, added) in filled_bodies.items():
             if not added:
                 continue

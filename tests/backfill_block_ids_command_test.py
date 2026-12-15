@@ -190,14 +190,16 @@ def test_episode_and_selection(live_post, episode, image):
         run("--post", "999999")
 
 
-def test_revision_without_a_body_list_is_skipped(live_post):
+def test_revision_without_a_body_list_is_skipped(live_post, image):
     content = Revision.objects.get(pk=live_post.live_revision_id).content
     del content["body"]
     Revision.objects.filter(pk=live_post.live_revision_id).update(content=content)
 
     output = run("--apply")
 
-    assert f"post {live_post.pk}: page 4\n" in output
+    assert f"post {live_post.pk}: skipped" in output
+    assert page_body(live_post) == legacy_body(image.pk)
+    assert "body" not in Revision.objects.get(pk=live_post.live_revision_id).content
 
 
 def test_revision_body_stored_as_a_list_stays_a_list(live_post, image):
@@ -535,15 +537,107 @@ def test_ids_may_repeat_across_sections(live_post, image):
     assert [section["value"][0]["id"] for section in page_body(live_post)] == ["same", "same"]
 
 
-def test_empty_revision_bodies_are_left_alone(live_post):
+def test_an_empty_latest_revision_binds_no_new_ids(live_post, api_client, admin_user):
+    page = [{"id": "o", "type": "overview", "value": [{"type": "paragraph", "value": "<p>A</p>"}]}]
+    store(live_post, page, revision_body=[])
     content = Revision.objects.get(pk=live_post.live_revision_id).content
     content["body"] = ""
     Revision.objects.filter(pk=live_post.live_revision_id).update(content=content)
 
     output = run("--apply")
 
-    assert f"post {live_post.pk}: page 4\n" in output
+    # The editor API would read the page's new ids and reject them against the empty revision.
+    assert f"post {live_post.pk}: skipped, its live page differs from revision" in output
+    assert page_body(live_post) == page
     assert Revision.objects.get(pk=live_post.live_revision_id).content["body"] == ""
+    api_client.force_authenticate(user=admin_user)
+    url = reverse("cast:api:editor_post_detail", args=[live_post.pk])
+    current = api_client.get(url).json()
+    assert "existing_block_id" not in current["overview"][0]
+    response = api_client.patch(
+        url, {"base_revision_id": current["latest_revision_id"], "overview": current["overview"]}, format="json"
+    )
+    assert response.status_code == 200, response.content
+
+
+def test_new_gallery_ids_stay_unique_across_sections(live_post, image):
+    def gallery(caption):
+        item = {"type": "item", "value": {"image": image.pk, "caption": caption}}
+        return {"type": "gallery", "value": {"layout": "default", "gallery": [item]}}
+
+    def body(first, second):
+        return [{"id": "o", "type": "overview", "value": [first]}, {"id": "d", "type": "detail", "value": [second]}]
+
+    first, second = gallery("first"), gallery("second")
+    page = body(first, second)
+    store(live_post, page, revision_body=body(dict(first, id="same"), dict(second, id="same")))
+
+    output = run("--apply")
+
+    # The detail page renders both galleries, and their modals are named after the gallery id.
+    assert f"post {live_post.pk}: skipped, a new gallery id would repeat" in output
+    assert page_body(live_post) == page
+
+
+def test_ids_the_editor_cannot_index_are_not_offered(live_post, image):
+    too_long = "x" * 65
+    item = {"type": "item", "value": {"image": image.pk, "caption": ""}}
+    paragraph = {"type": "paragraph", "value": "<p>A</p>"}
+    gallery = {"id": "g", "type": "gallery", "value": {"layout": "default", "gallery": [item]}}
+    indexed_gallery = dict(gallery, value={"layout": "default", "gallery": [dict(item, id=too_long)]})
+    for page, revision in (([paragraph], [dict(paragraph, id=too_long)]), ([gallery], [indexed_gallery])):
+        store(
+            live_post,
+            [{"id": "o", "type": "overview", "value": page}],
+            revision_body=[{"id": "o", "type": "overview", "value": revision}],
+        )
+
+        assert f"post {live_post.pk}: skipped, its live page differs" in run()
+
+
+def test_items_of_a_gallery_the_editor_does_not_expose_are_not_checked(live_post, image):
+    def gallery(gallery_id, caption, item_id=None):
+        item = {"type": "item", "value": {"image": image.pk, "caption": caption}}
+        if item_id:
+            item["id"] = item_id
+        return {"id": gallery_id, "type": "gallery", "value": {"layout": "default", "gallery": [item]}}
+
+    # Both page galleries share an id, so the editor API exposes neither them nor their items.
+    page = [{"id": "o", "type": "overview", "value": [gallery("g", "one"), gallery("g", "two")]}]
+    revision = [{"id": "o", "type": "overview", "value": [gallery("g", "one", "a"), gallery("h", "two", "b")]}]
+    store(live_post, page, revision_body=revision)
+
+    output = run("--apply")
+
+    assert "skipped" not in output
+    stored = page_body(live_post)[0]["value"]
+    assert [block["value"]["gallery"][0]["id"] for block in stored] == ["a", "b"]
+
+
+def test_stray_top_level_values_are_ignored(live_post, image):
+    paragraph = {"type": "paragraph", "value": "<p>A</p>"}
+    store(
+        live_post,
+        [{"id": "o", "type": "overview", "value": [paragraph]}],
+        revision_body=[
+            "junk",
+            {"id": "d", "type": "detail", "value": None},
+            {"id": "o", "type": "overview", "value": [dict(paragraph, id="p")]},
+        ],
+    )
+
+    output = run("--apply")
+
+    assert f"post {live_post.pk}: page 1" in output
+    assert page_body(live_post)[0]["value"][0]["id"] == "p"
+
+
+def test_a_page_without_its_specific_model_is_indexed_as_a_post(live_post, mocker):
+    mocker.patch.object(Post, "specific_class", new_callable=mocker.PropertyMock, return_value=None)
+
+    output = run("--apply")
+
+    assert "Added 8 block ids in 1 posts." in output
 
 
 def test_stray_entries_in_a_section_are_not_checked():

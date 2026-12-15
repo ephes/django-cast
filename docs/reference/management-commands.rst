@@ -60,11 +60,15 @@ writes against the latest revision, name every block alike. Blocks only in a
 draft get IDs of their own. For a live post without unpublished changes, the
 editor API must be able to bind every ID the page gains: unique in the first
 section of its type on the page and naming a block of the same type in that
-section of the latest revision, and for gallery items unique in their gallery
-on both sides. Otherwise,
-for example when the page was changed outside Wagtail's revisions, the post is
-skipped and reported, because the editor API would offer IDs it then rejects.
-Publish such a post again before the backfill.
+section of the latest revision, and for the items of a gallery whose ID the
+editor API exposes, unique in their gallery on both sides. A latest revision
+without a stored stream binds no ID. Otherwise, for example when the page was
+changed outside Wagtail's revisions, the post is skipped and reported, because
+the editor API would offer IDs it then rejects. Publish such a post again
+before the backfill. A post is also skipped when a gallery would take an ID
+that another gallery of the page or revision already has: the themes render
+the galleries of all sections on one page and name each gallery modal after
+its ID.
 
 Each post is written in its own transaction; after a run that wrote IDs, also
 one that stopped at a later post, the feed cache is rotated. Wagtail's
