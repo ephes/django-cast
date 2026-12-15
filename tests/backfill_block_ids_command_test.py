@@ -10,7 +10,7 @@ from django.utils import timezone
 from wagtail import blocks
 from wagtail.models import ReferenceIndex, Revision
 
-from cast.management.commands.backfill_block_ids import Command, _block_ids, _PageBody, fill_block_ids
+from cast.management.commands.backfill_block_ids import Command, _editor_binds_new_ids, _PageBody, fill_block_ids
 from cast.models import Post
 from tests.api.editor_posts_helpers import grant_collection_permission
 from tests.factories import PostFactory
@@ -421,7 +421,7 @@ def test_junk_entries_neither_match_nor_count_as_ids():
 
     assert filled[0]["id"] == "s"
     assert added == 2
-    assert _block_ids(STREAM_BLOCK, filled) == dict.fromkeys(["s", "p", "i", filled[0]["value"][2]["id"]], 1)
+    assert set(ids(filled)) == {"s", "p", "i", filled[0]["value"][2]["id"]}
 
 
 def test_existing_ids_on_different_equal_blocks_still_align(live_post, image):
@@ -436,8 +436,7 @@ def test_existing_ids_on_different_equal_blocks_still_align(live_post, image):
     output = run("--apply")
 
     assert "skipped" not in output
-    page_ids = _block_ids(STREAM_BLOCK, page_body(live_post))
-    assert page_ids == _block_ids(STREAM_BLOCK, revision_body(live_post.latest_revision_id))
+    assert set(ids(page_body(live_post))) == set(ids(revision_body(live_post.latest_revision_id)))
 
 
 def test_scheduled_revisions_get_the_ids_too(live_post, image, admin_user):
@@ -488,3 +487,65 @@ def test_apply_needs_the_reference_index_on_the_posts_database(live_post, mocker
 
     with pytest.raises(CommandError, match="reference index"):
         run("--apply")
+
+
+def test_new_ids_must_bind_in_the_section_the_editor_reads(live_post, image):
+    # Two overview sections in opposite order: the editor API reads the first one of each.
+    first = {"id": "o1", "type": "overview", "value": [{"type": "paragraph", "value": "<p>A</p>"}]}
+    second = {"id": "o2", "type": "overview", "value": [{"id": "x", "type": "paragraph", "value": "<p>B</p>"}]}
+    page = [first, {"id": "o2", "type": "overview", "value": [{"type": "paragraph", "value": "<p>B</p>"}]}]
+    revision = [
+        second,
+        {"id": "o1", "type": "overview", "value": [{"id": "y", "type": "paragraph", "value": "<p>A</p>"}]},
+    ]
+    store(live_post, page, revision_body=revision)
+
+    assert f"post {live_post.pk}: skipped" in run()
+
+
+def test_new_gallery_item_ids_must_bind_in_the_editors_gallery(live_post, image):
+    item = {"type": "item", "value": {"image": image.pk, "caption": ""}}
+    gallery = {"id": "g", "type": "gallery", "value": {"layout": "default", "gallery": [item, dict(item)]}}
+    twice = {
+        "id": "g",
+        "type": "gallery",
+        "value": {"layout": "default", "gallery": [dict(item, id="i"), dict(item, id="i")]},
+    }
+    store(
+        live_post,
+        [{"id": "o", "type": "overview", "value": [gallery]}],
+        revision_body=[{"id": "o", "type": "overview", "value": [twice]}],
+    )
+
+    assert f"post {live_post.pk}: skipped" in run()
+
+
+def test_ids_may_repeat_across_sections(live_post, image):
+    paragraph = {"type": "paragraph", "value": "<p>A</p>"}
+    page = [{"id": "o", "type": "overview", "value": [paragraph]}, {"id": "d", "type": "detail", "value": [paragraph]}]
+    revision = [
+        {"id": "o", "type": "overview", "value": [dict(paragraph, id="same")]},
+        {"id": "d", "type": "detail", "value": [dict(paragraph, id="same")]},
+    ]
+    store(live_post, page, revision_body=revision)
+
+    output = run("--apply")
+
+    assert "skipped" not in output
+    assert [section["value"][0]["id"] for section in page_body(live_post)] == ["same", "same"]
+
+
+def test_empty_revision_bodies_are_left_alone(live_post):
+    content = Revision.objects.get(pk=live_post.live_revision_id).content
+    content["body"] = ""
+    Revision.objects.filter(pk=live_post.live_revision_id).update(content=content)
+
+    output = run("--apply")
+
+    assert f"post {live_post.pk}: page 4\n" in output
+    assert Revision.objects.get(pk=live_post.live_revision_id).content["body"] == ""
+
+
+def test_stray_entries_in_a_section_are_not_checked():
+    section = [{"id": "o", "type": "overview", "value": ["junk"]}]
+    assert _editor_binds_new_ids(section, section, section)

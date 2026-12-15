@@ -2,7 +2,7 @@
 
 import json
 from argparse import ArgumentParser
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -15,8 +15,11 @@ from wagtail.blocks import Block, ChooserBlock, ListBlock, StreamBlock, StructBl
 from wagtail.models import ReferenceIndex, Revision
 
 from ...blocks import GalleryItemBlock
+from ...content.identities import unique_identities
+from ...content.sections import section_value
 from ...feeds import rotate_feed_cache_generation
 from ...models import Post
+from ...post_body_blocks import POST_BODY_SECTIONS
 from ._selectors import positive_id
 
 
@@ -66,25 +69,46 @@ def _strip(block: Block, value: Any) -> Any:
     return value
 
 
-def _block_ids(block: Block, value: Any) -> Counter[str]:
-    """Count the ids of the stream children and list items in ``value``."""
-    found: Counter[str] = Counter()
-    if isinstance(block, StreamBlock) and isinstance(value, list):
-        for entry in value:
-            if _is_entry(entry, stream=True):
-                found.update([entry["id"]] if entry.get("id") else [])
-                if (child := block.child_blocks.get(entry["type"])) is not None:
-                    found.update(_block_ids(child, entry.get("value")))
-    elif isinstance(block, ListBlock) and isinstance(value, list):
-        known = _known_item_wrappers(block)
-        for item in value:
-            if _is_entry(item, stream=False, known_wrappers=known):
-                found.update([item["id"]] if item.get("id") else [])
-                found.update(_block_ids(block.child_block, item["value"]))
-    elif isinstance(block, StructBlock) and isinstance(value, dict):
-        for name, child in block.child_blocks.items():
-            found.update(_block_ids(child, value.get(name)))
-    return found
+def _gallery_items(block: dict[str, Any]) -> list[Any]:
+    value = block.get("value")
+    items = value.get("gallery") if isinstance(value, dict) else None
+    return items if isinstance(items, list) else []
+
+
+def _editor_binds_new_ids(page_raw: list[Any], page_filled: list[Any], latest: list[Any]) -> bool:
+    """Whether the editor API can bind every id the page gains back to the latest revision.
+
+    It reads the first section of each type and exposes a block id only when it is
+    unique in that section, and a gallery item id only when it is unique in its
+    gallery. PATCH resolves both against the same section and gallery of the latest
+    revision.
+    """
+    for section_type in POST_BODY_SECTIONS:
+        raw_section = section_value(page_raw, section_type)
+        page_section = section_value(page_filled, section_type)
+        latest_section = section_value(latest, section_type)
+        page_ids, latest_ids = unique_identities(page_section), unique_identities(latest_section)
+        for raw_block, block in zip(raw_section, page_section, strict=True):
+            if not (isinstance(block, dict) and block.get("id")):
+                continue
+            match = latest_ids.get(block["id"])
+            if not raw_block.get("id") and (
+                page_ids[block["id"]] is None or match is None or latest_section[match].get("type") != block["type"]
+            ):
+                return False
+            if block["type"] != "gallery" or match is None:
+                continue
+            page_items, latest_items = _gallery_items(block), _gallery_items(latest_section[match])
+            page_item_ids, latest_item_ids = unique_identities(page_items), unique_identities(latest_items)
+            for raw_item, item in zip(_gallery_items(raw_block), page_items, strict=True):
+                if (
+                    isinstance(item, dict)
+                    and item.get("id")
+                    and not raw_item.get("id")
+                    and (page_item_ids[item["id"]] is None or latest_item_ids.get(item["id"]) is None)
+                ):
+                    return False
+    return True
 
 
 class _Filler:
@@ -188,7 +212,13 @@ def fill_block_ids(
 
 
 def _load_json(value: Any) -> Any:
-    return json.loads(value) if isinstance(value, str) else value
+    if not isinstance(value, str):
+        return value
+    try:
+        return json.loads(value)
+    except ValueError:
+        # Wagtail reads an empty or legacy non-JSON body as an empty stream; leave it as stored.
+        return None
 
 
 class _PageBody:
@@ -328,19 +358,14 @@ class Command(BaseCommand):
 
         latest_id = post.latest_revision_id
         if result.page and post.live and not post.has_unpublished_changes and latest_id in filled_bodies:
-            # The editor API reads such a page but accepts only block ids of the latest
-            # revision; every id the page gains must name a block there, too.
-            # The editor API binds only ids that occur once, so each new id must occur once in both.
-            new_ids = set(_block_ids(stream_block, page_filled)) - set(_block_ids(stream_block, page_raw))
-            page_ids = _block_ids(stream_block, page_filled)
-            latest_ids = _block_ids(stream_block, filled_bodies[latest_id][0])
-            if any(page_ids[new_id] != 1 or latest_ids[new_id] != 1 for new_id in new_ids):
+            # The editor API reads such a page but binds block ids against the latest revision.
+            if not _editor_binds_new_ids(page_raw, page_filled, filled_bodies[latest_id][0]):
                 return _PostResult(diverging_revision=latest_id)
 
         if apply and result.page:
             page_body.write(pk, page_filled)
             # The raw write skips Wagtail's save hooks; index references under the new block paths.
-            ReferenceIndex.create_or_update_for_object(Post.objects.using(using).get(pk=pk).specific)
+            ReferenceIndex.create_or_update_for_object(post.specific_class.objects.using(using).get(pk=pk))
         for rev_id, (filled, added) in filled_bodies.items():
             if not added:
                 continue

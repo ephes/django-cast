@@ -57,9 +57,11 @@ matched first by an existing ID and type, else by equal content: the page takes
 an ID the latest or else the live revision already has, and a revision takes
 the page's. So the rendered page and the editor API, which reads the page but
 writes against the latest revision, name every block alike. Blocks only in a
-draft get IDs of their own. For a live post without unpublished changes, every
-ID the page gains must occur once on the page and once in the latest revision;
-otherwise,
+draft get IDs of their own. For a live post without unpublished changes, the
+editor API must be able to bind every ID the page gains: unique in the first
+section of its type on the page and naming a block of the same type in that
+section of the latest revision, and for gallery items unique in their gallery
+on both sides. Otherwise,
 for example when the page was changed outside Wagtail's revisions, the post is
 skipped and reported, because the editor API would offer IDs it then rejects.
 Publish such a post again before the backfill.
