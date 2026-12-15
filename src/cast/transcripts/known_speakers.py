@@ -1,6 +1,7 @@
 """Pure known-speaker suggestion helpers."""
 
 from collections.abc import Mapping
+from fractions import Fraction
 
 from . import parsing
 
@@ -14,6 +15,9 @@ MIXED_SPEAKERS_REASON = "mixed_speakers"
 # Voxhelm's turn-corroboration thresholds.
 LABEL_VOTE_MIN_VOTES = 5
 LABEL_VOTE_MIN_SHARE = 0.9
+# A guest split over several unmatched labels is named after the label that
+# holds at least this share of the unmatched speech; the rest stay for review.
+GUEST_LABEL_MIN_SHARE = Fraction(4, 5)
 
 
 def normalize_editor_decision(decision: object) -> dict[str, str] | None:
@@ -113,10 +117,50 @@ def raw_label_speakers(summary: Mapping[str, object], suggestions: list[dict]) -
     return fallback
 
 
-def find_unmatched_label(label_speakers: Mapping[str, str | None]) -> str | None:
-    """The only diarization label not tied to a known speaker, else ``None``."""
+def raw_label_milliseconds(summary: Mapping[str, object]) -> dict[str, int]:
+    """Speech per raw diarization label in whole milliseconds, from the sidecar summary.
+
+    Reads the ``seconds`` of the ``raw_diarization_labels`` summary that Voxhelm
+    0.1.7 and later write. Returns nothing unless every entry there is well
+    formed and has a usable value (a finite, non-negative number), so a split
+    guest is only named from complete durations.
+    """
+    labels = summary.get(RAW_DIARIZATION_LABELS_FIELD)
+    if not isinstance(labels, Mapping):
+        return {}
+    durations: dict[str, int] = {}
+    for label, entry in labels.items():
+        if not isinstance(label, str) or not isinstance(entry, Mapping):
+            return {}
+        milliseconds = parsing.speaker_suggestion_start_ms(entry.get("seconds"))
+        if milliseconds is None:
+            return {}
+        durations[label] = milliseconds
+    return durations
+
+
+def find_unmatched_label(
+    label_speakers: Mapping[str, str | None], label_milliseconds: Mapping[str, int] | None = None
+) -> str | None:
+    """The diarization label of the one speaker no known speaker is tied to, else ``None``.
+
+    That is the only unmatched label, or, when diarization split that speaker
+    over several unmatched labels, the one holding at least
+    ``GUEST_LABEL_MIN_SHARE`` of their speech in ``label_milliseconds``. Every
+    unmatched label needs a duration there; otherwise nobody is named.
+    """
     unmatched = [label for label, speaker in label_speakers.items() if speaker is None]
-    return unmatched[0] if len(unmatched) == 1 else None
+    if len(unmatched) == 1:
+        return unmatched[0]
+    if not unmatched or not label_milliseconds or any(label not in label_milliseconds for label in unmatched):
+        return None
+    durations = {label: label_milliseconds[label] for label in unmatched}
+    total = sum(durations.values())
+    dominant = max(unmatched, key=lambda label: durations[label])
+    share = GUEST_LABEL_MIN_SHARE
+    if total > 0 and durations[dominant] * share.denominator >= total * share.numerator:
+        return dominant
+    return None
 
 
 def resolve_display_names(

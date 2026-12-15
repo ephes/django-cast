@@ -142,6 +142,59 @@ def test_find_unmatched_label(label_speakers, expected):
     assert known_speakers.find_unmatched_label(label_speakers) == expected
 
 
+SPLIT_GUEST = {"Speaker 1": "Will", "Speaker 2": None, "Speaker 3": None, "Speaker 4": None}
+
+
+@pytest.mark.parametrize(
+    "label_milliseconds, expected",
+    [
+        # The guest of episode 211: one large label and three small ones.
+        ({"Speaker 1": 1322021, "Speaker 2": 70301, "Speaker 3": 1644300, "Speaker 4": 79549}, "Speaker 3"),
+        # The share counts unmatched speech only, at exactly 80 percent.
+        ({"Speaker 1": 9000000, "Speaker 2": 100, "Speaker 3": 800, "Speaker 4": 100}, "Speaker 3"),
+        ({"Speaker 2": 1, "Speaker 3": 1200, "Speaker 4": 299}, "Speaker 3"),
+        # No label dominates.
+        ({"Speaker 2": 250, "Speaker 3": 749, "Speaker 4": 1}, None),
+        # Every unmatched label needs a duration.
+        ({"Speaker 3": 1000, "Speaker 4": 1}, None),
+        ({}, None),
+        ({"Speaker 2": 0, "Speaker 3": 0, "Speaker 4": 0}, None),
+        (None, None),
+    ],
+)
+def test_find_unmatched_label_picks_a_dominant_label(label_milliseconds, expected):
+    assert known_speakers.find_unmatched_label(SPLIT_GUEST, label_milliseconds) == expected
+
+
+def test_raw_label_milliseconds_reads_the_summary():
+    labels = {**LABELS, "Speaker 3": {"speaker": None, "seconds": 1.2}, "Speaker 4": {"speaker": None, "seconds": 0.3}}
+
+    assert known_speakers.raw_label_milliseconds({"raw_diarization_labels": labels}) == {
+        "Speaker 1": 5000,
+        "Speaker 2": 5000,
+        "Speaker 3": 1200,
+        "Speaker 4": 300,
+    }
+
+
+@pytest.mark.parametrize("seconds", [None, True, -1.0, 1e999, float("nan"), "x", 10**400])
+def test_raw_label_milliseconds_needs_usable_seconds_for_every_label(seconds):
+    labels = {**LABELS, "Speaker 3": {"speaker": None, "seconds": seconds}}
+
+    assert known_speakers.raw_label_milliseconds({"raw_diarization_labels": labels}) == {}
+
+
+@pytest.mark.parametrize("extra", [{"Speaker 9": None}, {"Speaker 9": "bad"}, {9: {"seconds": 1.0}}])
+def test_raw_label_milliseconds_refuses_malformed_entries(extra):
+    labels = {**LABELS, **extra}
+
+    assert known_speakers.raw_label_milliseconds({"raw_diarization_labels": labels}) == {}
+
+
+def test_raw_label_milliseconds_without_a_summary():
+    assert known_speakers.raw_label_milliseconds({}) == {}
+
+
 def test_resolve_display_names_names_uncertain_segments_by_label():
     segments = [
         segment(0, label="Speaker 1", speaker="Will"),
@@ -195,6 +248,33 @@ def test_apply_names_the_guest_without_reference(guest_episode):
     transcript.apply_known_speaker_suggestions(smooth=False)
 
     assert public_speakers(transcript) == ["Will"] * 5 + ["Carlton"] * 5 + ["Eric"] * 3
+
+
+@pytest.mark.django_db
+def test_apply_names_the_dominant_label_of_a_split_guest(guest_episode):
+    segments = SEGMENTS + [segment(30, label="Speaker 4"), segment(31, label="Speaker 5")]
+    labels = {
+        **LABELS,
+        "Speaker 3": {"speaker": None, "seconds": 90.0},
+        "Speaker 4": {"speaker": None, "seconds": 6.0},
+        "Speaker 5": {"speaker": None, "seconds": 4.0},
+    }
+    transcript = make_transcript(guest_episode.podcast_audio, sidecar(segments=segments, labels=labels))
+
+    transcript.apply_known_speaker_suggestions(smooth=False)
+
+    # The small labels can be fragments of a host, so they stay for review.
+    assert public_speakers(transcript)[-5:] == ["Eric"] * 3 + ["", ""]
+
+
+@pytest.mark.django_db
+def test_apply_keeps_the_single_label_rule_when_durations_are_unusable(guest_episode):
+    labels = {**LABELS, "Speaker 3": {"speaker": None, "seconds": 10**400}}
+    transcript = make_transcript(guest_episode.podcast_audio, sidecar(labels=labels))
+
+    transcript.apply_known_speaker_suggestions(smooth=False)
+
+    assert public_speakers(transcript)[-3:] == ["Eric"] * 3
 
 
 @pytest.mark.django_db

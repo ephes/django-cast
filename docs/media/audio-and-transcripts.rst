@@ -701,8 +701,18 @@ label after the guest automatically when the assignment is unambiguous:
   contributors is missing from the sidecar's ``known_speakers`` list (the
   contributors references were sent for, compared by display name), and that
   contributor is visible;
-- exactly one raw diarization label is tied to no known speaker, and every
-  speaker references were sent for is tied to a label of their own.
+- every speaker references were sent for is tied to a label of their own, and
+  either exactly one raw diarization label is tied to no known speaker, or one
+  such label holds at least 80 % of the speech on all of them.
+
+Diarization often splits a guest over several labels: episode 211 of Django
+Chat had one label of 1,644 seconds and three of 12 to 70 seconds. The large
+label is named after the guest. The small labels stay blank, because they also
+catch host interjections and turn changes; an editor resolves them with the
+``Without a speaker`` filter described below. The seconds come from the
+``seconds`` of ``raw_diarization_labels``. Sidecars without that summary, or
+with a label whose seconds are not a finite, non-negative number, keep the
+rule of exactly one unmatched label.
 
 The label-to-speaker map comes from the sidecar summary's
 ``raw_diarization_labels`` (written by Voxhelm 0.1.7 and later). For older
@@ -713,8 +723,8 @@ uncertain segments on the leftover label get the guest's name, with or without
 smoothing. Segments flagged as mixed speakers are not named by this rule (with
 smoothing they are still filled like any other gap), confident suggestions are
 unchanged, and explicit editor decisions still take precedence. In every other case, for example two
-contributors without references or two leftover labels, the guest's segments
-stay blank rather than risk a wrong name.
+contributors without references or two leftover labels of similar size, the
+guest's segments stay blank rather than risk a wrong name.
 
 Editors can also review individual segments in the same panel. For each
 segment they can keep the bulk result, choose a speaker from the returned
@@ -1503,8 +1513,11 @@ Reviewing long transcripts
 
 Passages to check shows at most 50 segment decisions per page. The default
 ``Needs a decision`` filter includes uncertain suggestions, low-margin/no-name
-suggestions and existing editor decisions. ``All passages`` includes confident
-suggestions too. Choices are ``As suggested``, ``No name`` and speaker names.
+suggestions and existing editor decisions. ``Without a speaker`` lists the
+passages that applying leaves without a name, after confident suggestions, the
+guest rule and editor decisions. Resolve them before publishing: a theme that
+groups consecutive passages under one speaker heading, such as Django Chat's,
+shows an unnamed passage under the previous speaker's name. ``All passages`` includes confident suggestions too. Choices are ``As suggested``, ``No name`` and speaker names.
 Saving preserves the current filter/page and changes only submitted decisions
 on that page. Other pages and omitted fields retain their decisions. The
 artifact revision check still refuses concurrent replacement. This avoids

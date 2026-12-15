@@ -283,6 +283,26 @@ def test_segment_review_filter_and_missing_post_fields(admin_client, episode):
     assert form.segment_decisions == {}
 
 
+def test_segment_review_filter_shows_passages_without_a_speaker(admin_client, episode):
+    from tests.transcripts.known_speaker_apply_helpers import make_transcript
+
+    segments = [
+        {"start": 0, "speaker": "Host"},
+        {"start": 1, "speaker": None, "speaker_uncertain": True},
+        {"start": 2, "speaker": "Host", "speaker_uncertain": True},
+        {"start": 3, "speaker": None, "editor_decision": {"action": "correct", "speaker": "Host"}},
+        {"start": 4, "speaker": "Host", "editor_decision": {"action": "reject", "speaker": ""}},
+        # Apply ignores a row without a usable start, so it is no passage.
+        {"start": -1, "speaker": None, "speaker_uncertain": True},
+    ]
+    transcript = make_transcript(episode.podcast_audio, speakers={"segments": segments})
+    url = reverse("cast-transcript:edit", args=(transcript.pk,))
+    response = admin_client.get(url, {"review_filter": "unnamed"})
+    assert response.context["review_filter"] == "unnamed"
+    assert list(response.context["known_speaker_review_form"].segment_field_names.values()) == [1, 2, 4]
+    assert 'value="unnamed" selected' in response.content.decode()
+
+
 @pytest.mark.parametrize("state", [None, "queued", "running", "failed", "succeeded", "interrupted"])
 def test_generation_status_json(admin_client, episode, state):
     from datetime import timedelta

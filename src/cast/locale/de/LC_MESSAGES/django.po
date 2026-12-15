@@ -2172,6 +2172,10 @@ msgid "Needs a decision"
 msgstr "Entscheidung erforderlich"
 
 #: templates/cast/transcript/_passages.html
+msgid "Without a speaker"
+msgstr "Ohne Sprecher"
+
+#: templates/cast/transcript/_passages.html
 msgid "All passages"
 msgstr "Alle Passagen"
 

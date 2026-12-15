@@ -52,6 +52,12 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- The *Passages to check* panel of the transcript editor has a ``Without a
+  speaker`` filter. It lists the passages that applying leaves without a name.
+  A theme that groups consecutive passages under one speaker heading shows
+  such a passage under the previous speaker, so resolve them before
+  publishing.
+
 - Use ``media_missing`` to trace missing audio, video and original image files
   to their database records. Add ``--check-backup`` to get restore previews
   for keys found in backup storage.
@@ -155,6 +161,14 @@ Security and hardening
 
 Fixes
 ~~~~~
+
+- Name a guest without a voice reference when diarization splits them over
+  several labels. The guest rule required exactly one label tied to no known
+  speaker, so on Django Chat episodes 210 and 211 the guest stayed blank and
+  had to be named by hand. Now a label that holds at least 80 % of the speech
+  on all unmatched labels is named after the guest, measured by the
+  ``seconds`` of Voxhelm's ``raw_diarization_labels`` summary. The small
+  labels stay blank for review because they also catch host interjections.
 
 - Several galleries on one page whose blocks have no StreamField id (written by
   the editor API before it assigned ids) each open their own modal again. They

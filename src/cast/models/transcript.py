@@ -391,8 +391,9 @@ class Transcript(CollectionMember, index.Indexed, models.Model):
 
         Either way, a guest without a voice reference is named first: when the
         episode has exactly one contributor references were not sent for and
-        exactly one diarization label belongs to no known speaker, the
-        uncertain segments on that label get the contributor's name. Segments
+        exactly one diarization label belongs to no known speaker, or one such
+        label holds at least 80 % of the speech on all of them, the uncertain
+        segments on that label get the contributor's name. Segments
         flagged as mixed speakers are not named by that rule; with
         ``smooth=True`` the usual smoothing still fills them like any other
         remaining gap.

@@ -52,7 +52,7 @@ from ..models import (
 from ..models.contributors import ContributorVoiceReference
 from ..robots import apply_blog_robots_header
 from ..site_lookup import get_site_specific_episode_or_404
-from ..transcripts import editing, parsing, podlove, services
+from ..transcripts import editing, known_speakers, parsing, podlove, services
 from ..transcripts.dote import (
     convert_dote_to_podcastindex_transcript,
     dote_timestamp_to_ms,
@@ -474,18 +474,35 @@ def get_known_speaker_review_page(
     request: HttpRequest, transcript: Transcript
 ) -> tuple[list[dict[str, Any]], PaginatorPage, str]:
     segments = transcript.get_speaker_suggestions()
-    review_filter = "all" if request.GET.get("review_filter") == "all" else "needs_decision"
-    positions = [
-        position
-        for position, segment in enumerate(segments)
-        if review_filter == "all"
-        or (
-            segment.get("speaker_uncertain")
-            or segment.get("low_margin")
-            or not segment.get("speaker")
-            or segment.get("editor_decision")
+    requested_filter = request.GET.get("review_filter")
+    review_filter = requested_filter if requested_filter in ("all", "unnamed") else "needs_decision"
+    if review_filter == "unnamed":
+        # Passages that applying publishes without a speaker. Like Apply, admit
+        # only rows with a usable start and resolve names from those rows.
+        admitted = [
+            (position, segment)
+            for position, segment in enumerate(segments)
+            if parsing.speaker_suggestion_start_ms(segment.get("start")) is not None
+        ]
+        admitted_segments = [segment for _, segment in admitted]
+        names = known_speakers.resolve_display_names(
+            admitted_segments,
+            smooth=False,
+            label_names=services.resolve_unreferenced_label_names(transcript, admitted_segments),
         )
-    ]
+        positions = [position for (position, _), name in zip(admitted, names) if not name]
+    else:
+        positions = [
+            position
+            for position, segment in enumerate(segments)
+            if review_filter == "all"
+            or (
+                segment.get("speaker_uncertain")
+                or segment.get("low_margin")
+                or not segment.get("speaker")
+                or segment.get("editor_decision")
+            )
+        ]
     return segments, Paginator(positions, 50).get_page(request.GET.get("review_page")), review_filter
 
 

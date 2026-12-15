@@ -6,6 +6,7 @@
             <label for="review-filter">{% trans "Show passages" %}</label>
             <select id="review-filter" name="review_filter">
               <option value="needs_decision"{% if review_filter == "needs_decision" %} selected{% endif %}>{% trans "Needs a decision" %}</option>
+              <option value="unnamed"{% if review_filter == "unnamed" %} selected{% endif %}>{% trans "Without a speaker" %}</option>
               <option value="all"{% if review_filter == "all" %} selected{% endif %}>{% trans "All passages" %}</option>
             </select>
             <button class="button button-secondary" type="submit">{% trans "Filter" %}</button>

@@ -209,14 +209,17 @@ def resolve_unreferenced_label_names(transcript: Transcript, suggestions: list[d
 
     A guest without a voice reference gets no suggestions from Voxhelm, but
     diarization still separates them as a label that no known speaker is tied
-    to. When exactly one such label and exactly one such contributor exist,
-    and every speaker references were sent for is tied to a label of their
-    own, they are the same person. Otherwise the leftover label could be a
-    stray fragment of a known speaker, so any other combination names nobody.
+    to. When exactly one such contributor exists, every speaker references were
+    sent for is tied to a label of their own, and exactly one label is
+    unmatched, they are the same person. Diarization often splits a guest over
+    several unmatched labels; then the one holding most of their speech (see
+    ``known_speakers.find_unmatched_label``) is named and the small ones stay
+    blank for review, because they can be stray fragments of a known speaker.
+    Any other combination names nobody.
     """
     summary = transcript.get_speaker_suggestion_summary()
     label_speakers = known_speakers.raw_label_speakers(summary, suggestions)
-    label = known_speakers.find_unmatched_label(label_speakers)
+    label = known_speakers.find_unmatched_label(label_speakers, known_speakers.raw_label_milliseconds(summary))
     if label is None:
         return {}
     sent_names = summary.get("known_speakers")
@@ -333,8 +336,9 @@ def apply_known_speaker_suggestions(transcript: Transcript, *, smooth: bool = Tr
 
     Either way, a guest without a voice reference is named first: when the
     episode has exactly one contributor references were not sent for and
-    exactly one diarization label belongs to no known speaker, the uncertain
-    segments on that label get the contributor's name. Segments flagged as
+    exactly one diarization label belongs to no known speaker, or one such
+    label holds most of the unmatched speech, the uncertain segments on that
+    label get the contributor's name. Segments flagged as
     mixed speakers are not named by that rule; with ``smooth=True`` the usual
     smoothing still fills them like any other remaining gap.
 
