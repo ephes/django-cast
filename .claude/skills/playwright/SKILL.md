@@ -1,7 +1,7 @@
 ---
 name: playwright
 description: Use Playwright for browser automation and django-cast's opt-in browser tests. Invoke when writing or running `*_browser_test.py` tests, taking theme screenshots, or checking pages for console errors.
-allowed-tools: Bash(uv:*, npx:*, pytest:*, just:*), Read, Write, Edit, Glob, Grep
+allowed-tools: Bash(uv:*), Bash(npx:*), Bash(pytest:*), Bash(just:*), Read, Write, Edit, Glob, Grep
 ---
 
 # Playwright in django-cast
@@ -41,13 +41,14 @@ playwright_api = pytest.importorskip("playwright.sync_api", reason="Playwright i
 pytestmark = pytest.mark.skipif(os.environ.get("CAST_RUN_BROWSER") != "1", reason="Opt-in real Chromium journey")
 
 
-def test_page_loads(live_server):
+def test_blog_page_loads(live_server, blog):  # `blog` comes from tests/conftest.py
     with playwright_api.sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.environ.get("CAST_BROWSER_EXECUTABLE"))
         try:
             page = browser.new_page()
-            page.goto(live_server.url + "/")
-            playwright_api.expect(page.locator("body")).to_be_visible()
+            response = page.goto(live_server.url + blog.get_url())
+            assert response is not None and response.ok  # goto() does not raise on 404/500
+            playwright_api.expect(page.get_by_text(blog.title).first).to_be_visible()
         finally:
             browser.close()
 ```
@@ -59,9 +60,11 @@ from routes the test answers itself (`page.route(...)`, see
 ## Theme screenshots and page checks
 
 `scripts/playwright_utils.py` (tests: `tests/scripts/playwright_utils_test.py`)
-works against a running dev server; the justfile wraps it:
+works against a running dev server; the justfile wraps it. `/styleguide-blog/`
+exists only after `just ensure-reference-site` has created the reference site:
 
 ```bash
+just ensure-reference-site
 just screenshot /styleguide-blog/ --theme bootstrap5 --viewport desktop
 just screenshot-all /styleguide-blog/ --all-viewports
 just check-page /styleguide-blog/        # console errors
