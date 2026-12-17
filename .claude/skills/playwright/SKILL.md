@@ -42,11 +42,14 @@ pytestmark = pytest.mark.skipif(os.environ.get("CAST_RUN_BROWSER") != "1", reaso
 
 
 def test_blog_page_loads(live_server, blog):  # `blog` comes from tests/conftest.py
+    # Resolve URLs (database queries) before sync_playwright() starts its event loop;
+    # Django refuses ORM calls while one runs (SynchronousOnlyOperation).
+    blog_url = live_server.url + blog.get_url()
     with playwright_api.sync_playwright() as playwright:
         browser = playwright.chromium.launch(executable_path=os.environ.get("CAST_BROWSER_EXECUTABLE"))
         try:
             page = browser.new_page()
-            response = page.goto(live_server.url + blog.get_url())
+            response = page.goto(blog_url)
             assert response is not None and response.ok  # goto() does not raise on 404/500
             playwright_api.expect(page.get_by_text(blog.title).first).to_be_visible()
         finally:
@@ -60,8 +63,8 @@ from routes the test answers itself (`page.route(...)`, see
 ## Theme screenshots and page checks
 
 `scripts/playwright_utils.py` (tests: `tests/scripts/playwright_utils_test.py`)
-works against a running dev server; the justfile wraps it. `/styleguide-blog/`
-exists only after `just ensure-reference-site` has created the reference site:
+works against a running dev server; the justfile wraps it. If `/styleguide-blog/`
+answers 404, create the reference site first with `just ensure-reference-site`:
 
 ```bash
 just ensure-reference-site
