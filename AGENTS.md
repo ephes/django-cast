@@ -111,5 +111,5 @@
 3. Note any sibling repo changes needed in the commit message or PR description
 
 ## Skills
-- Playwright patterns: `.claude/skills/playwright/SKILL.md` (repository-local; general pytest-playwright guidance, the
-  repo's actual browser tests are the `*_browser_test.py` files above).
+- Playwright: `.claude/skills/playwright/SKILL.md` (repository-local; the opt-in `*_browser_test.py` tests and
+  `scripts/playwright_utils.py`).

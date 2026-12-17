@@ -1,162 +1,84 @@
 ---
 name: playwright
-description: Use Playwright for browser automation and end-to-end testing. Invoke when writing e2e tests, browser automation, or testing web UI interactions.
-allowed-tools: Bash(uv:*, npx:*, pytest:*), Read, Write, Edit, Glob, Grep
+description: Use Playwright for browser automation and django-cast's opt-in browser tests. Invoke when writing or running `*_browser_test.py` tests, taking theme screenshots, or checking pages for console errors.
+allowed-tools: Bash(uv:*, npx:*, pytest:*, just:*), Read, Write, Edit, Glob, Grep
 ---
 
-# Playwright Usage Guide
+# Playwright in django-cast
+
+Playwright (the plain `playwright` package, not `pytest-playwright`) is a
+dev-only dependency in the `dev` group of `pyproject.toml`. Tests import it
+only through `pytest.importorskip`; `just check-collect` catches an
+unconditional import.
 
 ## Installation
 
-For this Python project, use pytest-playwright:
+```bash
+uv sync                               # dev group includes playwright
+uv run playwright install chromium
+```
+
+## Browser tests
+
+The browser tests are the `tests/**/*_browser_test.py` files (for example
+`tests/native_player_browser_test.py`, `tests/media_chooser_browser_test.py`,
+`tests/comments/comment_browser_test.py`). They are opt-in:
 
 ```bash
-# Add to dev dependencies
-uv add --dev pytest-playwright
-
-# Install browsers
-uv run playwright install
+CAST_RUN_BROWSER=1 uv run pytest tests/native_player_browser_test.py
 ```
 
-## Running Tests
+`CAST_BROWSER_EXECUTABLE` points the tests at a specific Chromium binary.
+
+A new browser test follows the existing files:
+
+```python
+import os
+
+import pytest
+
+playwright_api = pytest.importorskip("playwright.sync_api", reason="Playwright is an optional dev-only dependency")
+pytestmark = pytest.mark.skipif(os.environ.get("CAST_RUN_BROWSER") != "1", reason="Opt-in real Chromium journey")
+
+
+def test_page_loads(live_server):
+    with playwright_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.environ.get("CAST_BROWSER_EXECUTABLE"))
+        try:
+            page = browser.new_page()
+            page.goto(live_server.url + "/")
+            playwright_api.expect(page.locator("body")).to_be_visible()
+        finally:
+            browser.close()
+```
+
+Pages come from pytest-django's `live_server` fixture or, without a server,
+from routes the test answers itself (`page.route(...)`, see
+`tests/native_player_browser_test.py`).
+
+## Theme screenshots and page checks
+
+`scripts/playwright_utils.py` (tests: `tests/scripts/playwright_utils_test.py`)
+works against a running dev server; the justfile wraps it:
 
 ```bash
-# Run all e2e tests
-uv run pytest tests/e2e/
-
-# Run with browser visible (headed mode)
-uv run pytest tests/e2e/ --headed
-
-# Run specific test
-uv run pytest tests/e2e/test_blog.py::test_homepage -v
-
-# Run with slow motion for debugging
-uv run pytest tests/e2e/ --headed --slowmo=500
-
-# Generate test report
-uv run pytest tests/e2e/ --html=report.html
+just screenshot /styleguide-blog/ --theme bootstrap5 --viewport desktop
+just screenshot-all /styleguide-blog/ --all-viewports
+just check-page /styleguide-blog/        # console errors
+just compare-page /styleguide-blog/      # HTML report across all themes
 ```
 
-## Test Structure
-
-Create e2e tests in `tests/e2e/` directory:
-
-```python
-# tests/e2e/conftest.py
-import pytest
-from django.contrib.staticfiles.testing import StaticLiveServerTestCase
-from playwright.sync_api import Page
-
-
-@pytest.fixture(scope="session")
-def browser_context_args(browser_context_args):
-    return {
-        **browser_context_args,
-        "viewport": {"width": 1280, "height": 720},
-    }
-
-
-@pytest.fixture
-def live_server(live_server):
-    """Provide Django live server for e2e tests."""
-    return live_server
-```
-
-```python
-# tests/e2e/test_blog.py
-import pytest
-from playwright.sync_api import Page, expect
-
-
-def test_homepage_loads(page: Page, live_server):
-    page.goto(live_server.url)
-    expect(page).to_have_title("...")
-
-
-def test_blog_navigation(page: Page, live_server):
-    page.goto(f"{live_server.url}/blog/")
-    page.click("text=Read more")
-    expect(page.locator("h1")).to_be_visible()
-```
-
-## Common Patterns
-
-### Page Object Model
-
-```python
-# tests/e2e/pages/blog_page.py
-class BlogPage:
-    def __init__(self, page: Page):
-        self.page = page
-        self.post_links = page.locator(".post-link")
-        self.search_input = page.locator("[data-testid=search]")
-
-    def navigate(self, base_url: str):
-        self.page.goto(f"{base_url}/blog/")
-
-    def search(self, query: str):
-        self.search_input.fill(query)
-        self.search_input.press("Enter")
-```
-
-### Screenshots and Tracing
-
-```python
-def test_with_screenshot(page: Page, live_server):
-    page.goto(live_server.url)
-    page.screenshot(path="screenshot.png")
-
-
-# Enable tracing in conftest.py
-@pytest.fixture(scope="function")
-def page(context):
-    context.tracing.start(screenshots=True, snapshots=True)
-    page = context.new_page()
-    yield page
-    context.tracing.stop(path="trace.zip")
-```
-
-### Waiting for Elements
-
-```python
-# Wait for element to be visible
-page.wait_for_selector(".loading", state="hidden")
-
-# Wait for navigation
-with page.expect_navigation():
-    page.click("a.nav-link")
-
-# Wait for network idle
-page.wait_for_load_state("networkidle")
-```
+`--base-url` (before the subcommand, via `uv run python
+scripts/playwright_utils.py --base-url ... <command>`) selects another server.
 
 ## Debugging
 
 ```bash
-# Record test actions (codegen)
-uv run playwright codegen http://localhost:8000
-
-# Debug mode with inspector
-PWDEBUG=1 uv run pytest tests/e2e/test_blog.py -v
-
-# View trace
-uv run playwright show-trace trace.zip
+uv run playwright codegen http://localhost:8000   # record actions
+uv run playwright show-trace trace.zip            # view a recorded trace
 ```
 
-## Configuration
-
-Add to `pyproject.toml`:
-
-```toml
-[tool.pytest.ini_options]
-# ... existing config ...
-markers = [
-    "e2e: end-to-end tests (require browser)",
-]
-```
-
-Run e2e tests separately:
-
-```bash
-uv run pytest -m e2e
-```
+Waiting helpers: `page.wait_for_selector(".loading", state="hidden")`,
+`page.wait_for_load_state("networkidle")`, `with page.expect_navigation(): ...`.
+Tracing: `context.tracing.start(screenshots=True, snapshots=True)` before the
+journey, `context.tracing.stop(path="trace.zip")` after it.

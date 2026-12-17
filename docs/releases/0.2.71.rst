@@ -371,6 +371,10 @@ Fixes
 Internal
 ~~~~~~~~
 
+- The repository-local Playwright skill (``.claude/skills/playwright``)
+  describes the opt-in ``*_browser_test.py`` tests (``CAST_RUN_BROWSER=1``) and
+  ``scripts/playwright_utils.py`` instead of a ``tests/e2e/`` layout with
+  pytest-playwright that the repository does not have.
 - ``just messages`` regenerates the German catalog and compiles
   ``django.mo``; ``just check-messages`` (part of ``just check``) fails when the
   committed pair is stale. Both need GNU gettext. A catalog test compares
