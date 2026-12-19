@@ -998,11 +998,25 @@ size. Podlove and DOTe JSON uploads are also refused above the fixed 10 MiB
 limit of the stored-artifact reader, even when this setting is higher.
 
 
+CAST_MEDIA_UPLOAD_LOCK_DIR
+==========================
+
+A private directory path (string, default ``""``) for per-user audio/video
+locks across the editor API, legacy video endpoint and Wagtail admin. On a
+single host, give every worker the same path on a filesystem supporting
+exclusive file locks. Django Cast creates the directory on first use. Keep
+it outside served files and do not remove lock files while workers run.
+An open file holds the lock only during processing. Closing it on success,
+failure or worker exit allows immediate retries. An empty path selects
+the default cache lease below.
+
+
 CAST_EDITOR_MEDIA_UPLOAD_LOCK_SECONDS
 =====================================
 
 Time-to-live, in seconds, for the shared editor API, legacy
 ``/api/upload_video/``, and Wagtail admin per-user audio/video upload lock.
+Ignored when ``CAST_MEDIA_UPLOAD_LOCK_DIR`` is set.
 Defaults to ``7200`` (2 hours). The lock is stored in Django's default cache
 and remains until expiry because Django has no portable atomic owner-checked release.
 Django's built-in Redis/Memcached backends provide atomic admission across

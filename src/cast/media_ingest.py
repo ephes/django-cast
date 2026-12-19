@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import subprocess
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from django.core.cache import cache, caches
+from django.core.files import locks
 from django.db import transaction
 
 from . import appsettings
@@ -75,6 +78,18 @@ def upload_lock_key(user: Any) -> str:
 def upload_lock(user: Any, *, seconds: int | None = None) -> Iterator[None]:
     """Admit audio/video uploads per user, atomically where supported."""
     key = upload_lock_key(user)
+    if directory := appsettings.CAST_MEDIA_UPLOAD_LOCK_DIR:
+        root = Path(directory)
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Custom user PKs need not be safe path components. Keep the inode
+        # stable: closing the descriptor releases the lock, never unlink it.
+        filename = hashlib.sha256(key.encode()).hexdigest() + ".lock"
+        with (root / filename).open("ab") as handle:
+            if not locks.lock(handle, locks.LOCK_EX | locks.LOCK_NB):
+                raise MediaUploadInProgress
+            yield
+        return
+
     owner = uuid.uuid4().hex
     timeout = int(appsettings.CAST_EDITOR_MEDIA_UPLOAD_LOCK_SECONDS if seconds is None else seconds)
     try:

@@ -232,7 +232,12 @@ Checklist
 Upload lease and failure cleanup
 --------------------------------
 
-Audio/video upload admission uses atomic ``cache.add`` with a finite
+For immediate retries on a single host, set ``CAST_MEDIA_UPLOAD_LOCK_DIR``
+to a persistent private directory shared by all workers, with exclusive file
+locking support. Switch all workers together when uploads are idle. Leave
+the empty lock files in place so every worker locks the same file per user.
+
+By default, audio/video upload admission uses atomic ``cache.add`` with a finite
 ``CAST_EDITOR_MEDIA_UPLOAD_LOCK_SECONDS`` lease on Django's built-in Redis/Memcached
 backends (and ``LocMemCache`` within one process). Other backends, including
 file/database caches and custom subclasses, use best-effort ``get``/``set``

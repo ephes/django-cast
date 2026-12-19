@@ -50,6 +50,23 @@ class TestUploadLock:
         assert cache.get(key) is not None
 
 
+def test_file_lock_excludes_only_active_uploads_by_same_user(settings, tmp_path):
+    settings.CAST_MEDIA_UPLOAD_LOCK_DIR = str(tmp_path / "locks")
+    user = SimpleNamespace(pk="custom/user")
+    with pytest.raises(ConnectionAbortedError):
+        with media_ingest.upload_lock(user):
+            with pytest.raises(media_ingest.MediaUploadInProgress):
+                with media_ingest.upload_lock(user):
+                    pytest.fail("overlapping upload admitted")
+            with media_ingest.upload_lock(SimpleNamespace(pk=2)):
+                pass
+            raise ConnectionAbortedError
+    with media_ingest.upload_lock(user):
+        pass
+    with media_ingest.upload_lock(user):
+        pass
+
+
 def test_policies_read_current_settings(settings):
     settings.CAST_EDITOR_MEDIA_PROBE_SECONDS = 3.5
     settings.CAST_MEDIA_PROBE_SECONDS = 12.5

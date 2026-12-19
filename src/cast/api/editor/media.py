@@ -424,9 +424,7 @@ class EditorAudioListCreateView(EditorMediaListMixin, EditorAPIView):
         return self._paginate(queryset.order_by("-created", "-id"), request)
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        return _with_upload_lock(request.user, lambda: self._post_locked(request))
-
-    def _post_locked(self, request: Request) -> Response:
+        # A file-less diarization probe must not reserve the user's next upload.
         collection = _resolve_collection(
             request, _usable_owned_media_collections(request.user, policy=audio_permission_policy)
         )
@@ -435,6 +433,9 @@ class EditorAudioListCreateView(EditorMediaListMixin, EditorAPIView):
             raise EditorValidationError(
                 {"non_field_errors": [{"code": "required", "message": "Submit one audio file."}]}
             )
+        return _with_upload_lock(request.user, lambda: self._post_locked(request, collection))
+
+    def _post_locked(self, request: Request, collection: Collection) -> Response:
         audio = Audio(user=request.user, collection=collection)
         form = AudioForm(request.data, request.FILES, instance=audio, user=request.user)
         if not form.is_valid():

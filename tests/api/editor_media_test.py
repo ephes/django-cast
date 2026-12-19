@@ -3,6 +3,7 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
 from types import SimpleNamespace
+from urllib.parse import urlencode
 
 import pytest
 from django.contrib.auth.models import Group, Permission
@@ -606,12 +607,39 @@ class TestEditorMediaEndpoints:
         assert "transcript_diarization_mode" not in probe.json()["errors"]
         assert probe.json()["errors"]["non_field_errors"][0]["code"] == "required"
 
-        # Simulate expiry before testing another independent upload outcome.
-        cache.delete(f"cast:editor-media-upload:{superuser.pk}")
         invalid = api_client.post(url, {"transcript_diarization_mode": "sometimes"}, format="multipart")
         assert invalid.status_code == 400
         assert invalid.json()["errors"]["transcript_diarization_mode"][0]["code"] == "invalid_choice"
         assert Audio.objects.count() == audio_count
+
+    @pytest.mark.parametrize("file_lock", [False, True])
+    def test_diarization_probe_then_audio_upload(
+        self, api_client, superuser, mp3_audio, settings, tmp_path, file_lock, mocker
+    ):
+        mocker.patch(
+            "cast.models.audio.run_media_probe",
+            side_effect=[
+                subprocess.CompletedProcess([], 0, stdout=b"1.000000\n"),
+                subprocess.CompletedProcess([], 0, stdout=b'{"chapters": []}'),
+            ],
+        )
+        settings.FILE_UPLOAD_MAX_MEMORY_SIZE = 1
+        if file_lock:
+            settings.CAST_MEDIA_UPLOAD_LOCK_DIR = str(tmp_path / "locks")
+        api_client.force_authenticate(user=superuser)
+        url = reverse("cast:api:editor_media_audios")
+        fields = {"collection": str(Collection.get_first_root_node().pk), "transcript_diarization_mode": "enabled"}
+        probe = api_client.post(url, urlencode(fields), content_type="application/x-www-form-urlencoded")
+        assert probe.status_code == 400
+        assert probe.json()["errors"]["non_field_errors"][0]["code"] == "required"
+        if file_lock:
+            invalid = SimpleUploadedFile("bad.txt", b"invalid")
+            rejected = api_client.post(url, {**fields, "mp3": invalid}, format="multipart")
+            assert rejected.status_code == 400
+            assert rejected.json()["errors"]["mp3"][0]["code"] == "invalid_extension"
+        response = api_client.post(url, {**fields, "title": "After probe", "mp3": mp3_audio}, format="multipart")
+        assert response.status_code == 201, response.content
+        assert response.json()["transcript_diarization_mode"] == "enabled"
 
     def test_audio_upload_rejects_multiple_files_and_form_errors(self, api_client, superuser, m4a_audio, mp3_audio):
         api_client.force_authenticate(user=superuser)
@@ -621,15 +649,11 @@ class TestEditorMediaEndpoints:
         assert missing.status_code == 400
         assert missing.json()["errors"]["non_field_errors"][0]["code"] == "required"
 
-        # Simulate expiry before testing another independent upload outcome.
-        cache.delete(f"cast:editor-media-upload:{superuser.pk}")
         too_many = api_client.post(url, {"m4a": m4a_audio, "mp3": mp3_audio}, format="multipart")
         assert too_many.status_code == 400
         assert too_many.json()["errors"]["non_field_errors"][0]["code"] == "too_many_files"
 
         invalid_upload = SimpleUploadedFile("bad.txt", b"ID3-not-really-enough", content_type="audio/mpeg")
-        # Simulate expiry before testing another independent upload outcome.
-        cache.delete(f"cast:editor-media-upload:{superuser.pk}")
         invalid = api_client.post(url, {"title": "Invalid audio", "mp3": invalid_upload}, format="multipart")
         assert invalid.status_code == 400
         assert invalid.json()["errors"]["mp3"][0]["code"] == "invalid_extension"
@@ -792,11 +816,11 @@ class TestEditorMediaEndpoints:
         assert response.status_code == 500
         assert response.json()["code"] == "cleanup_failed"
 
-    def test_audio_video_upload_lock(self, api_client, superuser):
+    def test_audio_video_upload_lock(self, api_client, superuser, mp3_audio):
         api_client.force_authenticate(user=superuser)
         cache.set(f"cast:editor-media-upload:{superuser.pk}", "1", timeout=60)
         url = reverse("cast:api:editor_media_audios")
-        response = api_client.post(url, {"title": "Locked"}, format="multipart")
+        response = api_client.post(url, {"title": "Locked", "mp3": mp3_audio}, format="multipart")
         assert response.status_code == 429
         assert response.json()["code"] == "rate_limited"
         cache.delete(f"cast:editor-media-upload:{superuser.pk}")
@@ -1165,10 +1189,14 @@ def test_upload_lease_blocks_retries_until_expiry(api_client, superuser, mocker,
     settings.CAST_EDITOR_MEDIA_UPLOAD_LOCK_SECONDS = 5
     api_client.force_authenticate(user=superuser)
     url = reverse("cast:api:editor_media_audios")
-    assert api_client.post(url, {}, format="multipart").status_code == 400
-    assert api_client.post(url, {}, format="multipart").status_code == 429
+
+    def bad_upload():
+        return api_client.post(url, {"mp3": SimpleUploadedFile("bad.txt", b"invalid")}, format="multipart")
+
+    assert bad_upload().status_code == 400
+    assert bad_upload().status_code == 429
     mocker.patch("django.core.cache.backends.base.time.time", return_value=time.time() + 6)
-    assert api_client.post(url, {}, format="multipart").status_code == 400
+    assert bad_upload().status_code == 400
 
 
 @pytest.mark.django_db(transaction=True)

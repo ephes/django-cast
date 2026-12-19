@@ -1643,7 +1643,8 @@ Audio uploads accept ``title``, ``subtitle``, ``transcript_diarization_mode``
 client can feature-detect ``enabled`` support without uploading: a file-less
 ``POST`` with ``transcript_diarization_mode=enabled`` (plus ``collection`` when
 several are available) returns ``400`` with ``non_field_errors`` ``required``
-and no ``transcript_diarization_mode`` error. An unknown mode returns
+and no ``transcript_diarization_mode`` error. This probe reserves no upload
+lease, so the file can follow immediately. An unknown mode returns
 ``invalid_choice`` at that field. Older versions rejected ``enabled`` with code
 ``unsupported`` at ``transcript_diarization_mode``.
 
@@ -1723,15 +1724,21 @@ Audio replacements serialize publication within the request. If a row changes
 after form binding, they return ``409 media_changed``; reload before retrying.
 This is not a client-supplied revision precondition for earlier edits.
 
-Audio and video uploads share an expiring lease per authenticated user; another
-audio/video upload before expiry returns ``rate_limited``. The lock uses
+Audio creation checks the collection, diarization mode and presence of one
+audio file before reserving admission for form binding and ingestion. Concurrent
+requests can transfer their bodies before one is refused with ``429 rate_limited``.
+
+With ``CAST_MEDIA_UPLOAD_LOCK_DIR``, a per-user file lock allows another upload
+as soon as processing ends, including after an error.
+By default audio and video uploads share an expiring lease per authenticated
+user. Another audio/video upload before expiry returns ``rate_limited``. The lock uses
 the default Django cache and requires a shared cache backend, such as Redis or
 Memcached, to be process-wide in multi-worker deployments; Django's
 ``LocMemCache`` only protects a single process. Configure
 ``CAST_EDITOR_MEDIA_UPLOAD_LOCK_SECONDS`` when deployments need a longer or
 shorter lease TTL.
 
-Upload admission uses a finite per-user lease that is retained on completion and
+The default cache lease is retained on completion and
 failure. Subsequent audio/video create or file-replacement requests can return
 ``429 rate_limited`` until ``CAST_EDITOR_MEDIA_UPLOAD_LOCK_SECONDS`` expires
 (default 7200 seconds, or two hours), even after the prior request finishes.

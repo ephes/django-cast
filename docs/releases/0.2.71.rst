@@ -173,6 +173,11 @@ Security and hardening
 Fixes
 ~~~~~
 
+- A file-less editor audio diarization probe no longer blocks the following
+  upload. Single-host sites can set ``CAST_MEDIA_UPLOAD_LOCK_DIR`` to a
+  private directory shared by all workers to allow immediate retries after
+  failed audio or video processing while excluding concurrent ingests.
+
 - Video uploads through the editor API (``POST api/editor/media/videos/``) and
   the legacy ``upload_video/`` endpoint larger than ``FILE_UPLOAD_MAX_MEMORY_SIZE``
   (2.5 MB by default) work again. The view deep-copied ``request.data``, which
