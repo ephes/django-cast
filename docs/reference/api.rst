@@ -1219,6 +1219,7 @@ exactly as documented for posts above. The endpoints are::
     GET   /api/editor/episodes/{id}/transcript/
     POST  /api/editor/episodes/{id}/transcript/
     GET   /api/editor/contributors/
+    POST  /api/editor/contributors/
 
 The parent must be a ``cast.Podcast``; a ``cast.Blog`` or any other parent is
 rejected with a ``validation_error`` on ``parent``. These endpoints serve
@@ -1496,6 +1497,20 @@ carry ``id``, ``slug``, ``display_name``, ``default_role``, and ``visible``;
 private voice-reference data is never included. Like the contributor select in
 the Wagtail episode form, the list is available to every user with Wagtail
 admin access and requires no token scope.
+
+Create a public contributor with ``POST /api/editor/contributors/`` and a JSON object:
+
+.. code-block:: json
+
+    {"display_name": "Ada Example", "slug": "ada-example", "default_role": "guest", "link": "https://example.org/"}
+
+``display_name`` (up to 128 characters) and ``slug`` (up to 50 ASCII letters,
+digits, hyphens or underscores) are required. ``default_role`` is ``guest`` by
+default or ``host``. An optional HTTP(S) ``link`` (up to 500 characters) creates
+a website link in the same transaction. Other fields are rejected. The response
+is one list item, with ``201`` for a new contributor or ``200`` for an existing
+slug. A retry leaves all existing data, including visibility and links, unchanged.
+Use the returned slug and the episode role in the episode's ``contributors`` array.
 
 **Error envelopes**
 
@@ -1808,6 +1823,7 @@ Authorization uses standard Wagtail page permissions:
 - ``POST /api/editor/episodes/{id}/transcript/`` — requires edit permission for
   the episode and change permission for its draft podcast audio.
 - ``GET /api/editor/contributors/`` — requires Wagtail admin access.
+- ``POST /api/editor/contributors/`` — requires Wagtail admin access and ``cast.add_contributor``.
 - ``GET /api/editor/media/audios/{id}/`` — requires choose permission for the
   audio; ``PATCH`` additionally requires change permission.
 

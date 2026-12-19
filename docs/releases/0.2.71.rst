@@ -52,6 +52,11 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- Editors with ``cast.add_contributor`` and, for scoped tokens, ``write`` can
+  create a contributor with an optional website link via
+  ``POST /api/editor/contributors/``. Reusing a slug returns the existing
+  contributor unchanged.
+
 - ``manage.py backfill_block_ids`` gives the blocks of ``Post.body`` that were
   stored without an ID a UUID, on the page and its live, latest and scheduled
   revisions, without a new revision or publication. Posts written by the editor API

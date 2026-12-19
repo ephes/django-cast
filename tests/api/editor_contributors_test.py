@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from django.contrib.auth.models import Permission
 from django.db import connection
@@ -121,6 +123,97 @@ class TestContributorList:
         )
         api_client.force_authenticate(user=type(user).objects.get(pk=user.pk))
         assert api_client.get(reverse("cast:api:editor_contributors")).status_code == 200
+
+
+class TestContributorCreate:
+    pytestmark = pytest.mark.django_db
+
+    def test_non_object_is_rejected(self, api_client, admin_user):
+        api_client.force_authenticate(user=admin_user)
+        response = api_client.post(reverse("cast:api:editor_contributors"), ["guest"], format="json")
+        assert response.status_code == 400
+        assert "non_field_errors" in response.json()["errors"]
+
+    def test_create_with_link_and_retry_leaves_existing_profile_untouched(self, api_client, admin_user):
+        api_client.force_authenticate(user=admin_user, token=SimpleNamespace(scope="write"))
+        url = reverse("cast:api:editor_contributors")
+        payload = {"display_name": "Guest Example", "slug": "example", "link": "https://example.org/"}
+        response = api_client.post(url, payload, format="json")
+        assert response.status_code == 201, response.content
+        contributor = Contributor.objects.get(slug="example")
+        assert response.json() == {
+            "id": contributor.pk,
+            "display_name": "Guest Example",
+            "slug": "example",
+            "default_role": "guest",
+            "visible": True,
+        }
+        assert api_client.get(url, {"slug": "example"}).json()["results"] == [response.json()]
+        contributor.visible = False
+        contributor.save()
+        retry = api_client.post(
+            url,
+            {**payload, "display_name": "Other", "default_role": "host", "link": "https://other.example.org/"},
+            format="json",
+        )
+        assert retry.status_code == 200
+        assert retry.json() == {**response.json(), "visible": False}
+        contributor.refresh_from_db()
+        assert (contributor.display_name, contributor.default_role, contributor.visible) == (
+            "Guest Example",
+            "guest",
+            False,
+        )
+        link = contributor.links.get()
+        assert (link.service, link.url) == ("website", payload["link"])
+
+    def test_creation_requires_admin_access_add_permission_and_write_scope(self, api_client):
+        url = reverse("cast:api:editor_contributors")
+        payload = {"display_name": "Host", "slug": "host", "default_role": "host"}
+        user = UserFactory(is_staff=True)
+        for app, permission in [("wagtailadmin", "access_admin"), ("cast", "add_contributor")]:
+            api_client.force_authenticate(user=type(user).objects.get(pk=user.pk))
+            denied = api_client.post(url, payload, format="json")
+            assert denied.status_code == 403
+            assert denied.json()["code"] == "permission_denied"
+            user.user_permissions.add(Permission.objects.get(codename=permission, content_type__app_label=app))
+        user.refresh_from_db()
+        api_client.force_authenticate(user=user, token=SimpleNamespace(scope="read"))
+        denied = api_client.post(url, payload, format="json")
+        assert denied.status_code == 403
+        assert denied.json()["code"] == "insufficient_scope"
+        assert not Contributor.objects.exists()
+        api_client.force_authenticate(user=user)
+        response = api_client.post(url, payload, format="json")
+        assert response.status_code == 201
+        assert response.json()["default_role"] == "host"
+        assert not ContributorLink.objects.exists()
+
+    @pytest.mark.parametrize(
+        ("key", "value"),
+        [
+            ("display_name", " "),
+            ("display_name", "a" * 129),
+            ("slug", "a" * 51),
+            ("slug", "bad slug"),
+            ("default_role", "speaker"),
+            ("link", "javascript:alert(1)"),
+            ("link", "ftp://example.org/"),
+            ("visible", False),
+            ("transcript_variants", "private"),
+            ("slug", 123),
+        ],
+    )
+    def test_invalid_input_creates_nothing(self, api_client, admin_user, key, value):
+        api_client.force_authenticate(user=admin_user)
+        response = api_client.post(
+            reverse("cast:api:editor_contributors"),
+            {"display_name": "Guest", "slug": "guest", key: value},
+            format="json",
+        )
+        assert response.status_code == 400
+        assert key in response.json()["errors"]
+        assert not Contributor.objects.exists()
 
 
 class TestEpisodeContributors:

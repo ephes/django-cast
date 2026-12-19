@@ -2,14 +2,19 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.core.validators import URLValidator
+from django.db import router, transaction
 from django.db.models import Q
+from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from ...models import Contributor
+from ...models import Contributor, ContributorLink
+from ...models.contributors import CONTRIBUTOR_ROLE_CHOICES, CONTRIBUTOR_ROLE_GUEST
 from ..views import StandardResultsSetPagination
-from .errors import EditorValidationError
+from .errors import EditorPermissionDenied, EditorValidationError
 from .media import _reject_unsupported_query_params
+from .parsers import EditorJSONParser
 from .views import EditorAPIView
 
 MAX_CONTRIBUTOR_SLUG_FILTERS = 100
@@ -26,15 +31,35 @@ def serialize_contributor(contributor: Contributor) -> dict[str, Any]:
     }
 
 
+class ContributorCreateSerializer(serializers.Serializer):
+    display_name = serializers.CharField(max_length=128)
+    slug = serializers.SlugField(max_length=50)
+    default_role = serializers.ChoiceField(choices=CONTRIBUTOR_ROLE_CHOICES, default=CONTRIBUTOR_ROLE_GUEST)
+    link = serializers.CharField(required=False, max_length=500, validators=[URLValidator(schemes=["http", "https"])])
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        if isinstance(data, dict):
+            errors = {}
+            for key, value in data.items():
+                if key not in self.fields:
+                    errors[key] = ["Unsupported contributor field."]
+                elif not isinstance(value, str):
+                    errors[key] = ["Expected a string."]
+            if errors:
+                raise serializers.ValidationError(errors)
+        return super().to_internal_value(data)
+
+
 class ContributorListView(EditorAPIView):
-    """List contributors that can be assigned to episodes.
+    """List or create contributors that can be assigned to episodes.
 
     Mirrors the episode admin form, whose contributor select offers every
     contributor to anyone who may edit the episode. Private voice-reference data
     is never exposed.
     """
 
-    required_scopes = {"GET": None}
+    required_scopes = {"GET": None, "POST": "write"}
+    parser_classes = (EditorJSONParser,)
     pagination_class = StandardResultsSetPagination
     allowed_query_params = {"q", "slug", "page", "pageSize", "format"}
 
@@ -71,3 +96,21 @@ class ContributorListView(EditorAPIView):
         page = paginator.paginate_queryset(queryset.order_by("display_name", "id"), request, view=self)
         assert page is not None
         return paginator.get_paginated_response([serialize_contributor(contributor) for contributor in page])
+
+    def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        if not request.user.has_perm("cast.add_contributor"):
+            raise EditorPermissionDenied("You do not have permission to add contributors.")
+        _reject_unsupported_query_params(request, {"format"})
+        serializer = ContributorCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        defaults = dict(serializer.validated_data)
+        slug = defaults.pop("slug")
+        link = defaults.pop("link", None)
+        alias = router.db_for_write(Contributor)
+        with transaction.atomic(using=alias):
+            contributor, created = Contributor.objects.using(alias).get_or_create(slug=slug, defaults=defaults)
+            if created and link:
+                ContributorLink.objects.using(alias).create(contributor=contributor, url=link, sort_order=0)
+        return Response(
+            serialize_contributor(contributor), status=status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        )
