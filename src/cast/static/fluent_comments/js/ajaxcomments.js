@@ -28,6 +28,7 @@
 	(() => {
 		const COMMENT_SCROLL_TOP_OFFSET = 40;
 		const PREVIEW_SCROLL_TOP_OFFSET = 20;
+		const SECURITY_MAX_AGE_SECONDS = 3600;
 		const getObjectIdFromForm = (form) => {
 			var _form$elements, _form$querySelector;
 			const direct = form.getAttribute("data-object-id") || form.dataset.objectId;
@@ -224,8 +225,36 @@
 				if (data.comment_id) setTimeout(() => scrollToComment(data.comment_id), 250);
 			} else if (message) setTimeout(() => scrollToElement(message, 500, COMMENT_SCROLL_TOP_OFFSET), 250);
 		};
+		const refreshOldSecurity = function() {
+			var _ref = _asyncToGenerator(function* (form, formData) {
+				const timestamp = formData.get("timestamp");
+				if (timestamp === null) return;
+				const age = Date.now() / 1e3 - Number(timestamp);
+				if (Number.isFinite(age) && age <= SECURITY_MAX_AGE_SECONDS) return;
+				try {
+					const response = yield fetch(window.location.href, {
+						credentials: "same-origin",
+						cache: "no-store",
+						signal: AbortSignal.timeout(15e3)
+					});
+					if (!response.ok) return;
+					const page = new DOMParser().parseFromString(yield response.text(), "text/html");
+					const fresh = Array.from(page.querySelectorAll("form.js-comments-form")).map((candidate) => new FormData(candidate)).find((data) => ["content_type", "object_pk"].every((name) => data.get(name) === formData.get(name)));
+					if (!(fresh === null || fresh === void 0 ? void 0 : fresh.get("timestamp")) || !fresh.get("security_hash")) return;
+					["timestamp", "security_hash"].forEach((name) => {
+						const value = String(fresh.get(name));
+						formData.set(name, value);
+						const field = form.elements.namedItem(name);
+						if (field instanceof HTMLInputElement) field.value = value;
+					});
+				} catch (_unused) {}
+			});
+			return function refreshOldSecurity(_x, _x2) {
+				return _ref.apply(this, arguments);
+			};
+		}();
 		const ajaxComment = function() {
-			var _ref = _asyncToGenerator(function* (form, { preview }) {
+			var _ref2 = _asyncToGenerator(function* (form, { preview }) {
 				if (form.dataset.commentBusy === "1") return;
 				form.dataset.commentBusy = "1";
 				const ajaxUrl = form.getAttribute("data-ajax-action") || form.getAttribute("action") || "./";
@@ -234,6 +263,7 @@
 				const waiting = form.querySelector(".comment-waiting");
 				if (waiting && !preview) waiting.style.display = "inline";
 				try {
+					yield refreshOldSecurity(form, formData);
 					const data = yield (yield fetch(ajaxUrl, {
 						method: "POST",
 						body: formData,
@@ -272,8 +302,8 @@
 					if (window.console) console.error(err);
 				}
 			});
-			return function ajaxComment(_x, _x2) {
-				return _ref.apply(this, arguments);
+			return function ajaxComment(_x3, _x4) {
+				return _ref2.apply(this, arguments);
 			};
 		}();
 		const onDocumentSubmit = (event) => {
@@ -334,7 +364,7 @@
 			return m ? decodeURIComponent(m[1]) : "";
 		};
 		const postAction = function() {
-			var _ref3 = _asyncToGenerator(function* (url, fields) {
+			var _ref4 = _asyncToGenerator(function* (url, fields) {
 				const formData = new FormData();
 				Object.entries(fields).forEach(([k, v]) => formData.append(k, v));
 				formData.append("csrfmiddlewaretoken", getCsrfToken());
@@ -347,7 +377,7 @@
 					}, 15e3);
 				});
 				const request = function() {
-					var _ref2 = _asyncToGenerator(function* () {
+					var _ref3 = _asyncToGenerator(function* () {
 						const response = yield fetch(url, {
 							method: "POST",
 							body: formData,
@@ -363,7 +393,7 @@
 						return data && typeof data === "object" && (response.ok && data.success === true || response.status === 409 && data.conflict === true) ? data : null;
 					});
 					return function request() {
-						return _ref2.apply(this, arguments);
+						return _ref3.apply(this, arguments);
 					};
 				}();
 				try {
@@ -372,8 +402,8 @@
 					clearTimeout(timer);
 				}
 			});
-			return function postAction(_x3, _x4) {
-				return _ref3.apply(this, arguments);
+			return function postAction(_x5, _x6) {
+				return _ref4.apply(this, arguments);
 			};
 		}();
 		const actionStatus = (root, message) => {
@@ -392,7 +422,7 @@
 			(node.closest("li.comment-wrapper") || node).remove();
 		};
 		const onDeleteClick = function() {
-			var _ref4 = _asyncToGenerator(function* (event) {
+			var _ref5 = _asyncToGenerator(function* (event) {
 				var _event$target, _event$target$closest;
 				const a = (_event$target = event.target) === null || _event$target === void 0 || (_event$target$closest = _event$target.closest) === null || _event$target$closest === void 0 ? void 0 : _event$target$closest.call(_event$target, ".comment-delete-link");
 				if (!a) return;
@@ -409,26 +439,26 @@
 					const data = yield postAction(url, { comment_id: commentId });
 					if (!(data === null || data === void 0 ? void 0 : data.success)) throw new Error("Delete failed.");
 					if ((item === null || item === void 0 ? void 0 : item.isConnected) && document.getElementById(`c${commentId}`) === item) removeCommentNode(commentId);
-				} catch (_unused) {
+				} catch (_unused2) {
 					if (item === null || item === void 0 ? void 0 : item.isConnected) actionStatus(item, "Could not delete this comment. Try again.");
 				} finally {
 					a.dataset.actionBusy = "0";
 					a.removeAttribute("aria-disabled");
 				}
 			});
-			return function onDeleteClick(_x5) {
-				return _ref4.apply(this, arguments);
+			return function onDeleteClick(_x7) {
+				return _ref5.apply(this, arguments);
 			};
 		}();
 		const openInlineEditor = (a) => {
-			var _ref5, _item$querySelector$v, _item$querySelector, _item$querySelector$d, _item$querySelector2;
+			var _ref6, _item$querySelector$v, _item$querySelector, _item$querySelector$d, _item$querySelector2;
 			const commentId = a.getAttribute("data-comment-id");
 			const url = a.getAttribute("data-edit-action");
 			const item = document.getElementById(`c${commentId}`);
 			if (!commentId || !url || !item) return;
 			if (item.querySelector(".comment-edit-form")) return;
 			const textEl = item.querySelector(".comment-text");
-			const raw = (_ref5 = (_item$querySelector$v = (_item$querySelector = item.querySelector(".comment-raw")) === null || _item$querySelector === void 0 ? void 0 : _item$querySelector.value) !== null && _item$querySelector$v !== void 0 ? _item$querySelector$v : textEl === null || textEl === void 0 ? void 0 : textEl.textContent) !== null && _ref5 !== void 0 ? _ref5 : "";
+			const raw = (_ref6 = (_item$querySelector$v = (_item$querySelector = item.querySelector(".comment-raw")) === null || _item$querySelector === void 0 ? void 0 : _item$querySelector.value) !== null && _item$querySelector$v !== void 0 ? _item$querySelector$v : textEl === null || textEl === void 0 ? void 0 : textEl.textContent) !== null && _ref6 !== void 0 ? _ref6 : "";
 			let revision = (_item$querySelector$d = (_item$querySelector2 = item.querySelector(".comment-raw")) === null || _item$querySelector2 === void 0 ? void 0 : _item$querySelector2.dataset.revision) !== null && _item$querySelector$d !== void 0 ? _item$querySelector$d : "";
 			const form = document.createElement("div");
 			form.className = "comment-edit-form";
@@ -503,7 +533,7 @@
 						return;
 					}
 					item.replaceWith(fresh);
-				} catch (_unused2) {
+				} catch (_unused3) {
 					if (form.isConnected) {
 						status.hidden = false;
 						status.textContent = "Could not save your edit. Try again.";

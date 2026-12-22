@@ -1,6 +1,8 @@
 (() => {
   const COMMENT_SCROLL_TOP_OFFSET = 40;
   const PREVIEW_SCROLL_TOP_OFFSET = 20;
+  // Django accepts a comment signature for two hours; renew it well before that.
+  const SECURITY_MAX_AGE_SECONDS = 60 * 60;
 
   const getObjectIdFromForm = (form: HTMLFormElement): string => {
     const direct = form.getAttribute("data-object-id") || form.dataset.objectId;
@@ -256,6 +258,36 @@
     }
   };
 
+  // Replace the signature of a page that has been open for long with the one of
+  // the same page fetched again. Without a new one the comment is sent with the
+  // signature at hand and the server decides.
+  const refreshOldSecurity = async (form: HTMLFormElement, formData: FormData) => {
+    const timestamp = formData.get("timestamp");
+    if (timestamp === null) return;
+    const age = Date.now() / 1000 - Number(timestamp);
+    if (Number.isFinite(age) && age <= SECURITY_MAX_AGE_SECONDS) return;
+    try {
+      const response = await fetch(window.location.href, {
+        credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) return;
+      const page = new DOMParser().parseFromString(await response.text(), "text/html");
+      const fresh = Array.from(page.querySelectorAll<HTMLFormElement>("form.js-comments-form"))
+        .map((candidate) => new FormData(candidate))
+        .find((data) => ["content_type", "object_pk"].every((name) => data.get(name) === formData.get(name)));
+      if (!fresh?.get("timestamp") || !fresh.get("security_hash")) return;
+      ["timestamp", "security_hash"].forEach((name) => {
+        const value = String(fresh.get(name));
+        formData.set(name, value);
+        // Keep it for the next comment on this page.
+        const field = form.elements.namedItem(name);
+        if (field instanceof HTMLInputElement) field.value = value;
+      });
+    } catch {
+      // Send with the signature at hand.
+    }
+  };
+
   const ajaxComment = async (form: HTMLFormElement, { preview }: { preview: boolean }) => {
     if (form.dataset.commentBusy === "1") return;
     form.dataset.commentBusy = "1";
@@ -268,6 +300,7 @@
     if (waiting && !preview) waiting.style.display = "inline";
 
     try {
+      await refreshOldSecurity(form, formData);
       const response = await fetch(ajaxUrl, {
         method: "POST",
         body: formData,

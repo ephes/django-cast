@@ -419,4 +419,53 @@ describe("ajaxcomments", () => {
     expect(document.getElementById("comment-moderated-message-1")?.style.display).toBe("none");
     expect(document.getElementById("c42")).not.toBeNull();
   });
+
+  describe("signature of a page that has been open for long", () => {
+    const now = () => Math.floor(Date.now() / 1000);
+    const signedForm = (objectPk: string, timestamp: number | string, hash: string) =>
+      `<form class="js-comments-form" action="/post"><input type="hidden" name="content_type" value="cast.episode">
+        <input type="hidden" name="object_pk" value="${objectPk}"><input type="hidden" name="timestamp" value="${timestamp}">
+        <input type="hidden" name="security_hash" value="${hash}"><textarea name="comment">hello</textarea></form>`;
+    const submit = async (timestamp: number | string, page: () => Promise<Response>) => {
+      document.body.innerHTML = signedForm("7", timestamp, "old-hash");
+      const fetchMock = vi.spyOn(window, "fetch")
+        .mockImplementation((url) => (url === "/post" ? Promise.resolve(success()) : page()));
+      await boot();
+      const form = document.querySelector("form")!;
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+      await flush(); await flush();
+      const posts = fetchMock.mock.calls.filter(([url]) => url === "/post").map(([, init]) => init?.body as FormData);
+      return { form, posts, pageLoads: fetchMock.mock.calls.length - posts.length };
+    };
+
+    it("is replaced by a new one for the same object before posting", async () => {
+      const fresh = String(now());
+      const { form, posts, pageLoads } = await submit(now() - 7300, async () =>
+        new Response(signedForm("8", fresh, "other-hash") + signedForm("7", fresh, "new-hash")));
+      expect(pageLoads).toBe(1);
+      expect(posts).toHaveLength(1);
+      expect([posts[0].get("timestamp"), posts[0].get("security_hash")]).toEqual([fresh, "new-hash"]);
+      expect([posts[0].get("comment"), posts[0].get("object_pk")]).toEqual(["hello", "7"]);
+      // The next comment on this page starts with the new signature.
+      expect(new FormData(form).get("security_hash")).toBe("new-hash");
+    });
+
+    it("is kept while it is recent", async () => {
+      const { posts, pageLoads } = await submit(now() - 60, async () => new Response(""));
+      expect(pageLoads).toBe(0);
+      expect(posts[0].get("security_hash")).toBe("old-hash");
+    });
+
+    it.each([
+      ["the request fails", () => Promise.reject(new Error("offline"))],
+      ["the page is an error", async () => new Response(signedForm("7", "1", "new-hash"), { status: 500 })],
+      ["the page has no form for the object", async () => new Response(signedForm("8", "1", "new-hash"))],
+      ["the form carries no signature", async () => new Response(signedForm("7", "", ""))],
+    ])("is sent as it is when %s", async (_case, page) => {
+      const old = String(now() - 7300);
+      const { posts, pageLoads } = await submit(old, page as () => Promise<Response>);
+      expect(pageLoads).toBe(1);
+      expect([posts[0].get("timestamp"), posts[0].get("security_hash")]).toEqual([old, "old-hash"]);
+    });
+  });
 });

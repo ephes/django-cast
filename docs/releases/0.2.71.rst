@@ -186,6 +186,11 @@ Fixes
   one address, and Chrome took the cached fragment for the page. Blog index
   responses now carry ``Vary: HX-Request, HX-Target``.
 
+- A comment can be sent after the page has been open for more than two hours.
+  ``ajaxcomments.js`` gets a new signature for the same object when the one of
+  the page is older than an hour. Before, every attempt ended in "Internal CMS
+  error".
+
 - Paging in a tab that was opened before the visitor switched to a theme without
   a paging fragment, such as cast-react, opens the list page in the new theme.
   The click had no effect, and the server answered HTTP 500.

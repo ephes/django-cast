@@ -204,6 +204,11 @@ the comment form submission and uses ``fetch`` to POST to
 ``X-Requested-With: XMLHttpRequest`` header so the server-side view can
 distinguish it from a regular form submission.
 
+Django accepts the signature of a comment form for two hours. If it is older
+than one hour when a comment is sent or previewed, the client first fetches the
+page again and takes over only ``timestamp`` and ``security_hash`` of the form
+for the same object. Without a new signature it sends the one at hand.
+
 .. _comments_ajax_server_flow:
 
 Server-Side Flow
