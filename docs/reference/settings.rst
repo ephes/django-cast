@@ -1127,6 +1127,9 @@ Example removing tag facets:
         "search", "date", "date_facets", "category_facets", "o"
     ]
 
+``/api/facet_counts/<blog_id>/`` returns an empty list for a facet that is left
+out.
+
 Modal workflow behavior
 ~~~~~~~~~~~~~~~~~~~~~~~
 

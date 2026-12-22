@@ -207,6 +207,10 @@ Fixes
   validation_error`` and the name of the field instead of an HTTP 500. This also
   covers other model validation errors.
 
+- Leaving ``date_facets``, ``category_facets`` or ``tag_facets`` out of
+  ``CAST_FILTERSET_FACETS``, as the settings reference shows, no longer breaks
+  the blog index and the facet counts API with a ``KeyError``.
+
 - A search without results keeps the active date, tag and category filters in
   the filter form. The form dropped a filter as soon as no post matched, so the
   next search ran without it. The filter is listed with a count of 0; the facet

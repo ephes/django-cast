@@ -747,3 +747,32 @@ def test_date_rows_to_counts_skips_none_month():
         (datetime(2026, 1, 1), 5),
     ]
     assert _date_rows_to_counts(rows) == {"2026-01": 5}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("missing", ["date_facets", "category_facets", "tag_facets"])
+def test_facet_left_out_of_the_setting_is_empty(client, api_client, post, settings, missing):
+    settings.CAST_FILTERSET_FACETS = [
+        name for name in ("search", "date", "date_facets", "category_facets", "tag_facets", "o") if name != missing
+    ]
+    post.tags.add("synthetic")
+    post.categories.add(PostCategory.objects.create(name="Synthetic", slug="synthetic"))
+    post.save()
+
+    index = client.get(post.blog.get_url())
+    counts = api_client.get(reverse("cast:api:facet-counts-detail", kwargs={"pk": post.blog.pk}))
+
+    assert index.status_code == 200
+    assert missing not in index.context["filterset"].form.fields
+    facet_counts = counts.json()["facet_counts"]
+    assert {name for name, facets in facet_counts.items() if not facets} == {missing}
+
+
+@pytest.mark.django_db
+def test_blog_index_without_any_facet(client, post, settings):
+    settings.CAST_FILTERSET_FACETS = ["search"]
+
+    response = client.get(post.blog.get_url())
+
+    assert response.status_code == 200
+    assert list(response.context["filterset"].form.fields) == ["search"]

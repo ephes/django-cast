@@ -209,20 +209,24 @@ class FacetCountSerializer(SimpleBlogSerializer):
         get_params = self.context["request"].GET.copy()
         filterset = create_blog_filterset(instance, get_params)
 
+        def counts(name: FacetName) -> dict:
+            # CAST_FILTERSET_FACETS may leave a facet out; its list stays empty then.
+            return filterset.filters[name].facet_counts if name in filterset.filters else {}
+
         # transform date facets
         date_facets: FacetList = []
-        for date, count in filterset.filters["date_facets"].facet_counts.items():
+        for date, count in counts("date_facets").items():
             year_month: str = date.strftime("%Y-%m")
             date_facets.append({"slug": year_month, "name": year_month, "count": count})
 
         # transform category facets
         category_facets: FacetList = []
-        for slug, (name, count) in filterset.filters["category_facets"].facet_counts.items():
+        for slug, (name, count) in counts("category_facets").items():
             category_facets.append({"slug": slug, "name": name, "count": count})
 
         # transform tag facets
         tag_facets: FacetList = []
-        for slug, (name, count) in filterset.filters["tag_facets"].facet_counts.items():
+        for slug, (name, count) in counts("tag_facets").items():
             tag_facets.append({"slug": slug, "name": name, "count": count})
 
         return {

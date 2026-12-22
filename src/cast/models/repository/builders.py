@@ -236,8 +236,7 @@ def data_for_blog_cachable(
         get_params = request.GET.copy()
         filterset = create_blog_filterset(blog, get_params)
         data["filterset"] = {"get_params": get_params.urlencode()}
-        date_facet_choices = [(k, v) for k, v in filterset.form.fields["date_facets"].choices if k != ""]
-        data["filterset"]["date_facets_choices"] = date_facet_choices
+        data["filterset"]["date_facets_choices"] = get_facet_choices(filterset.form.fields, "date_facets")
         data["filterset"]["category_facets_choices"] = get_facet_choices(filterset.form.fields, "category_facets")
         data["filterset"]["tag_facets_choices"] = get_facet_choices(filterset.form.fields, "tag_facets")
         data["pagination_context"] = pagination_context(published_posts_for_index(filterset.qs), get_params)

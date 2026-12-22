@@ -67,10 +67,10 @@ def create_cached_blog_filterset(filterset_data: Mapping[str, Any]) -> PostFilte
         get_params = QueryDict("", mutable=True)
         get_params.update(raw_params)
     filterset = PostFilterset(get_params)
-    filterset.filters["date_facets"].set_field_choices(filterset_data["date_facets_choices"])
-    filterset.filters["category_facets"].set_field_choices(filterset_data["category_facets_choices"])
-    filterset.filters["tag_facets"].set_field_choices(filterset_data["tag_facets_choices"])
-    delattr(filterset, "_form")
+    for name in ("date_facets", "category_facets", "tag_facets"):
+        if name in filterset.filters:  # CAST_FILTERSET_FACETS may leave it out
+            filterset.filters[name].set_field_choices(filterset_data[f"{name}_choices"])
+    filterset.__dict__.pop("_form", None)  # built before the choices were set
     return filterset
 
 
