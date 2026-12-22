@@ -1,0 +1,58 @@
+# Refactoring plan, December 2026
+
+Date: 2026-12-22, written against `develop` at `5b609cfe`.
+
+Status: in progress; the table below says which steps are done.
+
+This plan takes up the structural findings of
+[backlog/2026-09-15-architecture-review.md](../../backlog/2026-09-15-architecture-review.md) that were still open
+(finding ids such as V3 refer to that note). It changes structure only.
+
+## Rules
+
+- Behaviour stays the same: import paths used by sites and themes, settings, template names and contexts, URLs,
+  signals, task paths, response bodies. No schema change and no migration.
+- A name that moves stays importable from its old module when it is part of the documented surface or sibling
+  repositories import it.
+- Every step first pins today's behaviour with tests where they are missing, then moves code, and can be shipped on
+  its own.
+- A step is worth doing when afterwards one responsibility has one home, or a duplicate is gone. Shorter files alone
+  are no reason.
+
+## Current state
+
+What makes changes expensive today, from reading the code and `git log` since September:
+
+| Finding | Evidence |
+|---|---|
+| Posts and episodes have copied create and update endpoints in the editor API (V3) | `api/editor/views.py`; 20 commits since mid-September, most had to change both copies |
+| Public transcript delivery, storage error handling and the transcript admin share one module (V10) | `views/transcript.py`, 1123 lines, 33 commits, the most changed Python file |
+| Comments are posted through two copies of the same security-relevant sequence (V11) | `comments/views.py`: author defaults, moderation signal, row locks and parent checks exist twice |
+| The styleguide view also seeds pages and downloads remote media (V8, X6) | `views/styleguide.py`, 1828 lines; two management commands import private view functions |
+| The editor API and the legacy API import each other, permission policies are built in seven modules (V4, V5) | `api/views.py`, `api/editor/media.py`, `forms.py`, `wagtail_hooks.py`, `views/voxhelm.py`, `views/video.py` |
+| Feed querysets exist twice (V6), next to feed code nothing calls (V7) | `feeds.py`, `models/repository/contexts.py` |
+| The fallback to a `plain` template is written three times (X5) | `views/transcript.py`, `views/gallery.py`, `views/feed.py` |
+| A form decides the review state of speaker mappings (V12) | `forms.py`, `SpeakerContributorMappingForm.save` |
+
+## Steps
+
+Most valuable first: code that changes often and where a missed copy is a defect comes before code that is only long.
+
+| Step | Result | Status |
+|---|---|---|
+| 1 | One draft workflow for posts and episodes; permission policies and API pagination have one home each | done |
+| 2 | Public transcript documents have their own module with one read, map and sanitize path per format | open |
+| 3 | One way to admit and save a comment, used by the Ajax view and the stock view | open |
+| 4 | One queryset per feed type, one template fallback, dead branches gone | open |
+| 5 | The styleguide is a package: page scraping, remote media, seeding, view | open |
+| 6 | Speaker mapping decisions live with the transcript editing rules | open |
+
+## Left alone
+
+- **Scope errors of the legacy media endpoints** (rest of V4): the body would change for clients.
+- **The serialize/deserialize round trip of the read models** (D5): keeping or dropping `CAST_REPOSITORY` is a product
+  decision, not a refactoring.
+- **A shared media base model** (D9) and moving `get_context` off the page models (D2, D3): themes and sites override
+  or call these, and the current code causes few changes.
+- **Open owner decisions** (what happens to media when a user is deleted, public speaker names after withdrawal or
+  rename, voice samples after an audio swap): not anticipated here.

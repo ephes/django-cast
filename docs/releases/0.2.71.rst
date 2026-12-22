@@ -500,3 +500,9 @@ Internal
   meets the coverage threshold again, and the bundled ``ajaxcomments.js`` is
   rebuilt from the locked JavaScript toolchain, which changes only its region
   comments, so ``just check-javascript`` finds no stale build.
+- The editor API creates and updates posts and episodes through one shared
+  draft workflow instead of two copies; responses are unchanged. The collection
+  permission policies for audio, video and transcripts are built only in
+  ``cast.media_permissions``, and the REST page-number pagination lives in
+  ``cast.api.pagination`` (still importable from ``cast.api.views``), so the
+  editor API no longer imports the legacy API views.

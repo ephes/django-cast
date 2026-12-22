@@ -219,6 +219,16 @@ class ParentsListView(EditorAPIView):
 
 
 class PostEditorMixin:
+    """The draft workflow shared by posts and episodes.
+
+    Subclasses name their page type and add its metadata through the
+    ``_get_page``, ``_apply_type_fields`` and ``_extra_serialized_fields`` hooks.
+    """
+
+    page_class: type[Post] = Post
+    noun = "post"
+    create_serializer_class: type[PostCreateSerializer] = PostCreateSerializer
+    update_serializer_class: type[PostUpdateSerializer] = PostUpdateSerializer
     detail_url_name = "cast:api:editor_post_detail"
 
     def _check_edit_lock(self, post: Post, user: Any) -> None:
@@ -258,6 +268,16 @@ class PostEditorMixin:
         if not post.permissions_for_user(user).can_edit():
             raise EditorPermissionDenied(denied_message, parent_id=None)
         return post
+
+    def _get_page(self, pk: int, user: Any, *, denied_message: str, for_update: bool = False) -> Post:
+        """Hook: load the page this endpoint serves, or raise not found or denied."""
+        return self._get_post(pk, user, denied_message=denied_message, for_update=for_update)
+
+    def _apply_type_fields(self, page: Any, data: dict, user: Any, *, get_parent: Callable[[], Any]) -> None:
+        """Hook: apply submitted fields that only this page type has.
+
+        ``get_parent`` is lazy so that a PATCH pays for the parent only when a field needs it.
+        """
 
     def _lock_parent_for_slug_check(self, parent: Any, *, noun: str) -> Any:
         """Serialize a sibling slug decision and reload current tree metadata.
@@ -503,21 +523,132 @@ class PostEditorMixin:
         except PublicationRejected as error:
             raise EditorValidationError(error.as_error_map()) from error
 
+    @staticmethod
+    def _reject_publish_flag(data: dict[str, Any]) -> None:
+        if data.get("publish"):
+            raise EditorValidationError(
+                {"publish": [{"code": "unsupported", "message": "Publishing is not available in this API version."}]}
+            )
+
+    def _create_draft(self, request: Request) -> Response:
+        serializer = self.create_serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        user = request.user
+        self._reject_publish_flag(data)
+
+        parent = self._get_parent(data["parent"]["id"])
+        if not parent.permissions_for_user(user).can_add_subpage():
+            raise EditorPermissionDenied(f"You cannot add {self.noun}s under this page.", parent_id=parent.id)
+
+        self._check_write_user(parent, user)
+        title = data["title"]
+        slug = data.get("slug") or slugify(title)
+        categories = self._resolve_categories(data["categories"])
+
+        with transaction.atomic(using=_page_write_database(parent)):
+            parent = self._lock_parent_for_slug_check(parent, noun=self.noun.capitalize())
+            user = self._check_current_add_permission(parent, user, noun=f"{self.noun}s")
+            # Resolve submitted media (cover, body, gallery and podcast audio) only
+            # after the writer wait, using fresh permission state and a new
+            # conversion-local media cache.
+            cover_image, cover_alt_text = self._resolve_cover_image(data.get("cover_image"), user)
+            body_sections = self._submitted_body_sections(data, user=user)
+            page = self.page_class(
+                title=title,
+                slug=slug,
+                seo_title=data["seo_title"],
+                search_description=data["search_description"],
+                owner=user,
+                live=False,
+                cover_image=cover_image,
+                cover_alt_text=cover_alt_text,
+                # A JSON string; the StreamField parses it on access. Each section value is
+                # the list of internal block dicts produced by the canonical conversion.
+                body=json.dumps(body_sections),
+            )
+            self._apply_type_fields(page, data, user, get_parent=lambda: parent)
+            if data.get("visible_date") is not None:
+                page.visible_date = data["visible_date"]
+            self._check_unique_slug(parent, slug)
+            parent.add_child(instance=page)
+            if data["tags"]:
+                page.tags.add(*data["tags"])
+            if categories:
+                page.categories.set(categories)
+            if data["tags"] or categories:
+                # ClusterTaggableManager / ParentalManyToManyField accumulate changes
+                # in memory; flush them so the created page row and first revision agree.
+                page.save()
+            revision = page.save_revision(user=user)
+            payload = self._serialize(page, user=user, content_post=page, revision=revision)
+
+        return Response(payload, status=status.HTTP_201_CREATED)
+
     @_page_write_transaction
-    def _publish(
-        self,
-        page_id: int,
-        *,
-        user: Any,
-        request: Request,
-        edit_denied_message: str,
-        publish_denied_message: str,
-        noun: str,
-    ) -> dict:
+    def _patch_draft(self, request: Request, pk: int) -> Response:
+        serializer = self.update_serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        submitted_base_revision_id = _submitted_base_revision_id(request, data)
+        user = request.user
+        self._reject_publish_flag(data)
+        if not (set(data) - {"base_revision_id", "publish", "require_unpublished"}):
+            raise EditorValidationError(
+                {"non_field_errors": [{"code": "required", "message": "Provide at least one field to update."}]}
+            )
+
+        page = self._get_page(pk, user, denied_message="You cannot edit this draft.", for_update=True)
+        current_revision_id = page.latest_revision_id
+        if current_revision_id != submitted_base_revision_id:
+            raise EditorRevisionConflict(
+                current_revision_id=current_revision_id,
+                submitted_base_revision_id=submitted_base_revision_id,
+                edit_url=reverse("wagtailadmin_pages:edit", args=[page.id]),
+            )
+        self._enforce_draft_only(page, required=data["require_unpublished"], noun=self.noun)
+        self._check_edit_lock(page, user)
+
+        draft = page.get_latest_revision().as_object()
+        if "title" in data:
+            draft.title = data["title"]
+        if "slug" in data:
+            parent = self._lock_parent_for_slug_check(draft.get_parent(), noun=self.noun.capitalize())
+            self._check_unique_slug(parent, data["slug"], exclude_id=draft.id)
+            draft.slug = data["slug"]
+        if "seo_title" in data:
+            draft.seo_title = data["seo_title"]
+        if "search_description" in data:
+            draft.search_description = data["search_description"]
+        if "visible_date" in data:
+            draft.visible_date = data["visible_date"]
+        if "cover_image" in data:
+            draft.cover_image, draft.cover_alt_text = self._resolve_cover_image(data["cover_image"], user)
+        if "tags" in data:
+            draft.tags.set(data["tags"])
+        if "categories" in data:
+            draft.categories.set(self._resolve_categories(data["categories"]))
+        # ``parent`` is immutable on PATCH, so type fields resolve against the existing parent.
+        self._apply_type_fields(draft, data, user, get_parent=lambda: page.get_parent().specific)
+        body_replacements = {
+            section["type"]: section["value"]
+            for section in self._submitted_body_sections(data, user=user, existing_body=draft.body.raw_data)
+        }
+        if body_replacements:
+            draft.body = body_sections_with_replacements(draft.body.raw_data, body_replacements)
+
+        revision = self._save_draft(draft, user=user)
+        page.refresh_from_db()
+        return Response(self._serialize(page, user=user, content_post=draft, revision=revision))
+
+    @_page_write_transaction
+    def _publish(self, page_id: int, request: Request) -> dict:
+        user = request.user
+        noun = self.noun
         submitted_revision_id = _if_match_revision_id(request)
-        page = self._get_post(page_id, user, denied_message=edit_denied_message, for_update=True)
+        page = self._get_post(page_id, user, denied_message="You cannot publish this draft.", for_update=True)
         if not page.permissions_for_user(user).can_publish():
-            raise EditorPermissionDenied(publish_denied_message, parent_id=None)
+            raise EditorPermissionDenied(f"You cannot publish this {noun}.", parent_id=None)
         current_revision_id = page.latest_revision_id
         if submitted_revision_id is not None and current_revision_id != submitted_revision_id:
             raise EditorRevisionConflict(
@@ -614,144 +745,25 @@ class PostCreateView(PostEditorMixin, EditorAPIView):
         return Response(self._serialize(post, user=request.user, content_post=content_post))
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        serializer = PostCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        user = request.user
-
-        if data["publish"]:
-            raise EditorValidationError(
-                {"publish": [{"code": "unsupported", "message": "Publishing is not available in this API version."}]}
-            )
-
-        parent = self._get_parent(data["parent"]["id"])
-        if not parent.permissions_for_user(user).can_add_subpage():
-            raise EditorPermissionDenied("You cannot add posts under this page.", parent_id=parent.id)
-
-        self._check_write_user(parent, user)
-        title = data["title"]
-        slug = data.get("slug") or slugify(title)
-        categories = self._resolve_categories(data["categories"])
-
-        # Assign body as a JSON string (the proven pattern in tests/conftest.py);
-        # the StreamField parses it on access. Each section value is the list of
-        # internal block dicts produced by the canonical block conversion.
-        with transaction.atomic(using=_page_write_database(parent)):
-            parent = self._lock_parent_for_slug_check(parent, noun="Post")
-            user = self._check_current_add_permission(parent, user, noun="posts")
-            # Resolve submitted media only after the writer wait, using fresh
-            # permission state and a new conversion-local media cache.
-            cover_image, cover_alt_text = self._resolve_cover_image(data.get("cover_image"), user)
-            body_sections = self._submitted_body_sections(data, user=user)
-            self._check_unique_slug(parent, slug)
-            post = Post(
-                title=title,
-                slug=slug,
-                seo_title=data["seo_title"],
-                search_description=data["search_description"],
-                owner=user,
-                live=False,
-                cover_image=cover_image,
-                cover_alt_text=cover_alt_text,
-                body=json.dumps(body_sections),
-            )
-            if data.get("visible_date") is not None:
-                post.visible_date = data["visible_date"]
-            parent.add_child(instance=post)
-            if data["tags"]:
-                post.tags.add(*data["tags"])
-            if categories:
-                post.categories.set(categories)
-            if data["tags"] or categories:
-                # ClusterTaggableManager / ParentalManyToManyField accumulate changes
-                # in memory; flush them so the created page row and first revision agree.
-                post.save()
-            revision = post.save_revision(user=user)
-            payload = self._serialize(post, user=user, content_post=post, revision=revision)
-
-        return Response(payload, status=status.HTTP_201_CREATED)
+        return self._create_draft(request)
 
 
 class PostDetailView(PostEditorMixin, EditorAPIView):
     required_scopes = {"GET": None, "PATCH": "write"}
 
     def get(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> Response:
-        post = self._get_post(pk, request.user, denied_message="You cannot view this draft.")
-        return Response(self._serialize(post, user=request.user))
+        page = self._get_page(pk, request.user, denied_message="You cannot view this draft.")
+        return Response(self._serialize(page, user=request.user))
 
-    @_page_write_transaction
     def patch(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> Response:
-        serializer = PostUpdateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        submitted_base_revision_id = _submitted_base_revision_id(request, data)
-        user = request.user
-        if data.get("publish"):
-            raise EditorValidationError(
-                {"publish": [{"code": "unsupported", "message": "Publishing is not available in this API version."}]}
-            )
-        if not (set(data) - {"base_revision_id", "publish", "require_unpublished"}):
-            raise EditorValidationError(
-                {"non_field_errors": [{"code": "required", "message": "Provide at least one field to update."}]}
-            )
-
-        post = self._get_post(pk, user, denied_message="You cannot edit this draft.", for_update=True)
-        current_revision_id = post.latest_revision_id
-        edit_url = reverse("wagtailadmin_pages:edit", args=[post.id])
-        if current_revision_id != submitted_base_revision_id:
-            raise EditorRevisionConflict(
-                current_revision_id=current_revision_id,
-                submitted_base_revision_id=submitted_base_revision_id,
-                edit_url=edit_url,
-            )
-        self._enforce_draft_only(post, required=data["require_unpublished"], noun="post")
-        self._check_edit_lock(post, user)
-
-        draft = post.get_latest_revision().as_object()
-        if "title" in data:
-            draft.title = data["title"]
-        if "slug" in data:
-            parent = self._lock_parent_for_slug_check(draft.get_parent(), noun="Post")
-            self._check_unique_slug(parent, data["slug"], exclude_id=draft.id)
-            draft.slug = data["slug"]
-        if "seo_title" in data:
-            draft.seo_title = data["seo_title"]
-        if "search_description" in data:
-            draft.search_description = data["search_description"]
-        if "visible_date" in data:
-            draft.visible_date = data["visible_date"]
-        if "cover_image" in data:
-            draft.cover_image, draft.cover_alt_text = self._resolve_cover_image(data["cover_image"], user)
-        if "tags" in data:
-            draft.tags.set(data["tags"])
-        if "categories" in data:
-            draft.categories.set(self._resolve_categories(data["categories"]))
-        body_replacements = {
-            section["type"]: section["value"]
-            for section in self._submitted_body_sections(data, user=user, existing_body=draft.body.raw_data)
-        }
-        if body_replacements:
-            draft.body = body_sections_with_replacements(draft.body.raw_data, body_replacements)
-
-        revision = self._save_draft(draft, user=user)
-        post.refresh_from_db()
-        return Response(self._serialize(post, user=user, content_post=draft, revision=revision))
+        return self._patch_draft(request, pk)
 
 
 class PostPublishView(PostEditorMixin, EditorAPIView):
     required_scopes = {"POST": "publish"}
 
     def post(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> Response:
-        user = request.user
-        data = self._publish(
-            pk,
-            user=user,
-            request=request,
-            edit_denied_message="You cannot publish this draft.",
-            publish_denied_message="You cannot publish this post.",
-            noun="post",
-        )
-        return Response(data)
+        return Response(self._publish(pk, request))
 
 
 class PreviewMixin:
@@ -763,13 +775,17 @@ class PreviewMixin:
 
 class PostPreviewView(PreviewMixin, PostEditorMixin, EditorAPIView):
     def get(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> HttpResponse:
-        post = self._get_post(pk, request.user, denied_message="You cannot preview this draft.")
-        return self._render_preview(post, request)
+        page = self._get_page(pk, request.user, denied_message="You cannot preview this draft.")
+        return self._render_preview(page, request)
 
 
 class EpisodeEditorMixin(PostEditorMixin):
-    """Shared episode helpers: ``Podcast``-parent enforcement and episode-specific fields."""
+    """What episodes add to the draft workflow: the ``Podcast`` parent and episode-specific fields."""
 
+    page_class = Episode
+    noun = "episode"
+    create_serializer_class = EpisodeCreateSerializer
+    update_serializer_class = EpisodeUpdateSerializer
     detail_url_name = "cast:api:editor_episode_detail"
 
     def _get_parent(self, parent_id: int, *, using: str | None = None) -> Podcast:
@@ -792,6 +808,12 @@ class EpisodeEditorMixin(PostEditorMixin):
         if not episode.permissions_for_user(user).can_edit():
             raise EditorPermissionDenied(denied_message, parent_id=None)
         return episode
+
+    def _get_page(self, pk: int, user: Any, *, denied_message: str, for_update: bool = False) -> Episode:
+        return self._get_episode(pk, user, denied_message=denied_message, for_update=for_update)
+
+    def _apply_type_fields(self, page: Episode, data: dict, user: Any, *, get_parent: Callable[[], Podcast]) -> None:
+        self._apply_episode_metadata(page, data, user, get_podcast=get_parent)
 
     def _resolve_podcast_audio(self, ref: dict[str, Any] | None, user: Any) -> Audio | None:
         if not ref:
@@ -936,148 +958,20 @@ class EpisodeCreateView(EpisodeEditorMixin, EditorAPIView):
     required_scopes = {"POST": "write"}
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        serializer = EpisodeCreateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        user = request.user
-
-        if data["publish"]:
-            raise EditorValidationError(
-                {"publish": [{"code": "unsupported", "message": "Publishing is not available in this API version."}]}
-            )
-
-        parent = self._get_parent(data["parent"]["id"])
-        if not parent.permissions_for_user(user).can_add_subpage():
-            raise EditorPermissionDenied("You cannot add episodes under this page.", parent_id=parent.id)
-
-        self._check_write_user(parent, user)
-        title = data["title"]
-        slug = data.get("slug") or slugify(title)
-
-        categories = self._resolve_categories(data["categories"])
-
-        with transaction.atomic(using=_page_write_database(parent)):
-            parent = self._lock_parent_for_slug_check(parent, noun="Episode")
-            user = self._check_current_add_permission(parent, user, noun="episodes")
-            # Resolve submitted media (cover, body, gallery and podcast audio) only
-            # after the writer wait, using fresh permission state, as for posts.
-            cover_image, cover_alt_text = self._resolve_cover_image(data.get("cover_image"), user)
-            body_sections = self._submitted_body_sections(data, user=user)
-            episode = Episode(
-                title=title,
-                slug=slug,
-                seo_title=data["seo_title"],
-                search_description=data["search_description"],
-                owner=user,
-                live=False,
-                cover_image=cover_image,
-                cover_alt_text=cover_alt_text,
-                body=json.dumps(body_sections),
-            )
-            self._apply_episode_metadata(episode, data, user, get_podcast=lambda: parent)
-            if data.get("visible_date") is not None:
-                episode.visible_date = data["visible_date"]
-            self._check_unique_slug(parent, slug)
-            parent.add_child(instance=episode)
-            if data["tags"]:
-                episode.tags.add(*data["tags"])
-            if categories:
-                episode.categories.set(categories)
-            if data["tags"] or categories:
-                episode.save()
-            revision = episode.save_revision(user=user)
-            payload = self._serialize(episode, user=user, content_post=episode, revision=revision)
-
-        return Response(payload, status=status.HTTP_201_CREATED)
+        return self._create_draft(request)
 
 
-class EpisodeDetailView(EpisodeEditorMixin, EditorAPIView):
-    required_scopes = {"GET": None, "PATCH": "write"}
-
-    def get(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> Response:
-        episode = self._get_episode(pk, request.user, denied_message="You cannot view this draft.")
-        return Response(self._serialize(episode, user=request.user))
-
-    @_page_write_transaction
-    def patch(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> Response:
-        serializer = EpisodeUpdateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        submitted_base_revision_id = _submitted_base_revision_id(request, data)
-        user = request.user
-        if data.get("publish"):
-            raise EditorValidationError(
-                {"publish": [{"code": "unsupported", "message": "Publishing is not available in this API version."}]}
-            )
-        if not (set(data) - {"base_revision_id", "publish", "require_unpublished"}):
-            raise EditorValidationError(
-                {"non_field_errors": [{"code": "required", "message": "Provide at least one field to update."}]}
-            )
-
-        episode = self._get_episode(pk, user, denied_message="You cannot edit this draft.", for_update=True)
-        current_revision_id = episode.latest_revision_id
-        edit_url = reverse("wagtailadmin_pages:edit", args=[episode.id])
-        if current_revision_id != submitted_base_revision_id:
-            raise EditorRevisionConflict(
-                current_revision_id=current_revision_id,
-                submitted_base_revision_id=submitted_base_revision_id,
-                edit_url=edit_url,
-            )
-        self._enforce_draft_only(episode, required=data["require_unpublished"], noun="episode")
-        self._check_edit_lock(episode, user)
-
-        # ``parent`` is immutable on PATCH, so the season constraint resolves against
-        # the episode's existing podcast parent — fetched lazily only when a season is sent.
-        draft = episode.get_latest_revision().as_object()
-        if "title" in data:
-            draft.title = data["title"]
-        if "slug" in data:
-            parent = self._lock_parent_for_slug_check(draft.get_parent(), noun="Episode")
-            self._check_unique_slug(parent, data["slug"], exclude_id=draft.id)
-            draft.slug = data["slug"]
-        if "seo_title" in data:
-            draft.seo_title = data["seo_title"]
-        if "search_description" in data:
-            draft.search_description = data["search_description"]
-        if "visible_date" in data:
-            draft.visible_date = data["visible_date"]
-        if "cover_image" in data:
-            draft.cover_image, draft.cover_alt_text = self._resolve_cover_image(data["cover_image"], user)
-        if "tags" in data:
-            draft.tags.set(data["tags"])
-        if "categories" in data:
-            draft.categories.set(self._resolve_categories(data["categories"]))
-        self._apply_episode_metadata(draft, data, user, get_podcast=lambda: episode.get_parent().specific)
-        body_replacements = {
-            section["type"]: section["value"]
-            for section in self._submitted_body_sections(data, user=user, existing_body=draft.body.raw_data)
-        }
-        if body_replacements:
-            draft.body = body_sections_with_replacements(draft.body.raw_data, body_replacements)
-
-        revision = self._save_draft(draft, user=user)
-        episode.refresh_from_db()
-        return Response(self._serialize(episode, user=user, content_post=draft, revision=revision))
+# No docstrings on these views: DRF returns them as the endpoint description for OPTIONS.
+class EpisodeDetailView(EpisodeEditorMixin, PostDetailView):
+    pass
 
 
-class EpisodePublishView(EpisodeEditorMixin, EditorAPIView):
-    required_scopes = {"POST": "publish"}
-
+class EpisodePublishView(EpisodeEditorMixin, PostPublishView):
     def post(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> Response:
-        user = request.user
-        episode = self._get_episode(pk, user, denied_message="You cannot publish this draft.")
-        data = self._publish(
-            episode.id,
-            user=user,
-            request=request,
-            edit_denied_message="You cannot publish this draft.",
-            publish_denied_message="You cannot publish this episode.",
-            noun="episode",
-        )
-        return Response(data)
+        # A page that is no episode is not found, whatever else the request contains.
+        self._get_episode(pk, request.user, denied_message="You cannot publish this draft.")
+        return super().post(request, *args, pk=pk, **kwargs)
 
 
-class EpisodePreviewView(PreviewMixin, EpisodeEditorMixin, EditorAPIView):
-    def get(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> HttpResponse:
-        episode = self._get_episode(pk, request.user, denied_message="You cannot preview this draft.")
-        return self._render_preview(episode, request)
+class EpisodePreviewView(EpisodeEditorMixin, PostPreviewView):
+    pass

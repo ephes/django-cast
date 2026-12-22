@@ -13,6 +13,12 @@ This is the canonical planning backlog for django-cast. Keep it small and action
 - Use `Depends on` for blocking relationships and `Related to` for non-blocking cross-links.
 - GitHub issues are optional for public coordination, but local planning starts here.
 
+## Now
+
+- [ ] Refactoring, December 2026
+  - Plan and status: [docs/design/refactoring-2026-12.md](docs/design/refactoring-2026-12.md)
+  - Done when: every step of the plan is done or recorded there as not worth doing.
+
 ## Later
 
 - [ ] Newsletter follow-ups
