@@ -7,6 +7,7 @@ from django.utils.html import strip_tags
 from rest_framework import serializers
 
 from cast.blog_index import create_blog_filterset
+from cast.filters import date_facet_slug
 from cast.media_derivation import save_audio_with_derivations, save_video_with_derivations
 
 from ..models import Audio, Blog, Video
@@ -194,7 +195,7 @@ class FacetCountSerializer(SimpleBlogSerializer):
         # transform date facets
         date_facets: FacetList = []
         for date, count in counts("date_facets").items():
-            year_month: str = date.strftime("%Y-%m")
+            year_month = date_facet_slug(date)
             date_facets.append({"slug": year_month, "name": year_month, "count": count})
 
         # transform category facets

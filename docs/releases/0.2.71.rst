@@ -468,6 +468,10 @@ Fixes
   SHA-1 to SHA-256.
 - A feed whose blog or podcast is deleted while the feed is being built answers
   404. In the default repository mode it was a server error.
+- The date facets of the filter form and of the facet counts API pad the year
+  to four digits on every platform, as the modal facets already did. Where
+  ``strftime`` leaves the year unpadded, a post dated before the year 1000 got
+  a facet that its own link could not select.
 
 Internal
 ~~~~~~~~

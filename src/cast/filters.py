@@ -120,6 +120,11 @@ def parse_date_facets(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m")
 
 
+def date_facet_slug(month: datetime) -> str:
+    """The value ``parse_date_facets`` reads back; ``strftime`` does not pad early years on every platform."""
+    return f"{month.year:04d}-{month.month:02d}"
+
+
 DateFacetCounts = dict[datetime, int]
 Choices = list[tuple[str, str]]
 
@@ -137,7 +142,7 @@ class DateFacetChoicesMixin:
         """
         facet_count_choices = []
         for year_month, count in sorted(facet_counts.items()):
-            date_str = year_month.strftime("%Y-%m")
+            date_str = date_facet_slug(year_month)
             label = f"{date_str} ({count})"
             facet_count_choices.append((date_str, label))
         return facet_count_choices

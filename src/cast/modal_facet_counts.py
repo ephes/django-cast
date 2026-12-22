@@ -15,7 +15,7 @@ from taggit.models import Tag
 
 from cast import appsettings
 from cast.blog_index import live_posts_below_blog, public_posts
-from cast.filters import parse_date_facets
+from cast.filters import date_facet_slug, parse_date_facets
 from cast.models import Blog
 from cast.models.snippets import PostCategory
 from cast.search_utils import ModelSearchQuerySet, safe_modelsearch_results
@@ -171,10 +171,6 @@ def _get_param(params: Mapping[str, str], name: str) -> str:
     return str(value)
 
 
-def _date_facet_slug(month: datetime) -> str:
-    return f"{month.year:04d}-{month.month:02d}"
-
-
 def _normalize_date_facet(value: str) -> str:
     if not value:
         return ""
@@ -182,7 +178,7 @@ def _normalize_date_facet(value: str) -> str:
         year_month = parse_date_facets(value)
     except ValueError:
         return ""
-    return _date_facet_slug(year_month)
+    return date_facet_slug(year_month)
 
 
 def _normalize_slug_facet(value: str) -> str:
@@ -277,7 +273,7 @@ def _date_rows_to_counts(rows: Iterable[tuple[datetime | None, int]]) -> dict[st
     for month, count in rows:
         if month is None:
             continue
-        counts[_date_facet_slug(month)] = int(count)
+        counts[date_facet_slug(month)] = int(count)
     return counts
 
 

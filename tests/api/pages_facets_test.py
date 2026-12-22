@@ -3,6 +3,7 @@ from urllib.parse import urlencode
 
 import pytest
 from django.db import connection
+from django.http import QueryDict
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -16,7 +17,8 @@ from cast.api.views import (
     CastImagesAPIViewSet,
     FilteredPagesAPIViewSet,
 )
-from cast.filters import PostFilterset
+from cast.blog_index import create_blog_filterset
+from cast.filters import DateFacetFilter, PostFilterset
 from cast.models import Post, PostCategory
 from cast.models.pages import PostTag
 from tests.factories import PostFactory, UserFactory
@@ -632,7 +634,20 @@ def test_facet_counts_detail_mode_modal_round_trips_early_year(api_client, blog,
     assert result["groups"]["date_facets"]["selected"] == "0001-02"
 
 
-def test_modal_date_slugs_ignore_platform_year_padding(mocker):
+@pytest.mark.django_db
+def test_facet_counts_and_filter_form_round_trip_early_year(api_client, blog, post):
+    Post.objects.filter(pk=post.pk).update(visible_date=timezone.make_aware(datetime(1, 2, 15)))
+    url = reverse("cast:api:facet-counts-detail", kwargs={"pk": blog.pk})
+
+    result = api_client.get(url, format="json").json()
+    assert result["facet_counts"]["date_facets"] == [{"slug": "0001-02", "name": "0001-02", "count": 1}]
+
+    filterset = create_blog_filterset(blog, QueryDict("date_facets=0001-02"))
+    assert ("0001-02", "0001-02 (1)") in list(filterset.form.fields["date_facets"].choices)
+    assert filterset.qs.count() == 1
+
+
+def test_date_slugs_ignore_platform_year_padding(mocker):
     class UnpaddedYear(datetime):
         def strftime(self, fmt):
             if fmt == "%Y-%m":
@@ -643,6 +658,7 @@ def test_modal_date_slugs_ignore_platform_year_padding(mocker):
     mocker.patch("cast.filters.datetime", UnpaddedYear)
 
     assert modal_facet_counts._date_rows_to_counts([(month, 1)]) == {"0001-02": 1}
+    assert DateFacetFilter.transform_facet_counts_to_choices({month: 1}) == [("0001-02", "0001-02 (1)")]
     assert modal_facet_counts._normalize_date_facet("0001-02") == "0001-02"
 
 
