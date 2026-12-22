@@ -910,6 +910,12 @@ pages created or renamed through the editor API. A live page with an unpublished
 rename keeps its public row slug in ``page_slug`` until publication, while
 ``slug`` reports the editable draft value.
 
+Values that do not fit the database column return ``400 validation_error`` with
+code ``max_length`` at the field: ``title``, ``slug``, ``seo_title``,
+``cover_image.alt_text`` and an episode's ``keywords`` take up to 255
+characters, a tag up to 100. Other model validation errors use the same
+envelope.
+
 **Read a draft post**::
 
     GET /api/editor/posts/{id}/
@@ -997,10 +1003,8 @@ Update fields:
   slip between validation and the draft write.
 - ``title`` (optional): page title.
 - ``slug`` (optional): URL slug; both the persisted page-row and latest-draft
-  slug namespaces must remain unique under the same parent. For an unpublished
-  page, PATCH updates the persisted row slug atomically with the new revision;
-  failure rolls back both. A live page retains its public row slug until the
-  rename revision is published.
+  slug namespaces must remain unique under the same parent. A live page retains
+  its public row slug until the rename revision is published.
 - ``seo_title`` (optional): Wagtail Promote-tab title; send ``""`` to clear it.
 - ``search_description`` (optional): Wagtail Promote-tab description; send ``""`` to clear it.
 - ``visible_date`` (optional): ISO 8601 datetime string.
@@ -1059,6 +1063,12 @@ publication locks apply to their owners too. These checks apply even when
 ``require_unpublished`` is false. Permission checks, revision conflicts, and
 the explicit draft-only precondition take precedence, so a scheduled page with
 ``require_unpublished: true`` still returns ``scheduled_post``.
+
+For a page that is not live, PATCH also saves the draft to the page row, as the
+Wagtail editor does, so the transcript workflow finds a changed
+``podcast_audio`` or contributor list right away. Row and revision are written
+atomically; a failure rolls back both. The row of a live page changes only on
+publication.
 
 Each successful PATCH records one ``wagtail.edit`` audit entry with the acting
 user and new revision. The log and revision are saved in the same transaction.

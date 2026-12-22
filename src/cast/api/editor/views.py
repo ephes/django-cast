@@ -307,6 +307,18 @@ class PostEditorMixin:
             )
 
     @staticmethod
+    def _save_draft(draft: Any, *, user: Any) -> Any:
+        """Save the edited draft as a new revision, like Wagtail's page editor.
+
+        Without a published version the page row itself takes the draft values too,
+        since the transcript workflow and other lookups read audio, contributors
+        and the slug from the row. The row of a live page is what visitors see.
+        """
+        if not draft.live:
+            draft.save()
+        return draft.save_revision(user=user, log_action="wagtail.edit")
+
+    @staticmethod
     def _has_approved_schedule(post: Post, *, for_update: bool = False) -> bool:
         """Return whether Wagtail has approved any revision for scheduled publication.
 
@@ -702,9 +714,6 @@ class PostDetailView(PostEditorMixin, EditorAPIView):
             parent = self._lock_parent_for_slug_check(draft.get_parent(), noun="Post")
             self._check_unique_slug(parent, data["slug"], exclude_id=draft.id)
             draft.slug = data["slug"]
-            if not post.live:
-                post.slug = data["slug"]
-                post.save(update_fields=["slug", "url_path"])
         if "seo_title" in data:
             draft.seo_title = data["seo_title"]
         if "search_description" in data:
@@ -724,7 +733,7 @@ class PostDetailView(PostEditorMixin, EditorAPIView):
         if body_replacements:
             draft.body = body_sections_with_replacements(draft.body.raw_data, body_replacements)
 
-        revision = draft.save_revision(user=user, log_action="wagtail.edit")
+        revision = self._save_draft(draft, user=user)
         post.refresh_from_db()
         return Response(self._serialize(post, user=user, content_post=draft, revision=revision))
 
@@ -1026,9 +1035,6 @@ class EpisodeDetailView(EpisodeEditorMixin, EditorAPIView):
             parent = self._lock_parent_for_slug_check(draft.get_parent(), noun="Episode")
             self._check_unique_slug(parent, data["slug"], exclude_id=draft.id)
             draft.slug = data["slug"]
-            if not episode.live:
-                episode.slug = data["slug"]
-                episode.save(update_fields=["slug", "url_path"])
         if "seo_title" in data:
             draft.seo_title = data["seo_title"]
         if "search_description" in data:
@@ -1049,7 +1055,7 @@ class EpisodeDetailView(EpisodeEditorMixin, EditorAPIView):
         if body_replacements:
             draft.body = body_sections_with_replacements(draft.body.raw_data, body_replacements)
 
-        revision = draft.save_revision(user=user, log_action="wagtail.edit")
+        revision = self._save_draft(draft, user=user)
         episode.refresh_from_db()
         return Response(self._serialize(episode, user=user, content_post=draft, revision=revision))
 

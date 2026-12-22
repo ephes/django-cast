@@ -9,6 +9,11 @@ from ...models.contributors import CONTRIBUTOR_ROLE_CHOICES
 
 BODY_SECTIONS = ("overview", "detail")
 
+# Column lengths of the page and tag models. PostgreSQL rejects longer values with a
+# database error before the model validation of the revision runs.
+PAGE_TEXT_MAX_LENGTH = 255
+TAG_MAX_LENGTH = 100
+
 
 def markdown_input_field() -> serializers.CharField:
     """Optional Markdown alternative to a body-section block list."""
@@ -43,7 +48,7 @@ class ParentRefSerializer(serializers.Serializer):
 
 class CoverImageSerializer(serializers.Serializer):
     id = serializers.IntegerField()
-    alt_text = serializers.CharField(required=False, allow_blank=True, default="")
+    alt_text = serializers.CharField(required=False, allow_blank=True, default="", max_length=PAGE_TEXT_MAX_LENGTH)
 
 
 class PostLookupSerializer(serializers.Serializer):
@@ -53,13 +58,13 @@ class PostLookupSerializer(serializers.Serializer):
 
 class PostCreateSerializer(serializers.Serializer):
     parent = ParentRefSerializer()
-    title = serializers.CharField()
-    slug = serializers.SlugField(required=False)
-    seo_title = serializers.CharField(required=False, allow_blank=True, default="", max_length=255)
+    title = serializers.CharField(max_length=PAGE_TEXT_MAX_LENGTH)
+    slug = serializers.SlugField(required=False, max_length=PAGE_TEXT_MAX_LENGTH)
+    seo_title = serializers.CharField(required=False, allow_blank=True, default="", max_length=PAGE_TEXT_MAX_LENGTH)
     search_description = serializers.CharField(required=False, allow_blank=True, default="")
     visible_date = serializers.DateTimeField(required=False)
     cover_image = CoverImageSerializer(required=False)
-    tags = serializers.ListField(child=serializers.CharField(), required=False, default=list)
+    tags = serializers.ListField(child=serializers.CharField(max_length=TAG_MAX_LENGTH), required=False, default=list)
     categories = serializers.ListField(child=serializers.IntegerField(), required=False, default=list)
     # ``overview`` or ``overview_markdown`` is required; the block list is canonical.
     overview = serializers.ListField(required=False)
@@ -75,13 +80,13 @@ class PostCreateSerializer(serializers.Serializer):
 class PostUpdateSerializer(serializers.Serializer):
     base_revision_id = serializers.IntegerField(required=False)
     require_unpublished = serializers.BooleanField(required=False, default=False)
-    title = serializers.CharField(required=False)
-    slug = serializers.SlugField(required=False)
-    seo_title = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    title = serializers.CharField(required=False, max_length=PAGE_TEXT_MAX_LENGTH)
+    slug = serializers.SlugField(required=False, max_length=PAGE_TEXT_MAX_LENGTH)
+    seo_title = serializers.CharField(required=False, allow_blank=True, max_length=PAGE_TEXT_MAX_LENGTH)
     search_description = serializers.CharField(required=False, allow_blank=True)
     visible_date = serializers.DateTimeField(required=False)
     cover_image = CoverImageSerializer(required=False, allow_null=True)
-    tags = serializers.ListField(child=serializers.CharField(), required=False)
+    tags = serializers.ListField(child=serializers.CharField(max_length=TAG_MAX_LENGTH), required=False)
     categories = serializers.ListField(child=serializers.IntegerField(), required=False)
     overview = serializers.ListField(required=False)
     overview_markdown = markdown_input_field()
@@ -123,7 +128,7 @@ def episode_metadata_fields() -> dict:
         "episode_number": serializers.IntegerField(required=False, allow_null=True, min_value=1),
         "episode_type": serializers.ChoiceField(choices=Episode.EpisodeType.choices, required=False, allow_blank=True),
         "season": MediaRefSerializer(required=False, allow_null=True),
-        "keywords": serializers.CharField(required=False, allow_blank=True),
+        "keywords": serializers.CharField(required=False, allow_blank=True, max_length=PAGE_TEXT_MAX_LENGTH),
         "explicit": serializers.ChoiceField(choices=Episode.EXPLICIT_CHOICES, required=False),
         "block": serializers.BooleanField(required=False),
         "contributors": serializers.ListField(child=EpisodeContributorRefSerializer(), required=False),

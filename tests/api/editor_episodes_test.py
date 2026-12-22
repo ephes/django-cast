@@ -3,8 +3,9 @@ from django.contrib.auth.models import Group, Permission
 from django.urls import reverse
 from wagtail.models import GroupCollectionPermission, GroupPagePermission, Page
 
-from cast.models import Episode, Post, Season
+from cast.models import Contributor, Episode, Post, Season, Transcript
 from cast.models.snippets import PostCategory
+from cast.transcripts.services import resolve_unreferenced_contributor_name
 from tests.block_assertions import block_values
 from tests.factories import EpisodeFactory, PodcastFactory, PostFactory, UserFactory
 
@@ -642,6 +643,51 @@ class TestEditorEpisodeUpdate:
         assert data["explicit"] == 3
         assert data["block"] is True
         assert data["live"] is False
+        stored = Episode.objects.get(pk=created["id"])
+        assert (stored.podcast_audio_id, stored.episode_number, stored.season_id) == (audio.id, 7, season.id)
+
+    def test_patched_contributors_reach_the_transcript_workflow(self, api_client, podcast, superuser, audio):
+        for name in ("Host", "Guest"):
+            Contributor.objects.create(display_name=name, slug=name.lower())
+        created = self._create(api_client, podcast, superuser, slug="patch-contributors")
+        url = reverse("cast:api:editor_episode_detail", kwargs={"pk": created["id"]})
+        transcript = Transcript.objects.create(audio=audio)
+        base_revision_id = created["latest_revision_id"]
+
+        for slugs in (["guest"], ["host", "guest"]):
+            response = api_client.patch(
+                url,
+                {
+                    "base_revision_id": base_revision_id,
+                    "podcast_audio": {"id": audio.id},
+                    "contributors": [{"slug": slug} for slug in slugs],
+                },
+                format="json",
+            )
+            assert response.status_code == 200, response.content
+            base_revision_id = response.json()["latest_revision_id"]
+
+        stored = Episode.objects.get(pk=created["id"])
+        assignments = list(stored.contributor_assignments.values_list("pk", "contributor__slug"))
+        assert [slug for _, slug in assignments] == ["host", "guest"]
+        draft = stored.get_latest_revision_as_object()
+        assert [(item.pk, item.contributor.slug) for item in draft.contributor_assignments.all()] == assignments
+        assert resolve_unreferenced_contributor_name(transcript, {"Host"}) == "Guest"
+
+    @pytest.mark.parametrize("method", ["post", "patch"])
+    def test_too_long_keywords_name_the_field(self, api_client, podcast, superuser, method):
+        created = self._create(api_client, podcast, superuser, slug="long-keywords")
+        if method == "post":
+            url = reverse("cast:api:editor_episode_create")
+            data = {"parent": {"id": podcast.id}, "title": "Episode", "overview_markdown": "Text"}
+        else:
+            url = reverse("cast:api:editor_episode_detail", kwargs={"pk": created["id"]})
+            data = {"base_revision_id": created["latest_revision_id"]}
+
+        response = getattr(api_client, method)(url, {**data, "keywords": "k" * 256}, format="json")
+
+        assert response.status_code == 400
+        assert response.json()["errors"]["keywords"][0]["code"] == "max_length"
 
     def test_patch_updates_all_shared_fields(self, api_client, podcast, superuser, image):
         category = PostCategory.objects.create(name="Updated", slug="updated-ep")

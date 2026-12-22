@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.core.exceptions import NON_FIELD_ERRORS, ValidationError as DjangoValidationError
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound as DRFNotFound, ValidationError as DRFValidationError
 from rest_framework.response import Response
@@ -83,7 +84,24 @@ def _flatten_drf_errors(detail: Any, prefix: str = "") -> dict[str, list[dict[st
     return flat
 
 
+# Model fields whose name differs from the submitted one.
+_MODEL_FIELD_PATHS = {NON_FIELD_ERRORS: "non_field_errors", "cover_alt_text": "cover_image.alt_text"}
+
+
+def _model_validation_errors(exc: DjangoValidationError) -> dict[str, list[dict[str, str]]]:
+    """Return a model's ``full_clean()`` failure as {field path: [{code, message}]}."""
+    by_field = exc.error_dict if hasattr(exc, "error_dict") else {NON_FIELD_ERRORS: exc.error_list}
+    return {
+        _MODEL_FIELD_PATHS.get(field, field): [
+            {"code": error.code or "invalid", "message": message} for error in errors for message in error.messages
+        ]
+        for field, errors in by_field.items()
+    }
+
+
 def editor_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
+    if isinstance(exc, DjangoValidationError):
+        exc = EditorValidationError(_model_validation_errors(exc))
     response = drf_exception_handler(exc, context)
     if response is None:
         return None

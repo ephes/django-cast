@@ -3,6 +3,7 @@ import threading
 from datetime import timedelta
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.db import close_old_connections, connection, transaction
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -856,6 +857,21 @@ class TestEditorPostUpdate:
         live_post.refresh_from_db()
         assert live_post.slug == "live-public-slug"
 
+    def test_live_page_patch_keeps_public_row_until_publish(self, api_client, blog, admin_user):
+        live_post = PostFactory(parent=blog, owner=admin_user, title="Public title", slug="live-row")
+        revision = live_post.save_revision(user=admin_user, changed=False)
+        api_client.force_authenticate(user=admin_user)
+
+        response = api_client.patch(
+            reverse("cast:api:editor_post_detail", kwargs={"pk": live_post.id}),
+            {"base_revision_id": revision.id, "title": "Draft title", "tags": ["draft"]},
+            format="json",
+        )
+
+        assert response.status_code == 200, response.content
+        stored = Post.objects.get(pk=live_post.pk)
+        assert (stored.title, stored.draft_title, stored.tags.count()) == ("Public title", "Draft title", 0)
+
     def test_patch_updates_only_sent_fields(self, api_client, blog, admin_user):
         created = self._create(api_client, blog, admin_user)
         url = reverse("cast:api:editor_post_detail", kwargs={"pk": created["id"]})
@@ -979,9 +995,70 @@ class TestEditorPostUpdate:
         assert revision_post.cover_image_id == image.id
 
         stored_post = Post.objects.get(id=created["id"])
-        assert stored_post.title == "Editable draft"
+        assert stored_post.title == "Updated draft"
         assert stored_post.slug == "updated-draft"
-        assert stored_post.cover_image_id is None
+        assert stored_post.cover_image_id == image.id
+        assert [tag.name for tag in stored_post.tags.all()] == ["weeknotes", "updated"]
+        assert [saved_category.pk for saved_category in stored_post.categories.all()] == [category.id]
+        assert stored_post.latest_revision_id == data["latest_revision_id"]
+        assert stored_post.live is False
+
+    @pytest.mark.parametrize(
+        "path, payload",
+        [
+            ("title", {"title": "x" * 256}),
+            ("slug", {"slug": "a" * 256}),
+            ("tags.0", {"tags": ["t" * 101]}),
+            ("cover_image.alt_text", {"cover_image": {"id": 1, "alt_text": "a" * 256}}),
+        ],
+    )
+    def test_too_long_values_name_the_field(self, api_client, blog, admin_user, path, payload):
+        created = self._create(api_client, blog, admin_user, slug="too-long")
+        create = {"parent": {"id": blog.id}, "title": "Draft", "overview_markdown": "Text", **payload}
+
+        responses = [
+            api_client.post(reverse("cast:api:editor_post_create"), create, format="json"),
+            api_client.patch(
+                reverse("cast:api:editor_post_detail", kwargs={"pk": created["id"]}),
+                {"base_revision_id": created["latest_revision_id"], **payload},
+                format="json",
+            ),
+        ]
+
+        for response in responses:
+            assert response.status_code == 400, response.content
+            assert response.json()["code"] == "validation_error"
+            assert response.json()["errors"][path][0]["code"] == "max_length"
+
+    @pytest.mark.parametrize(
+        "error, expected",
+        [
+            (
+                ValidationError({"cover_alt_text": [ValidationError("%(n)s long", code="max", params={"n": 9})]}),
+                {"cover_image.alt_text": [{"code": "max", "message": "9 long"}]},
+            ),
+            (ValidationError("Broken page"), {"non_field_errors": [{"code": "invalid", "message": "Broken page"}]}),
+        ],
+    )
+    def test_model_validation_error_is_a_validation_response(
+        self, api_client, blog, admin_user, monkeypatch, error, expected
+    ):
+        created = self._create(api_client, blog, admin_user, slug="model-validation")
+
+        def reject(page):
+            raise error
+
+        monkeypatch.setattr(Post, "full_clean", reject)
+        response = api_client.patch(
+            reverse("cast:api:editor_post_detail", kwargs={"pk": created["id"]}),
+            {"base_revision_id": created["latest_revision_id"], "title": "Rejected"},
+            format="json",
+        )
+
+        assert response.status_code == 400
+        assert response.json() == {"code": "validation_error", "errors": expected}
+        stored = Post.objects.get(pk=created["id"])
+        assert (stored.title, stored.latest_revision_id) == ("Editable draft", created["latest_revision_id"])
 
     def test_patch_can_clear_promote_text(self, api_client, blog, admin_user):
         created = self._create(api_client, blog, admin_user, slug="clear-promote")

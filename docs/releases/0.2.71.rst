@@ -192,6 +192,17 @@ Fixes
   a failed run still picks up the job of that run if the request to Voxhelm is
   the same.
 
+- An editor API ``PATCH`` of a page that is not live also updates the page row,
+  as the Wagtail editor does. Only the revision had the new values, so the
+  transcript workflow did not see a changed ``podcast_audio`` or contributor
+  list: the glossary was not applied and the guest was not named. Drafts changed
+  earlier are updated by the next ``PATCH``, save or publication; apply the
+  glossary to their transcripts once in the transcript editor if it is missing.
+
+- The editor API answers values that are too long with ``400
+  validation_error`` and the name of the field instead of an HTTP 500. This also
+  covers other model validation errors.
+
 - A search without results keeps the active date, tag and category filters in
   the filter form. The form dropped a filter as soon as no post matched, so the
   next search ran without it. The filter is listed with a count of 0; the facet
