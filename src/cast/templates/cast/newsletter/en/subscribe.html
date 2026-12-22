@@ -8,5 +8,5 @@
   {% if rate_limited %}
     <p class="cast-newsletter-error" role="alert">There were too many signups from your network. Please try again later.</p>
   {% endif %}
-  {% include "cast/newsletter/en/form.html" %}
+  {% include newsletter_form_template %}
 {% endblock newsletter_content %}

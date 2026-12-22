@@ -51,6 +51,10 @@ class NewsletterSettings(BaseSiteSetting):
         MANUAL = "manual", _("Only when an editor presses “Send newsletter”")
         FIRST_PUBLICATION = "first_publication", _("Automatically when a post is published for the first time")
 
+    class Content(models.TextChoices):
+        TEASER = "teaser", _("Title, a short text and the link to the post")
+        FULL = "full", _("The whole post")
+
     enabled = models.BooleanField(
         default=False,
         verbose_name=_("Newsletter enabled"),
@@ -78,6 +82,18 @@ class NewsletterSettings(BaseSiteSetting):
         max_length=32,
         verbose_name=_("Sending"),
         help_text=_("A post is sent to subscribers at most once, whichever mode is selected."),
+    )
+    content = models.CharField(
+        choices=Content.choices,
+        # The database default keeps earlier releases working with the migrated table.
+        db_default=Content.TEASER.value,
+        default=Content.TEASER,
+        max_length=16,
+        verbose_name=_("Content of the mail"),
+        help_text=_(
+            "The whole post is sent as text and as simple HTML with its images. Audio, video and embedded content "
+            "become links to the post, and a very long post is cut off with a link to the rest."
+        ),
     )
     language = models.CharField(
         blank=True,
@@ -108,6 +124,7 @@ class NewsletterSettings(BaseSiteSetting):
         FieldPanel("from_email"),
         FieldPanel("reply_to"),
         FieldPanel("send_mode"),
+        FieldPanel("content"),
         FieldPanel("language"),
         FieldPanel("imprint_url"),
         FieldPanel("privacy_url"),
@@ -132,6 +149,9 @@ class NewsletterSubscriber(models.Model):
 
     Unsubscribing deletes the row. ``blocked`` rows are kept so that a bounced
     or complaining address is neither mailed nor able to sign up again.
+
+    The proof of consent is the wording the subscriber saw and when they agreed
+    to it: ``signup_text`` at ``created`` and ``confirmation_text`` at ``confirmed_at``.
     """
 
     class Status(models.TextChoices):
@@ -162,6 +182,16 @@ class NewsletterSubscriber(models.Model):
     # Names the queued confirmation task; the task empties it when it takes the mail.
     confirmation_job = models.CharField(blank=True, default="", editable=False, max_length=64)
     confirmed_at = models.DateTimeField(blank=True, editable=False, null=True, verbose_name=_("Confirmed at"))
+    # Earlier releases do not know the next three columns and insert rows without them.
+    signup_text = models.TextField(
+        blank=True, db_default="", default="", editable=False, verbose_name=_("Text of the signup form")
+    )
+    confirmation_text = models.TextField(
+        blank=True, db_default="", default="", editable=False, verbose_name=_("Text of the confirmation page")
+    )
+    signup_reason = models.TextField(
+        blank=True, db_default="", default="", editable=False, verbose_name=_("Reason for signing up (voluntary)")
+    )
     blocked_reason = models.CharField(
         blank=True,
         max_length=255,

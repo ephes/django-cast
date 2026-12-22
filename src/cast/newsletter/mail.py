@@ -22,6 +22,8 @@ from cast import appsettings
 from cast.models.newsletter import NewsletterSettings, NewsletterSubscriber
 from cast.teaser import post_teaser
 
+from .content import render_mail_content
+
 if TYPE_CHECKING:
     from django.core.mail.backends.base import BaseEmailBackend
 
@@ -202,14 +204,17 @@ class IssueMailing:
 
 
 def build_issue_mailing(newsletter_site: NewsletterSite, post: Post) -> IssueMailing:
+    """Prepare a post for mailing; with the site's "whole post" setting, ``content`` holds the rendered post."""
     post = post.specific
-    return IssueMailing(
-        newsletter_site=newsletter_site,
-        post=post,
-        context={
-            "post": post,
-            "post_url": post.full_url,
-            "teaser": post_teaser(post),
-            "is_episode": hasattr(post, "podcast_audio"),
-        },
-    )
+    context: dict[str, Any] = {
+        "post": post,
+        "post_url": post.full_url,
+        "teaser": post_teaser(post),
+        "is_episode": hasattr(post, "podcast_audio"),
+        "content": None,
+    }
+    if newsletter_site.settings.content == NewsletterSettings.Content.FULL:
+        with translation.override(newsletter_site.language):
+            context["content"] = render_mail_content(post, newsletter_site.site)
+            context["has_audio"] = post.has_audio
+    return IssueMailing(newsletter_site=newsletter_site, post=post, context=context)

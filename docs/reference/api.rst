@@ -1720,7 +1720,10 @@ returns ``too_many_files``, and non-string field values return ``invalid``.
 File uploads use the same validation, size limit, cumulative probe budget, and
 per-user upload lock as ``POST`` (``rate_limited``, ``probe_timeout``,
 ``probe_failed``, ``cleanup_failed``); a changed file resets and re-probes the
-duration. A failed upload keeps the previously stored files. Metadata-only
+duration. Replacing a file, or adding a format that Voxhelm would get instead,
+sets approved voice samples cut from this audio back to pending (see
+:doc:`/media/audio-and-transcripts`); the response does not mention them. A
+failed upload keeps the previously stored files. Metadata-only
 requests do not take the upload lock. The response is the updated audio result
 shape with ``200 OK``.
 

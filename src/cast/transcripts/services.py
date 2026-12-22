@@ -17,6 +17,7 @@ from cast.file_replacement import StagedFileReplacementGroup
 from cast.media_derivation import save_transcript_with_derivations
 
 from . import dote, known_speakers, parsing, podlove, speaker_samples, voice_references, webvtt
+from .visibility import _current_mapping_rows
 
 if TYPE_CHECKING:
     from cast.models.contributors import Contributor
@@ -107,15 +108,17 @@ def save_editor_artifacts(
         raise
 
 
-def sync_speaker_mappings(transcript: Transcript, *, using: str | None = None) -> None:
+def sync_speaker_mappings(transcript: Transcript, *, using: str | None = None) -> Counter[str]:
     """Synchronize durable anonymous-speaker mapping rows with raw artifacts.
 
     Approved rows stay current while their fingerprint equals
     ``transcript.mapping_fingerprint()``, the hash of the artifacts as received;
-    speaker application and label rewrites do not change it.
+    speaker application and label rewrites do not change it. A label that is the
+    name of exactly one contributor of the audio's episodes is assigned to them
+    (see ``_assign_contributors_by_name``, which also explains the counts).
     """
     if transcript.pk is None:
-        return
+        return Counter()
     if using is None:
         using = router.db_for_write(type(transcript), instance=transcript)
     with transaction.atomic(using=using):
@@ -125,6 +128,53 @@ def sync_speaker_mappings(transcript: Transcript, *, using: str | None = None) -
         )
         current = type(transcript).objects.using(using).get(pk=transcript.pk)
         _sync_speaker_mappings(current, using=using)
+        return _assign_contributors_by_name(current, using=using)
+
+
+def _assign_contributors_by_name(transcript: Transcript, *, using: str) -> Counter[str]:
+    """Tie each label that names one contributor to that person, so the name follows a rename.
+
+    Applied speakers are stored by name. Such a name is public while a visible
+    contributor of the episode has it, so approving the row changes no output
+    until the contributor is renamed. A decision for somebody else is kept.
+
+    Counts the active labels: ``current`` (already approved), ``assigned``,
+    ``ambiguous`` (several contributors have the name), ``kept`` (an older
+    decision for somebody else needs a review) and ``unmatched`` (no visible
+    contributor has the name).
+    """
+    from cast.models.contributors import Contributor
+
+    contributors_by_name: dict[str, list[Contributor]] = {}
+    for contributor in (
+        Contributor.objects.using(using)
+        .filter(episode_assignments__episode__podcast_audio_id=transcript.audio_id)
+        .distinct()
+    ):
+        contributors_by_name.setdefault(parsing.clean_speaker_label(contributor.display_name), []).append(contributor)
+
+    fingerprint = transcript.mapping_fingerprint()
+    counts: Counter[str] = Counter()
+    mappings = transcript.speaker_mappings.using(using)
+    for mapping in mappings.filter(active=True):
+        named = contributors_by_name.get(mapping.speaker_label, [])
+        if mapping.is_current_for_fingerprint(fingerprint):
+            counts["current"] += 1
+        elif len(named) > 1:
+            counts["ambiguous"] += 1
+        elif not named or not named[0].visible:
+            counts["unmatched"] += 1
+        elif mapping.display_name or mapping.contributor_id not in (None, named[0].pk):
+            counts["kept"] += 1
+        else:
+            counts["assigned"] += 1
+            mappings.filter(pk=mapping.pk).update(
+                contributor=named[0],
+                review_state=mapping.ReviewState.APPROVED,
+                reviewed_at=timezone.now(),
+                source_artifact_fingerprint=fingerprint,
+            )
+    return counts
 
 
 def _sync_speaker_mappings(transcript: Transcript, *, using: str) -> None:
@@ -174,7 +224,9 @@ def _sync_speaker_mappings(transcript: Transcript, *, using: str) -> None:
         if mapping.active:
             mapping.active = False
             update_fields.append("active")
-        if mapping.review_state == ReviewState.APPROVED:
+        # In the same artifacts the label can come back, for example when an editor
+        # clears a speaker's last passage and names it again. It is the same person then.
+        if mapping.review_state == ReviewState.APPROVED and mapping.source_artifact_fingerprint != fingerprint:
             mapping.review_state = ReviewState.STALE
             update_fields.append("review_state")
         if update_fields:
@@ -232,9 +284,12 @@ def resolve_unreferenced_contributor_name(transcript: Transcript, sent_names: Co
     The episode is the one the transcript's audio belongs to; an audio shared
     by several episodes has no unambiguous contributor list. Contributors are
     compared by display name with ``sent_names``, the sidecar's
-    ``known_speakers`` list of everyone references were sent for. Exactly one
-    contributor must be missing from it, and that contributor must be visible,
-    because the name is published.
+    ``known_speakers`` list of everyone references were sent for. A contributor
+    renamed since then is recognized by the label assigned to them. Exactly one
+    contributor must be missing from the list, and that contributor must be
+    visible, because the name is published. Nobody is named when a sent name
+    belongs to no contributor, which may be the missing one's former name, or to
+    several.
     """
     episodes = list(transcript.audio.episodes.all())
     if len(episodes) != 1:
@@ -244,7 +299,17 @@ def resolve_unreferenced_contributor_name(transcript: Transcript, sent_names: Co
         for assignment in episodes[0].contributor_assignments.select_related("contributor")
         if assignment.contributor_id is not None
     }
-    unreferenced = [contributor for contributor in contributors.values() if contributor.display_name not in sent_names]
+    names = [(contributor.display_name, pk) for pk, contributor in contributors.items()]
+    names += [
+        (row.speaker_label, row.contributor_id)
+        for row in _current_mapping_rows(transcript)
+        if row.contributor_id in contributors
+    ]
+    ids_by_name = {sent_name: {pk for name, pk in names if name == sent_name} for sent_name in sent_names}
+    if any(len(ids) != 1 for ids in ids_by_name.values()):
+        return None
+    referenced_ids = {pk for ids in ids_by_name.values() for pk in ids}
+    unreferenced = [contributor for pk, contributor in contributors.items() if pk not in referenced_ids]
     if len(unreferenced) != 1 or not unreferenced[0].visible:
         return None
     return unreferenced[0].display_name

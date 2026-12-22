@@ -49,15 +49,19 @@ Upgrade actions
   updates the help text for the podcast and episode explicit fields.
   ``cast.0099`` lets audio and video exist without a user (see the fix below).
   Site code that reads ``audio.user`` or ``video.user`` has to expect ``None``.
+  ``cast.0100`` adds the newsletter's content setting and the stored consent texts.
   Earlier releases run with the migrated schema, so going back does not need the
   migration reversed. Give every audio and video a user again first: earlier
   releases fail with a server error when someone opens one without a user in the
   admin, and reversing the migration fails too. Podcast artwork is another
   exception: the feeds of earlier releases keep serving it, but uploading new
   iTunes artwork fails with a database error, because they do not fill the
-  columns of ``cast.0097`` and ``cast.0100``. To upload artwork there,
+  columns of ``cast.0097`` and ``cast.0101``. To upload artwork there,
   reverse the migrations with ``python manage.py migrate cast 0096`` before you
-  install the earlier release, which does not know them. ``cast.0100`` adds
+  install the earlier release, which does not know them. That also deletes what
+  ``cast.0100`` stored: the newsletter's content setting, the consent texts and
+  the subscribers' reasons for signing up. Back up the database first if you use
+  the newsletter. ``cast.0101`` adds
   ``ItunesArtWork.feed_transparent_image`` and stores a copy of existing
   transparent podcast artwork for the feeds. Like ``cast.0097`` it reads from
   and writes to the media storage. Feeds that are already cached offer the copy
@@ -67,6 +71,16 @@ Upgrade actions
   other names. *Passages to check* does not show the published name. If you took
   decisions back, open the transcript's *Preview*, which does, and click a wrong
   name there to choose ``No name`` or the right speaker.
+- Run ``python manage.py assign_transcript_speakers`` once, first with
+  ``--dry-run``, and before you rename a contributor. It ties the speaker names in
+  existing transcripts to the contributors, so that they follow a rename (see the
+  fix below). Names of contributors who were already renamed match nobody; name
+  those voices on the transcript page.
+- Voice samples whose audio file was replaced before this release keep their
+  approval, because django-cast did not record which file they were cut from.
+  Check approved time ranges of audio that got a new cut, and set those that no
+  longer fit to pending. Reload contributor pages that were open during the
+  upgrade before saving them: they lack the check for a changed audio file.
 - The Voxhelm settings ``api_token_version`` value is now a SHA-256 HMAC. A
   settings page opened before the upgrade, or a programmatic client that kept an
   earlier value, gets the usual "reload settings" conflict when it replaces or
@@ -149,15 +163,25 @@ Features
 - The built-in themes advertise blog and podcast feeds for discovery by feed readers.
   External themes can use the same ``cast_feed_alternates`` tag (:doc:`/features/feeds`).
 - Email newsletter for blogs and podcasts (:doc:`/features/newsletter`).
-  Visitors sign up per blog with double opt-in; every mail has a one-click
+  Visitors sign up per blog with double opt-in; every mail has an
   unsubscribe link and the ``List-Unsubscribe``/``List-Unsubscribe-Post``
-  headers; there is no open or click tracking. Editors send a post from its
+  headers for the mail client's one-click button; there is no open or click
+  tracking. Editors send a post from its
   **Newsletter** action in the Wagtail editor (with a test mail), or a site
   sends automatically on first publication; either way a post is mailed at most
   once. Sending uses only Django's mail API, so any email backend works
   (SMTP, django-anymail, your own) and django-cast gains no dependency. The
   sender, the sending mode and the language are per-site settings; all texts
   are templates with German and English defaults.
+- A site can mail the whole post instead of a short text: set **Content of the
+  mail** to *The whole post* in the newsletter settings. The mail has an HTML and
+  a plain-text version, stays readable without images and stops before Gmail
+  would cut it off. The default is still the short text
+  (:doc:`/features/newsletter`).
+- Newsletter signups store the wording of the signup form and of the
+  confirmation page with their times as proof of consent. After the confirmation, the
+  page asks a voluntary "Why did you sign up?". Unsubscribing deletes all of it.
+  The subscriber's details in the admin show both.
 - New settings ``CAST_NEWSLETTER_MAILER``, ``CAST_NEWSLETTER_TASK_BACKEND``,
   ``CAST_NEWSLETTER_PENDING_DAYS``, ``CAST_NEWSLETTER_SIGNUP_RATE_LIMIT`` and
   ``CAST_NEWSLETTER_SIGNUP_RATE_WINDOW``, the ``newsletter_cleanup`` management
@@ -207,6 +231,24 @@ Security and hardening
 
 Fixes
 ~~~~~
+
+- Transcripts of old episodes show the new name after a contributor is renamed.
+  The name disappeared from every applied passage, because it was stored as text
+  that matched nobody any more. Applying speakers now assigns a name to the
+  contributor when exactly one visible contributor of the episode has it, and
+  ``manage.py assign_transcript_speakers`` does the same for existing transcripts.
+  Names that were taken back or are not public stay hidden. A renamed contributor
+  is also no longer taken for the guest without a voice sample when suggestions
+  are applied again (:doc:`/media/audio-and-transcripts`).
+
+- Replacing the file of an audio sets approved voice samples that are a time
+  range of it back to pending. The range stayed approved but pointed at other
+  speech in the new cut, so Voxhelm could learn the wrong voice and suggest
+  wrong speakers. Approve the samples again in the contributor after checking
+  the range; the audio form says how many are affected, and a contributor page
+  opened before the change cannot approve them. Samples are not deleted,
+  and uploaded clips keep their approval
+  (:doc:`/media/audio-and-transcripts`).
 
 - The Audio, Video and Transcript choosers open for users who may choose media but
   not add any. They failed with a server error. Such users can search and pick as

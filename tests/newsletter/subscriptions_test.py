@@ -325,3 +325,42 @@ def test_signup_limit_warns_on_a_best_effort_cache(rf, mocker, settings):
     assert signup_allowed(rf.post("/")) is True
     assert signup_allowed(rf.post("/")) is False
     warn.assert_called_with(subscriptions.logger, "Newsletter signup")
+
+
+def test_repeated_signup_and_confirmation_keep_the_first_wording(newsletter_site):
+    subscriptions.subscribe(newsletter_site, "reader@example.org", signup_text="first form")
+    subscriptions.subscribe(newsletter_site, "reader@example.org", signup_text="second form")
+    subscriber = NewsletterSubscriber.objects.get()
+
+    confirm(subscriber.token, confirmation_text="first question")
+    confirm(subscriber.token, confirmation_text="second question")
+
+    subscriber.refresh_from_db()
+    assert (subscriber.signup_text, subscriber.confirmation_text) == ("first form", "first question")
+
+
+@pytest.mark.parametrize("status", [Status.PENDING, Status.BLOCKED])
+def test_reason_is_only_stored_for_confirmed_subscribers(subscribe_to, status):
+    subscriber = subscribe_to("reader@example.org", status=status)
+
+    subscriptions.store_signup_reason(subscriber.token, "curious")
+
+    subscriber.refresh_from_db()
+    assert subscriber.signup_reason == ""
+
+
+def test_unsubscribing_a_blocked_address_keeps_only_the_block(subscribe_to):
+    subscriber = subscribe_to(
+        "reader@example.org",
+        status=Status.BLOCKED,
+        blocked_reason="hard bounce",
+        signup_text="form",
+        confirmation_text="question",
+        signup_reason="curious",
+    )
+
+    unsubscribe(subscriber.token)
+
+    subscriber.refresh_from_db()
+    assert (subscriber.status, subscriber.blocked_reason) == (Status.BLOCKED, "hard bounce")
+    assert (subscriber.signup_text, subscriber.confirmation_text, subscriber.signup_reason) == ("", "", "")

@@ -155,7 +155,7 @@ def test_media_stale_counts_the_transparent_image_as_referenced():
 
 
 def test_migration_stores_the_copy_of_existing_artwork(media_root):
-    migration = importlib.import_module("cast.migrations.0100_itunesartwork_feed_transparent_image")
+    migration = importlib.import_module("cast.migrations.0101_itunesartwork_feed_transparent_image")
     transparent, opaque = _artwork(_logo()), _artwork(_logo(alpha=255))
     missing, without_jpeg = _artwork(_logo(), name="missing.webp"), _artwork(_logo(), name="no-jpeg.webp")
     (media_root / missing.original.name).unlink()

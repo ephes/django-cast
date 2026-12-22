@@ -2,8 +2,10 @@ import warnings
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
 from django.core.files.base import ContentFile
-from wagtail.models import Collection
+from django.db.models import Model
+from wagtail.models import Collection, Locale
 
 from cast.api.serializers import AudioSerializer, VideoSerializer
 from cast.media_derivation import (
@@ -12,7 +14,7 @@ from cast.media_derivation import (
     save_video_with_derivations,
     should_sync_transcript_speaker_mappings,
 )
-from cast.models import Audio, Transcript
+from cast.models import Audio, Contributor, Episode, EpisodeContributor, Transcript
 
 
 @pytest.mark.django_db()
@@ -388,8 +390,34 @@ def test_transcript_derivation_uses_explicit_alias_for_mapping_reads_and_writes(
 
     mapping.refresh_from_db(using=alias)
     assert not mapping.active
-    assert mapping_model.objects.using(alias).get(transcript_id=101, speaker_label="Speaker 2").active
+    replacement = mapping_model.objects.using(alias).get(transcript_id=101, speaker_label="Speaker 2")
+    assert replacement.active
     assert not mapping_model.objects.using("default").exists()
+
+    # Assigning a named label to the credited contributor stays on the alias, also with equal keys elsewhere.
+    unrelated = mapping_model.objects.using("default").create(
+        pk=replacement.pk, transcript_id=101, speaker_label="Unrelated"
+    )
+    contributor = Contributor.objects.using(alias).create(display_name="Speaker 2", slug="speaker-2")
+    page_type = ContentType.objects.db_manager(alias).get_for_model(Episode)
+    episode = Episode(
+        path="00010001",
+        depth=2,
+        title="Synthetic",
+        slug="synthetic",
+        content_type_id=page_type.pk,
+        locale_id=Locale.objects.using(alias).get_or_create(language_code="en")[0].pk,
+        podcast_audio_id=101,
+    )
+    Model.save(episode, using=alias)
+    EpisodeContributor.objects.using(alias).bulk_create(
+        [EpisodeContributor(episode_id=episode.pk, contributor_id=contributor.pk)]
+    )
+    transcript.sync_speaker_mappings(using=alias)
+    replacement.refresh_from_db(using=alias)
+    assert (replacement.review_state, replacement.contributor_id) == ("approved", contributor.pk)
+    unrelated.refresh_from_db(using="default")
+    assert (unrelated.review_state, unrelated.contributor_id) == ("unmapped", None)
 
 
 @pytest.mark.parametrize(

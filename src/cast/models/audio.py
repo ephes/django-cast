@@ -21,7 +21,10 @@ from wagtail.models import CollectionMember, PageManager
 from wagtail.search import index
 from wagtail.search.queryset import SearchableQuerySetMixin
 
+from ..file_replacement import claim_row_write
+from ..media_derivation import normalize_model_save_arguments
 from ..media_probe import input_protocol_args, is_http_media_url, run_media_probe
+from .contributors import ContributorVoiceReference
 
 if TYPE_CHECKING:
     from .pages import Episode
@@ -106,6 +109,8 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
     }
     audio_formats: list[str] = list(mime_lookup.keys())
     title_lookup: dict[str, str] = {key: f"Audio {key.upper()}" for key in audio_formats}
+    # Voice samples whose approval the last save of the files withdrew; not a database field.
+    voice_samples_to_review: int = 0
 
     admin_form_fields: tuple[str, ...] = (
         "title",
@@ -497,7 +502,7 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
             generate_duration = True if duration is _SAVE_OPTION_UNSET else bool(duration)
             should_cache_file_sizes = True if cache_file_sizes is _SAVE_OPTION_UNSET else bool(cache_file_sizes)
             if not generate_duration and not should_cache_file_sizes:
-                super().save(*args, **kwargs)
+                self._save_and_review_voice_samples(*args, **kwargs)
                 return
             from cast.media_derivation import save_audio_with_derivations
 
@@ -509,7 +514,54 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
                 **kwargs,
             )
             return
-        super().save(*args, **kwargs)
+        self._save_and_review_voice_samples(*args, **kwargs)
+
+    def _save_and_review_voice_samples(self, *args: Any, **kwargs: Any) -> None:
+        """Save the row and withdraw the approval of voice samples if an audio file changed.
+
+        A source-range sample only stores times, so in another cut it points at
+        other speech. It needs a new approval when a stored file is replaced, or
+        when Voxhelm would get another file than before.
+        """
+        kwargs, using = normalize_model_save_arguments(self, args, kwargs)
+        update_fields = kwargs.get("update_fields")
+        unsaved = self.get_deferred_fields()
+        saved_formats = [
+            name
+            for name in self.audio_formats
+            if name not in unsaved and (update_fields is None or name in update_fields)
+        ]
+        if self.pk is None or not saved_formats:
+            super().save(**kwargs)
+            return
+        self.voice_samples_to_review = 0
+        with transaction.atomic(using=using):
+            # The same row lock as sample creation from a transcript, so that a
+            # concurrent approval is either withdrawn here or refused there.
+            claim_row_write(Audio, self.pk, using=using)
+            before = Audio.objects.using(using).filter(pk=self.pk).values(*self.audio_formats).first()
+            # A storage may overwrite a file under its old name.
+            uploads = {name for name in saved_formats if not getattr(self, name)._committed}
+            super().save(**kwargs)
+            if before is None:
+                return
+            after = before | {name: getattr(self, name).name for name in saved_formats}
+            replaced = any(
+                before[name] and after[name] and (name in uploads or before[name] != after[name])
+                for name in saved_formats
+            )
+            if replaced or self._source_file_name(before) != self._source_file_name(after):
+                self.voice_samples_to_review = (
+                    ContributorVoiceReference.objects.using(using)
+                    .approved()
+                    .filter(source_audio_id=self.pk, start_seconds__isnull=False)
+                    .update(status=ContributorVoiceReference.Status.PENDING)
+                )
+
+    @classmethod
+    def _source_file_name(cls, names: dict[str, Any]) -> str:
+        """The file Voxhelm gets: the first one in the order of ``audio_formats``."""
+        return next((names[name] for name in cls.audio_formats if names[name]), "")
 
 
 def sync_chapter_marks(

@@ -246,7 +246,7 @@ def test_episode_mail_and_german_wording(newsletter_settings, episode, subscribe
     confirmation = build_confirmation_message(german_site, subscriber)
 
     assert "Zur Folge: " in message.body
-    assert "Mit einem Klick abbestellen" in message.body
+    assert "Newsletter abbestellen: " in message.body
     assert confirmation.subject == "Bitte die Anmeldung zum Newsletter von test podcast bestätigen"
     assert "„Ja, anmelden“" in confirmation.body
 

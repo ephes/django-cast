@@ -3,8 +3,9 @@ from typing import Any
 
 from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext_lazy as _, ngettext
 from modelsearch.backends.base import BaseSearchResults
+from wagtail.admin import messages
 
 from ..forms import AudioForm
 from ..media_ingest import AUDIO_FILE_FIELDS, admin_policy
@@ -50,6 +51,23 @@ def _extra_audio_edit_context(request: HttpRequest, audio: Audio) -> dict[str, A
     }
 
 
+def _warn_about_withdrawn_voice_samples(request: HttpRequest, audio: Audio) -> None:
+    count = audio.voice_samples_to_review
+    if not count:
+        return
+    messages.warning(
+        request,
+        ngettext(
+            "The audio file changed, so %(count)d approved voice sample cut from it is pending again. "
+            "Check its time range and approve it in the contributor's voice samples.",
+            "The audio file changed, so %(count)d approved voice samples cut from it are pending again. "
+            "Check their time ranges and approve them in the contributors' voice samples.",
+            count,
+        )
+        % {"count": count},
+    )
+
+
 def _create_audio(user: Any) -> Audio:
     return Audio(user=user)
 
@@ -86,6 +104,7 @@ audio_admin_config = MediaAdminConfig(
     add_error_message=_("The audio file could not be saved due to errors."),
     updated_message=_("Audio file '{0}' updated"),
     update_error_message=_("The media could not be saved due to errors."),
+    after_update=_warn_about_withdrawn_voice_samples,
     deleted_message=_("Audio '{0}' deleted."),
     chooser_upload_error_message=_("The audio could not be saved due to errors."),
     file_missing_message=_("The file could not be found. Please change the source or delete the audio file"),

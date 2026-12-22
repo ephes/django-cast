@@ -123,8 +123,11 @@ def _enqueue_confirmation(subscriber_id: int, job: str) -> None:
         )
 
 
-def subscribe(newsletter_site: NewsletterSite, email: str) -> None:
+def subscribe(newsletter_site: NewsletterSite, email: str, *, signup_text: str = "") -> None:
     """Record a signup and queue the confirmation mail when one is due.
+
+    ``signup_text`` is the wording of the signup form. It is stored with the time
+    of the first signup; repeating a signup changes neither.
 
     The outcome is deliberately not reported: an already subscribed or blocked
     address behaves exactly like a new one, and a mail that cannot be sent is
@@ -139,7 +142,9 @@ def subscribe(newsletter_site: NewsletterSite, email: str) -> None:
     job = generate_newsletter_token()
     with transaction.atomic():
         delete_expired_pending(blog=blog, now=now)
-        subscriber, _created = NewsletterSubscriber.objects.get_or_create(blog=blog, email=email)
+        subscriber, _created = NewsletterSubscriber.objects.get_or_create(
+            blog=blog, email=email, defaults={"signup_text": signup_text}
+        )
         # One conditional update decides which of several concurrent signups sends the mail.
         claimed = (
             NewsletterSubscriber.objects.filter(pk=subscriber.pk, status=NewsletterSubscriber.Status.PENDING)
@@ -162,18 +167,28 @@ def find_confirmable(token: str) -> NewsletterSubscriber | None:
     return subscriber
 
 
-def confirm(token: str) -> NewsletterSubscriber | None:
-    """Complete the double opt-in; confirming twice is harmless."""
+def confirm(token: str, *, confirmation_text: str = "") -> NewsletterSubscriber | None:
+    """Complete the double opt-in; confirming twice is harmless.
+
+    ``confirmation_text`` is the wording of the page with the confirmation button.
+    """
     subscriber = find_confirmable(token)
     if subscriber is None:
         return None
     if subscriber.status == NewsletterSubscriber.Status.PENDING:
         now = timezone.now()
         NewsletterSubscriber.objects.filter(pk=subscriber.pk, status=NewsletterSubscriber.Status.PENDING).update(
-            status=NewsletterSubscriber.Status.CONFIRMED, confirmed_at=now
+            status=NewsletterSubscriber.Status.CONFIRMED, confirmed_at=now, confirmation_text=confirmation_text
         )
         subscriber.refresh_from_db()
     return subscriber
+
+
+def store_signup_reason(token: str, reason: str) -> None:
+    """Keep the voluntary answer to "Why did you sign up?"; it is deleted with the subscription."""
+    NewsletterSubscriber.objects.filter(token=token, status=NewsletterSubscriber.Status.CONFIRMED).update(
+        signup_reason=reason
+    )
 
 
 def find_subscriber(token: str) -> NewsletterSubscriber | None:
@@ -184,9 +199,12 @@ def unsubscribe(token: str) -> None:
     """Delete the subscription behind an unsubscribe link.
 
     Unknown tokens are ignored so that old links keep working. Blocked rows
-    stay, because they are what keeps a bounced address from being mailed.
+    stay, because they are what keeps a bounced address from being mailed, but
+    lose everything that is not needed for that.
     """
-    NewsletterSubscriber.objects.filter(token=token).exclude(status=NewsletterSubscriber.Status.BLOCKED).delete()
+    subscribers = NewsletterSubscriber.objects.filter(token=token)
+    subscribers.exclude(status=NewsletterSubscriber.Status.BLOCKED).delete()
+    subscribers.update(signup_text="", confirmation_text="", signup_reason="")
 
 
 def block_address(email: str, *, blog: Blog | None = None, reason: str = "") -> int:

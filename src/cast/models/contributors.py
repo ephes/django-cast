@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -512,13 +513,76 @@ class EpisodeContributor(Orderable):
 
 
 class ContributorForm(WagtailAdminModelForm):
-    """Refuse to remove a link that saved episodes still use."""
+    """Refuse to remove a link that saved episodes still use, and to approve a changed voice sample."""
+
+    data: Any
+    # What the page showed of each source-range sample: its status and audio files.
+    voice_sample_evidence = forms.CharField(widget=forms.HiddenInput, required=False)
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.initial["voice_sample_evidence"] = json.dumps(self._current_voice_sample_evidence())
+
+    def _current_voice_sample_evidence(self) -> dict[str, list[str]]:
+        if self.instance.pk is None:
+            return {}
+        references = ContributorVoiceReference.objects.filter(
+            contributor_id=self.instance.pk, start_seconds__isnull=False
+        ).select_related("source_audio")
+        return {
+            str(reference.pk): [
+                reference.status,
+                *(sorted(reference.source_audio.get_all_paths()) if reference.source_audio else ()),
+            ]
+            for reference in references
+        }
 
     def clean(self) -> dict[str, Any]:
         cleaned_data = super().clean()
+        self._keep_used_links()
+        self._refuse_outdated_voice_sample_approvals()
+        return cleaned_data
+
+    def _refuse_outdated_voice_sample_approvals(self) -> None:
+        """A page opened before an audio file was replaced still submits the old approval."""
+        references = self.formsets.get("voice_references")
+        try:
+            shown = json.loads(self.cleaned_data.get("voice_sample_evidence") or "null")
+        except ValueError:
+            shown = None
+        if references is None or not references.is_valid() or not isinstance(shown, dict):
+            return
+        current = self._current_voice_sample_evidence()
+        outdated = False
+        for form in references.initial_forms:
+            key = str(form.instance.pk)
+            if (
+                form in references.deleted_forms
+                or form.cleaned_data.get("status") != ContributorVoiceReference.Status.APPROVED
+                or key not in current
+                or shown.get(key) == current[key]
+            ):
+                continue
+            outdated = True
+            form.data = form.data.copy()
+            # Never "approved": the page may also show an outdated range.
+            form.data[form.add_prefix("status")] = ContributorVoiceReference.Status.PENDING.value
+        if outdated:
+            self.add_error(
+                None,
+                _(
+                    "A voice sample or its audio file changed since you opened this page. "
+                    "Check its time range, then approve it again."
+                ),
+            )
+            # The next submission answers to what this page shows now.
+            self.data = self.data.copy()
+            self.data[self.add_prefix("voice_sample_evidence")] = json.dumps(current)
+
+    def _keep_used_links(self) -> None:
         links = self.formsets.get("links")
         if links is None or not links.is_valid():
-            return cleaned_data
+            return
         for link_form in links.deleted_forms:
             if link_form.instance.pk is None:
                 continue
@@ -541,7 +605,6 @@ class ContributorForm(WagtailAdminModelForm):
             # Show the link again, so that the other changes can be saved without removing it.
             link_form.data = link_form.data.copy()
             link_form.data[link_form.add_prefix("DELETE")] = ""
-        return cleaned_data
 
 
 Contributor.base_form_class = ContributorForm

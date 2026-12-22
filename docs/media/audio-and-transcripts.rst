@@ -536,6 +536,18 @@ artifact.
 An artifact replacement saved with synchronization also rolls back its
 database changes. Replace the malformed artifact before reviewing speakers.
 
+Applied speakers are stored in the files by name. When such a name belongs to
+exactly one contributor of the audio's episodes, and that contributor is visible,
+synchronization approves the mapping from the name to the contributor. After the
+contributor is renamed, old episodes and their transcripts therefore show the
+new name. A name that several contributors share stays unassigned, and a mapping
+to somebody else is kept. Assigning does not publish anything by itself: a name
+that was taken back is gone from the files, and a hidden contributor or one the
+episode no longer credits stays hidden, also after a rename. The assignment is
+kept while no passage has the name, until new files arrive. Transcripts from
+earlier releases need ``manage.py assign_transcript_speakers`` once
+(:ref:`assign_transcript_speakers_command`), before the contributor is renamed.
+
 Generated transcript text is stored with the shared audio file and can appear
 on already published episodes as soon as generation completes. Public speaker
 metadata is stricter: player JSON, public transcript JSON, PodcastIndex JSON,
@@ -625,6 +637,20 @@ public contributor never deletes reference material; a hidden contributor is
 also excluded from known-speaker use for public transcripts unless an editor
 explicitly opts a reference in with ``allow_for_hidden_contributor``.
 
+A source range only stores times, so it can point at another voice once the
+audio file has a different cut. When a file of the source audio is replaced,
+its ``approved`` source ranges go back to ``pending`` and are not sent to the
+known-speaker backend until an editor approves them again in the Contributor
+snippet. The same happens when the audio file that Voxhelm would get changes
+because a format was added or removed; Voxhelm gets the first available of MP3,
+M4A, OGA and Opus. This applies to every ``Audio.save()``, including the Wagtail
+admin and the editor API; the Wagtail audio form reports how many samples are
+affected. References are never deleted, the consent confirmation stays, and
+uploaded clips are not affected. A Contributor page that was opened before the
+change cannot approve such a sample; it asks to check the range again.
+``QuerySet.update()`` and files overwritten under their old storage name outside
+an upload form or the editor API bypass this check.
+
 For diarized Podlove transcripts, editors normally create source-range
 references from the Wagtail transcript edit view instead of typing raw seconds
 in the Contributor snippet. After mapping speaker labels to episode
@@ -705,8 +731,10 @@ label after the guest automatically when the assignment is unambiguous:
 
 - the audio belongs to exactly one episode, and exactly one of its assigned
   contributors is missing from the sidecar's ``known_speakers`` list (the
-  contributors references were sent for, compared by display name), and that
-  contributor is visible;
+  contributors references were sent for, compared by display name, or by the
+  name assigned to them before a rename), and that contributor is visible. A name
+  in the list that belongs to none or to several of the contributors rules this
+  out, because it can be a former name;
 - every speaker references were sent for is tied to a label of their own, and
   either exactly one raw diarization label is tied to no known speaker, or one
   such label holds at least 80 % of the speech on all of them.

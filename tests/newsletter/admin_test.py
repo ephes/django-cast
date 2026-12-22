@@ -210,11 +210,31 @@ def test_subscribers_are_listed_in_the_admin(admin_client, newsletter_settings, 
     assert "alice@example.org" in response.content.decode()
 
 
+def test_subscriber_details_show_the_proof_of_consent_but_not_the_secret_key(client, subscribe_to):
+    client.force_login(get_user_model().objects.create_superuser(username="root", password="password"))
+    subscriber = subscribe_to(
+        "alice@example.org", signup_text="Shown form", confirmation_text="Shown question", signup_reason="I like it"
+    )
+
+    url = reverse("wagtailsnippets_cast_newslettersubscriber:inspect", args=(subscriber.pk,))
+    content = client.get(url).content.decode()
+
+    for shown in ("alice@example.org", "Shown form", "Shown question", "I like it"):
+        assert shown in content
+    assert subscriber.token not in content
+
+
 def test_newsletter_settings_are_editable_and_validated(admin_client, site):
     superuser = get_user_model().objects.create_superuser(username="root", password="password")
     admin_client.force_login(superuser)
     url = reverse("wagtailsettings:edit", args=("cast", "newslettersettings", site.pk))
-    data = {"enabled": "on", "from_email": "not an address", "send_mode": "first_publication", "language": "de"}
+    data = {
+        "enabled": "on",
+        "from_email": "not an address",
+        "send_mode": "first_publication",
+        "content": "full",
+        "language": "de",
+    }
 
     assert admin_client.get(url).status_code == 200
     invalid = admin_client.post(url, data)
@@ -228,6 +248,7 @@ def test_newsletter_settings_are_editable_and_validated(admin_client, site):
     assert newsletter_settings.enabled is True
     assert newsletter_settings.sender == "Blog <news@example.org>"
     assert newsletter_settings.send_mode == NewsletterSettings.SendMode.FIRST_PUBLICATION
+    assert newsletter_settings.content == NewsletterSettings.Content.FULL
 
 
 class TestTaskBackendCheck:

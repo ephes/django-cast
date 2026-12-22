@@ -19,7 +19,7 @@ def store_transparent_images(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("cast", "0099_keep_media_without_owner"),
+        ("cast", "0100_newsletter_full_post_and_consent"),
     ]
 
     operations = [
