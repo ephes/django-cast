@@ -149,6 +149,7 @@ class MediaAdminConfig:
     lock_uploads: bool = False
     updated_message: Any = ""
     update_error_message: Any = ""
+    after_update: Callable[[HttpRequest, Any], None] = field(default=lambda request, obj: None)
     file_missing_message: Any = ""
     edit_form_initial: Callable[[Any], dict[str, Any]] | None = None
     get_files_for_size: Callable[[Any], Iterable[Any]] = field(default=lambda obj: ())
@@ -300,6 +301,7 @@ class MediaAdminViews:
                     config.updated_message.format(config.message_arg(obj)),
                     buttons=[messages.button(reverse(f"{config.url_namespace}:edit", args=(obj.id,)), _("Edit"))],
                 )
+                config.after_update(request, obj)
                 return redirect(f"{config.url_namespace}:index")
             else:
                 messages.error(request, config.update_error_message)

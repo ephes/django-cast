@@ -690,6 +690,12 @@ msgid "The selected link must belong to the selected contributor."
 msgstr ""
 
 #: models/contributors.py
+msgid ""
+"A voice sample or its audio file changed since you opened this page. Check "
+"its time range, then approve it again."
+msgstr ""
+
+#: models/contributors.py
 msgid "an episode you cannot edit"
 msgstr "eine Episode, die du nicht bearbeiten darfst"
 
@@ -2994,6 +3000,19 @@ msgstr ""
 #: transcripts/regeneration.py
 msgid "Reload and confirm replacement of the current transcript first."
 msgstr "Lade neu und bestätige zuerst das Ersetzen des aktuellen Transkripts."
+
+#: views/audio.py
+#, python-format
+msgid ""
+"The audio file changed, so %(count)d approved voice sample cut from it is "
+"pending again. Check its time range and approve it in the contributor's "
+"voice samples."
+msgid_plural ""
+"The audio file changed, so %(count)d approved voice samples cut from it are "
+"pending again. Check their time ranges and approve them in the contributors' "
+"voice samples."
+msgstr[0] ""
+msgstr[1] ""
 
 #: views/audio.py
 msgid "Search audio files"

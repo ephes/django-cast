@@ -58,6 +58,11 @@ Upgrade actions
   other names. *Passages to check* does not show the published name. If you took
   decisions back, open the transcript's *Preview*, which does, and click a wrong
   name there to choose ``No name`` or the right speaker.
+- Voice samples whose audio file was replaced before this release keep their
+  approval, because django-cast did not record which file they were cut from.
+  Check approved time ranges of audio that got a new cut, and set those that no
+  longer fit to pending. Reload contributor pages that were open during the
+  upgrade before saving them: they lack the check for a changed audio file.
 - The Voxhelm settings ``api_token_version`` value is now a SHA-256 HMAC. A
   settings page opened before the upgrade, or a programmatic client that kept an
   earlier value, gets the usual "reload settings" conflict when it replaces or
@@ -191,6 +196,15 @@ Security and hardening
 
 Fixes
 ~~~~~
+
+- Replacing the file of an audio sets approved voice samples that are a time
+  range of it back to pending. The range stayed approved but pointed at other
+  speech in the new cut, so Voxhelm could learn the wrong voice and suggest
+  wrong speakers. Approve the samples again in the contributor after checking
+  the range; the audio form says how many are affected, and a contributor page
+  opened before the change cannot approve them. Samples are not deleted,
+  and uploaded clips keep their approval
+  (:doc:`/media/audio-and-transcripts`).
 
 - The Audio, Video and Transcript choosers open for users who may choose media but
   not add any. They failed with a server error. Such users can search and pick as

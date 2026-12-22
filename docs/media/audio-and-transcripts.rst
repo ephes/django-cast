@@ -625,6 +625,20 @@ public contributor never deletes reference material; a hidden contributor is
 also excluded from known-speaker use for public transcripts unless an editor
 explicitly opts a reference in with ``allow_for_hidden_contributor``.
 
+A source range only stores times, so it can point at another voice once the
+audio file has a different cut. When a file of the source audio is replaced,
+its ``approved`` source ranges go back to ``pending`` and are not sent to the
+known-speaker backend until an editor approves them again in the Contributor
+snippet. The same happens when the audio file that Voxhelm would get changes
+because a format was added or removed; Voxhelm gets the first available of MP3,
+M4A, OGA and Opus. This applies to every ``Audio.save()``, including the Wagtail
+admin and the editor API; the Wagtail audio form reports how many samples are
+affected. References are never deleted, the consent confirmation stays, and
+uploaded clips are not affected. A Contributor page that was opened before the
+change cannot approve such a sample; it asks to check the range again.
+``QuerySet.update()`` and files overwritten under their old storage name outside
+an upload form or the editor API bypass this check.
+
 For diarized Podlove transcripts, editors normally create source-range
 references from the Wagtail transcript edit view instead of typing raw seconds
 in the Contributor snippet. After mapping speaker labels to episode
