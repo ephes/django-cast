@@ -189,6 +189,59 @@ def test_confirmation_button_confirms(client, newsletter_settings, subscribe_to)
     assert "Subscription confirmed" in client.get(confirm_url(subscriber)).content.decode()
 
 
+@pytest.mark.parametrize("theme", ["plain", "bootstrap4"])
+def test_shown_wording_is_stored_as_proof_of_consent(client, site, newsletter_settings, signup, theme):
+    TemplateBaseDirectory.objects.update_or_create(site=site, defaults={"name": theme})
+    NewsletterSettings.objects.filter(site=site).update(privacy_url="https://example.org/privacy/")
+
+    signup("reader@example.org")
+    subscriber = NewsletterSubscriber.objects.get()
+    client.post(confirm_url(subscriber))
+
+    subscriber.refresh_from_db()
+    assert subscriber.signup_text.startswith("Email address\n\nSubscribe\n\nYou will get an email with a link")
+    assert "we only write when a new post is out" in subscriber.signup_text
+    assert subscriber.signup_text.endswith("Privacy policy (https://example.org/privacy/)")
+    assert "leave this field empty" not in subscriber.signup_text
+    assert subscriber.confirmation_text == (
+        "Confirm your subscription\n\nDo you want to get the newsletter of test blog at reader@example.org?\n\n"
+        "Yes, subscribe\n\nIf you did not sign up, just close this page. Nothing will be sent to you."
+    )
+
+
+def test_voluntary_reason_is_stored_after_the_confirmation(client, newsletter_settings, subscribe_to):
+    subscriber = subscribe_to("reader@example.org", status=Status.PENDING)
+    url = confirm_url(subscriber)
+
+    confirmed = client.post(url).content.decode()
+    empty = client.post(url, {"reason": " "}).content.decode()
+    too_long = client.post(url, {"reason": "x" * 1001})
+    answered = client.post(url, {"reason": "I like <weeknotes>"}).content.decode()
+    later = client.get(url).content.decode()
+
+    for page in (confirmed, empty, too_long.content.decode()):
+        assert "Why did you sign up?" in page and "Voluntary" in page
+    assert too_long.status_code == 400
+    assert "The answer is too long" in too_long.content.decode()
+    assert "Thank you for your answer!" in answered
+    for page in (answered, later):
+        assert "Subscription confirmed" in page
+        assert "Why did you sign up?" not in page
+    subscriber.refresh_from_db()
+    assert subscriber.signup_reason == "I like <weeknotes>"
+
+    client.post(unsubscribe_url(subscriber))
+    assert not NewsletterSubscriber.objects.exists()
+    assert client.post(url, {"reason": "again"}).status_code == 404
+
+
+def test_link_that_disappears_while_confirming_is_a_friendly_404(client, newsletter_settings, subscribe_to, mocker):
+    subscriber = subscribe_to("reader@example.org", status=Status.PENDING)
+    mocker.patch("cast.views.newsletter.confirm", return_value=None)
+
+    assert client.post(confirm_url(subscriber)).status_code == 404
+
+
 def test_unknown_confirmation_link_is_a_friendly_404(client, newsletter_settings):
     url = reverse("cast:newsletter-confirm", kwargs={"token": "unknown"})
 

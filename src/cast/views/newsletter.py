@@ -22,6 +22,7 @@ from wagtail.models import Site
 from .. import appsettings
 from ..models import Blog, NewsletterSettings
 from ..models.theme import get_template_base_dir
+from ..newsletter.content import html_to_mail_content
 from ..newsletter.mail import (
     NewsletterSite,
     enabled_newsletter_site_for,
@@ -33,6 +34,7 @@ from ..newsletter.subscriptions import (
     find_confirmable,
     find_subscriber,
     signup_allowed,
+    store_signup_reason,
     subscribe,
     unsubscribe,
 )
@@ -46,6 +48,12 @@ class NewsletterSignupForm(forms.Form):
     email = forms.EmailField(max_length=254)
     # People never see this field; scripts that fill in every input give themselves away.
     topic = forms.CharField(required=False, max_length=200)
+
+
+class NewsletterReasonForm(forms.Form):
+    """The voluntary question after the confirmation."""
+
+    reason = forms.CharField(required=False, max_length=1000)
 
 
 def _render_page(
@@ -98,6 +106,19 @@ def _render_page(
     return apply_blog_robots_header(response, blog if blog is not None else robots_blog)
 
 
+def _shown_text(
+    request: HttpRequest, newsletter_site: NewsletterSite | None, name: str, context: dict[str, Any]
+) -> str:
+    """Return the wording of a newsletter template as plain text, without the theme around it.
+
+    It is stored as proof of what a subscriber agreed to, so it comes from the
+    same template as the page, including a project's own version of it.
+    """
+    context = {**context, "newsletter_base_template": select_template(["cast/newsletter/content_only.html"])}
+    page = _render_page(request, newsletter_site, name, context).content.decode()
+    return html_to_mail_content(page, base_url=request.build_absolute_uri()).text
+
+
 @never_cache
 @require_http_methods(["GET", "POST"])
 def newsletter_subscribe(request: HttpRequest, slug: str) -> HttpResponse:
@@ -117,22 +138,42 @@ def newsletter_subscribe(request: HttpRequest, slug: str) -> HttpResponse:
         return _render_page(request, newsletter_site, "subscribe_done.html")
     if not signup_allowed(request):
         return _render_page(request, newsletter_site, "subscribe.html", {**context, "rate_limited": True}, status=429)
-    subscribe(newsletter_site, form.cleaned_data["email"])
+    signup_text = _shown_text(request, newsletter_site, "form.html", context)
+    subscribe(newsletter_site, form.cleaned_data["email"], signup_text=signup_text)
     return _render_page(request, newsletter_site, "subscribe_done.html")
 
 
 @never_cache
 @require_http_methods(["GET", "POST"])
 def newsletter_confirm(request: HttpRequest, token: str) -> HttpResponse:
-    """Second step of the double opt-in: a button on GET, the confirmation on POST."""
-    subscriber = confirm(token) if request.method == "POST" else find_confirmable(token)
+    """Second step of the double opt-in: a button on GET, the confirmation on POST.
+
+    The page after the confirmation asks why the visitor signed up. The answer
+    is voluntary and posted to the same secret link.
+    """
+    subscriber = find_confirmable(token)
     if subscriber is None:
         return _render_page(request, None, "confirm_invalid.html", status=404)
-    newsletter_site = newsletter_site_for(subscriber.blog)
-    if request.method == "POST" or subscriber.status == subscriber.Status.CONFIRMED:
-        return _render_page(request, newsletter_site, "confirm_done.html", robots_blog=subscriber.blog)
-    context = {"confirm_url": request.path, "subscriber": subscriber}
-    return _render_page(request, newsletter_site, "confirm.html", context, robots_blog=subscriber.blog)
+    blog = subscriber.blog
+    newsletter_site = newsletter_site_for(blog)
+    context: dict[str, Any] = {"confirm_url": request.path, "subscriber": subscriber}
+    if subscriber.status == subscriber.Status.PENDING:
+        if request.method != "POST":
+            return _render_page(request, newsletter_site, "confirm.html", context, robots_blog=blog)
+        subscriber = confirm(token, confirmation_text=_shown_text(request, newsletter_site, "confirm.html", context))
+        if subscriber is None:
+            return _render_page(request, None, "confirm_invalid.html", status=404)
+        context["subscriber"] = subscriber
+    status = 200
+    if request.method == "POST" and "reason" in request.POST:
+        form = NewsletterReasonForm(request.POST)
+        context["reason_form"] = form
+        if not form.is_valid():
+            status = 400
+        elif reason := form.cleaned_data["reason"]:
+            store_signup_reason(token, reason)
+            context["reason_saved"] = True
+    return _render_page(request, newsletter_site, "confirm_done.html", context, status=status, robots_blog=blog)
 
 
 @csrf_exempt  # RFC 8058 one-click requests come from mail providers, without cookies or a CSRF token.

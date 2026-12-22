@@ -1,12 +1,24 @@
-{% autoescape off %}{{ post.title }}
+{% autoescape off %}{% if content %}Read in the browser: {{ post_url }}
+You get this mail because you subscribed to the newsletter of {{ blog.title }} ({{ blog_url }}).
 
-{% if teaser %}{{ teaser }}
+{% endif %}{{ post.title }}
+
+{% if content %}{{ content.text }}
+
+{% if content.truncated %}This post is too long for one mail. Read the rest in the browser: {{ post_url }}
+
+{% endif %}{% if is_episode %}Listen to the episode: {{ post_url }}
+
+{% elif has_audio %}This post contains audio. Listen to it on the website: {{ post_url }}
+
+{% endif %}{% else %}{% if teaser %}{{ teaser }}
 
 {% endif %}{% if is_episode %}Listen to the episode{% else %}Read the post{% endif %}: {{ post_url }}
 
---
-You get this mail because you subscribed to the newsletter of {{ blog.title }} ({{ blog_url }}).
-Unsubscribe with one click: {{ unsubscribe_url }}{% if imprint_url %}
+{% endif %}--
+{% if content %}{% if newsletter_settings.reply_to %}Did you like it, or do you see it differently? Just reply to this mail.
+{% endif %}{% else %}You get this mail because you subscribed to the newsletter of {{ blog.title }} ({{ blog_url }}).
+{% endif %}Unsubscribe: {{ unsubscribe_url }}{% if imprint_url %}
 Imprint: {{ imprint_url }}{% endif %}{% if privacy_url %}
 Privacy policy: {{ privacy_url }}{% endif %}
 {% endautoescape %}

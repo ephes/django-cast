@@ -49,6 +49,7 @@ Upgrade actions
   updates the help text for the podcast and episode explicit fields.
   ``cast.0099`` lets audio and video exist without a user (see the fix below).
   Site code that reads ``audio.user`` or ``video.user`` has to expect ``None``.
+  ``cast.0100`` adds the newsletter's content setting and the stored consent texts.
   Earlier releases run with the migrated schema, so going back does not need the
   migration reversed. Give every audio and video a user again first: earlier
   releases fail with a server error when someone opens one without a user in the
@@ -143,15 +144,25 @@ Features
 - The built-in themes advertise blog and podcast feeds for discovery by feed readers.
   External themes can use the same ``cast_feed_alternates`` tag (:doc:`/features/feeds`).
 - Email newsletter for blogs and podcasts (:doc:`/features/newsletter`).
-  Visitors sign up per blog with double opt-in; every mail has a one-click
+  Visitors sign up per blog with double opt-in; every mail has an
   unsubscribe link and the ``List-Unsubscribe``/``List-Unsubscribe-Post``
-  headers; there is no open or click tracking. Editors send a post from its
+  headers for the mail client's one-click button; there is no open or click
+  tracking. Editors send a post from its
   **Newsletter** action in the Wagtail editor (with a test mail), or a site
   sends automatically on first publication; either way a post is mailed at most
   once. Sending uses only Django's mail API, so any email backend works
   (SMTP, django-anymail, your own) and django-cast gains no dependency. The
   sender, the sending mode and the language are per-site settings; all texts
   are templates with German and English defaults.
+- A site can mail the whole post instead of a short text: set **Content of the
+  mail** to *The whole post* in the newsletter settings. The mail has an HTML and
+  a plain-text version, stays readable without images and stops before Gmail
+  would cut it off. The default is still the short text
+  (:doc:`/features/newsletter`).
+- Newsletter signups store the wording of the signup form and of the
+  confirmation page with their times as proof of consent. After the confirmation, the
+  page asks a voluntary "Why did you sign up?". Unsubscribing deletes all of it.
+  The subscriber's details in the admin show both.
 - New settings ``CAST_NEWSLETTER_MAILER``, ``CAST_NEWSLETTER_TASK_BACKEND``,
   ``CAST_NEWSLETTER_PENDING_DAYS``, ``CAST_NEWSLETTER_SIGNUP_RATE_LIMIT`` and
   ``CAST_NEWSLETTER_SIGNUP_RATE_WINDOW``, the ``newsletter_cleanup`` management

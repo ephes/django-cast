@@ -488,7 +488,7 @@ NewsletterSettings
 
 Per-site setting (``BaseSiteSetting``): ``enabled``, ``from_email``,
 ``reply_to``, ``send_mode`` (``manual`` or ``first_publication``),
-``language``, ``imprint_url`` and ``privacy_url``.
+``content`` (``teaser`` or ``full``), ``language``, ``imprint_url`` and ``privacy_url``.
 
 NewsletterSubscriber
 ====================
@@ -497,7 +497,10 @@ One address subscribed to one blog or podcast: ``blog``, ``email`` (stored
 lower-case, unique per blog), ``status`` (``pending``, ``confirmed`` or
 ``blocked``), the secret ``token`` of its links, and the times ``created``,
 ``confirmation_sent_at`` and ``confirmed_at``. ``confirmation_job`` names the
-queued task that sends the confirmation mail. Unsubscribing deletes the row.
+queued task that sends the confirmation mail. ``signup_text`` and
+``confirmation_text`` hold the wording shown at the signup and at the
+confirmation, ``signup_reason`` the voluntary answer to why someone signed up.
+Unsubscribing deletes the row.
 
 NewsletterIssue
 ===============

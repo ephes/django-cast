@@ -897,6 +897,14 @@ msgid "Automatically when a post is published for the first time"
 msgstr "Automatisch, wenn ein Beitrag zum ersten Mal veröffentlicht wird"
 
 #: models/newsletter.py
+msgid "Title, a short text and the link to the post"
+msgstr "Titel, ein kurzer Text und der Link zum Beitrag"
+
+#: models/newsletter.py
+msgid "The whole post"
+msgstr "Der ganze Beitrag"
+
+#: models/newsletter.py
 msgid "Newsletter enabled"
 msgstr "Newsletter aktiviert"
 
@@ -941,6 +949,20 @@ msgstr "Versand"
 #: models/newsletter.py
 msgid "A post is sent to subscribers at most once, whichever mode is selected."
 msgstr "Ein Beitrag geht in jedem Modus höchstens einmal an die Abonnenten."
+
+#: models/newsletter.py
+msgid "Content of the mail"
+msgstr "Inhalt der Mail"
+
+#: models/newsletter.py
+msgid ""
+"The whole post is sent as text and as simple HTML with its images. Audio, "
+"video and embedded content become links to the post, and a very long post is "
+"cut off with a link to the rest."
+msgstr ""
+"Der ganze Beitrag kommt als Text und als einfaches HTML mit seinen Bildern. "
+"Aus Audio, Video und eingebetteten Inhalten werden Links zum Beitrag, und "
+"ein sehr langer Beitrag wird gekürzt und verlinkt den Rest."
 
 #: models/newsletter.py
 msgid "Enter a language code like “de” or “en”."
@@ -1026,6 +1048,18 @@ msgstr "Angemeldet"
 #: models/newsletter.py
 msgid "Confirmed at"
 msgstr "Bestätigt am"
+
+#: models/newsletter.py
+msgid "Text of the signup form"
+msgstr "Text des Anmeldeformulars"
+
+#: models/newsletter.py
+msgid "Text of the confirmation page"
+msgstr "Text der Bestätigungsseite"
+
+#: models/newsletter.py
+msgid "Reason for signing up (voluntary)"
+msgstr "Grund der Anmeldung (freiwillig)"
 
 #: models/newsletter.py
 msgid "Reason for blocking"
@@ -1402,6 +1436,22 @@ msgstr ""
 #: models/voxhelm_settings.py
 msgid "Either enter a new token or remove the stored one, not both."
 msgstr ""
+
+#: newsletter/content.py
+msgid "Image"
+msgstr "Bild"
+
+#: newsletter/content.py
+msgid "Watch the video on the website"
+msgstr "Video auf der Website ansehen"
+
+#: newsletter/content.py
+msgid "Listen to the audio on the website"
+msgstr "Audio auf der Website anhören"
+
+#: newsletter/content.py
+msgid "Open the embedded content on the website"
+msgstr "Eingebetteten Inhalt auf der Website öffnen"
 
 #: newsletter/sending.py
 msgid "The newsletter is not enabled for this site."

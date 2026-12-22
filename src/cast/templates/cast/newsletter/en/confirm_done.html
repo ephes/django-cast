@@ -9,5 +9,21 @@
     {% if blog.is_podcast %}a new episode{% else %}a new post{% endif %}. You can unsubscribe at any time
     with the link at the end of every mail.
   </p>
+  {% if reason_saved %}
+    <p role="status">Thank you for your answer!</p>
+  {% elif not subscriber.signup_reason %}
+    <form class="cast-newsletter-reason" method="post" action="{{ confirm_url }}">
+      {% csrf_token %}
+      <p>
+        <label for="cast-newsletter-reason">Why did you sign up?</label><br>
+        <textarea name="reason" id="cast-newsletter-reason" rows="3" maxlength="500" aria-describedby="cast-newsletter-reason-note">{{ reason_form.reason.value|default:'' }}</textarea>
+      </p>
+      {% if reason_form.errors %}<p class="cast-newsletter-error" role="alert">The answer is too long. Please shorten it.</p>{% endif %}
+      <p class="cast-newsletter-note" id="cast-newsletter-reason-note">
+        Voluntary: your subscription is confirmed either way. The answer is stored with your address and deleted when you unsubscribe.
+      </p>
+      <p><button type="submit">Send answer</button></p>
+    </form>
+  {% endif %}
   <p><a href="{{ blog_url }}">Back to {{ blog.title }}</a></p>
 {% endblock newsletter_content %}

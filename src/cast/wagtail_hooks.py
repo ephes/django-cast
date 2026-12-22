@@ -336,6 +336,19 @@ class NewsletterSubscriberViewSet(SnippetViewSet):
     list_display = ["email", "blog", "status", "created", "confirmed_at"]
     list_filter = ["blog", "status"]
     search_fields = ["email"]
+    # The proof of consent and the voluntary answer; read-only, and without the secret key.
+    inspect_view_enabled = True
+    inspect_view_fields = [
+        "email",
+        "blog",
+        "status",
+        "created",
+        "signup_text",
+        "confirmed_at",
+        "confirmation_text",
+        "signup_reason",
+        "blocked_reason",
+    ]
 
 
 register_snippet(NewsletterSubscriberViewSet)

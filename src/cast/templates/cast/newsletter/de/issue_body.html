@@ -1,16 +1,41 @@
 <!DOCTYPE html>
 <html lang="de">
-  <body style="font-family: sans-serif; line-height: 1.5;">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ post.title }}</title>
+  </head>
+  <body style="margin: 0; padding: 16px; font-family: sans-serif; line-height: 1.5;">
+    <div style="max-width: 600px; margin: 0 auto; overflow-wrap: break-word;">
+    {% if content %}
+      <p style="color: #555555; font-size: 0.875em;">
+        <a href="{{ post_url }}">Im Browser lesen</a><br>
+        Diese Mail kommt, weil diese Adresse den Newsletter von <a href="{{ blog_url }}">{{ blog.title }}</a> abonniert hat.
+      </p>
+    {% endif %}
     <h1 style="font-size: 1.4em;"><a href="{{ post_url }}">{{ post.title }}</a></h1>
-    {% if teaser %}<p>{{ teaser }}</p>{% endif %}
-    <p><a href="{{ post_url }}">{% if is_episode %}Zur Folge{% else %}Zum Beitrag{% endif %}</a></p>
+    {% if content %}
+{{ content.html|safe }}
+      {% if content.truncated %}<p><a href="{{ post_url }}">Dieser Beitrag ist zu lang für eine Mail. Den Rest im Browser lesen</a></p>{% endif %}
+      {% if is_episode %}
+        <p><a href="{{ post_url }}">Zur Folge</a></p>
+      {% elif has_audio %}
+        <p><a href="{{ post_url }}">Zu diesem Beitrag gehört Audio. Auf der Website anhören</a></p>
+      {% endif %}
+    {% else %}
+      {% if teaser %}<p>{{ teaser }}</p>{% endif %}
+      <p><a href="{{ post_url }}">{% if is_episode %}Zur Folge{% else %}Zum Beitrag{% endif %}</a></p>
+    {% endif %}
     <hr>
+    {% if content and newsletter_settings.reply_to %}<p>Fragen, Lob oder Widerspruch? Einfach auf diese Mail antworten.</p>{% endif %}
     <p style="color: #555555; font-size: 0.875em;">
-      Diese Mail kommt, weil diese Adresse den Newsletter von <a href="{{ blog_url }}">{{ blog.title }}</a>
-      abonniert hat.
-      <a href="{{ unsubscribe_url }}">Mit einem Klick abbestellen</a>
+      {% if not content %}
+      Diese Mail kommt, weil diese Adresse den Newsletter von <a href="{{ blog_url }}">{{ blog.title }}</a> abonniert hat.
+      {% endif %}
+      <a href="{{ unsubscribe_url }}">Newsletter abbestellen</a>
       {% if imprint_url %}· <a href="{{ imprint_url }}">Impressum</a>{% endif %}
       {% if privacy_url %}· <a href="{{ privacy_url }}">Datenschutzerklärung</a>{% endif %}
     </p>
+    </div>
   </body>
 </html>
