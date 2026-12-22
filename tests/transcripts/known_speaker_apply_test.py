@@ -8,13 +8,14 @@ from django.contrib.messages import get_messages
 from django.core.files.base import ContentFile
 from django.urls import reverse
 
-from cast.forms import KnownSpeakerSegmentReviewForm
-from cast.models import Transcript
+from cast.forms import KNOWN_SPEAKER_REVIEW_BULK_VALUE, KnownSpeakerSegmentReviewForm
+from cast.models import Contributor, EpisodeContributor, Transcript
 from cast.transcripts import known_speakers, services, webvtt
 from cast.transcripts.dote import dote_timestamp_to_ms
 from cast.transcripts.known_speakers import (
     KNOWN_SPEAKER_DECISION_CORRECT,
     KNOWN_SPEAKER_DECISION_REJECT,
+    KNOWN_SPEAKER_DECISION_WITHDRAWN_FIELD,
     KNOWN_SPEAKER_EDITOR_DECISION_FIELD,
 )
 from cast.views.transcript import get_known_speaker_review_rows, get_known_speaker_text_by_start_ms
@@ -992,3 +993,107 @@ def test_apply_conflict_reports_whether_decisions_were_saved(admin_client, audio
     transcript.refresh_from_db()
     assert bool(transcript.get_known_speaker_editor_decisions()) == changed_decisions
     assert transcript.source_fingerprint == "changed-before-apply"
+
+
+def published_transcripts(client, transcript, episode):
+    """What each public transcript output shows, by name."""
+    urls = {
+        "podlove": reverse("cast:podlove-transcript-json", args=(transcript.pk,)),
+        "podcastindex": reverse("cast:podcastindex-transcript-json", args=(transcript.pk,)),
+        "webvtt": reverse("cast:webvtt-transcript", args=(transcript.pk,)),
+        "html": reverse("cast:html-transcript", args=(transcript.pk, episode.pk)),
+        "player": reverse("cast:api:audio_podlove_detail", kwargs={"pk": transcript.audio_id, "post_id": episode.pk}),
+    }
+    contents = {}
+    for name, url in urls.items():
+        response = client.get(url, follow=True)
+        assert response.status_code == 200, name
+        contents[name] = json.dumps(response.json()["transcripts"]) if name == "player" else response.content.decode()
+    return contents
+
+
+@pytest.mark.django_db
+def test_withdrawn_speaker_decision_leaves_every_public_output(client, admin_client, episode):
+    contributor = Contributor.objects.create(display_name="Ronny Withdrawn", slug="ronny")
+    EpisodeContributor.objects.create(episode=episode, contributor=contributor)
+    dote = {"lines": [{**line, "endTime": "00:00:16,000"} for line in DOTE["lines"]]}
+    transcript = make_transcript(episode.podcast_audio, podlove=PODLOVE, dote=dote, vtt=VTT, speakers=SPEAKERS)
+
+    def review(value):
+        transcript.refresh_from_db()
+        response = admin_client.post(
+            reverse("cast-transcript:edit", args=(transcript.pk,)),
+            {
+                "action": "review-known-speakers",
+                "artifact_revision": services.artifact_revision(transcript),
+                "known_speaker_segment_1": value,
+            },
+        )
+        assert response.status_code == 302
+
+    review("speaker:Ronny Withdrawn")
+    assert all("Ronny Withdrawn" in content for content in published_transcripts(client, transcript, episode).values())
+
+    review(KNOWN_SPEAKER_REVIEW_BULK_VALUE)
+
+    published = published_transcripts(client, transcript, episode)
+    assert [name for name, content in published.items() if "Ronny Withdrawn" in content] == []
+    transcript = Transcript.objects.get(pk=transcript.pk)
+    assert transcript.get_known_speaker_editor_decisions() == {}
+    # The confident passages around it keep their names.
+    assert [row["speaker"] for row in transcript.podlove_data["transcripts"]] == ["Johannes", "", "Dominik"]
+
+
+@pytest.mark.django_db
+def test_withdrawn_speaker_decision_falls_back_to_the_suggested_name(audio):
+    transcript = make_transcript(audio, podlove=PODLOVE, dote=DOTE, vtt=VTT, speakers=SPEAKERS)
+    transcript.save_known_speaker_editor_decisions({0: {"action": "correct", "speaker": "Ronny"}})
+    transcript.apply_known_speaker_suggestions(smooth=False)
+    assert transcript.podlove_data["transcripts"][0]["speaker"] == "Ronny"
+
+    transcript.save_known_speaker_editor_decisions({0: None})
+    transcript.apply_known_speaker_suggestions(smooth=False)
+
+    assert transcript.podlove_data["transcripts"][0]["speaker"] == "Johannes"
+    assert transcript.dote_data["lines"][0]["speakerDesignation"] == "Johannes"
+
+
+@pytest.mark.django_db
+def test_new_speaker_decision_replaces_the_withdrawal(audio):
+    transcript = make_transcript(audio, podlove=PODLOVE, dote=DOTE, vtt=VTT, speakers=SPEAKERS)
+    for decision, withdrawn in (
+        ({"action": "correct", "speaker": "Ronny"}, False),
+        (None, True),
+        (None, True),
+        ({"action": "correct", "speaker": "Eva"}, False),
+    ):
+        transcript.save_known_speaker_editor_decisions({1: decision})
+        segment = transcript.speakers_data["segments"][1]
+        assert (KNOWN_SPEAKER_DECISION_WITHDRAWN_FIELD in segment) == withdrawn
+    transcript.apply_known_speaker_suggestions(smooth=False)
+    assert transcript.podlove_data["transcripts"][1]["speaker"] == "Eva"
+
+
+@pytest.mark.django_db
+def test_preview_speaker_change_replaces_the_withdrawal(audio):
+    transcript = make_transcript(audio, podlove=PODLOVE, dote=DOTE, vtt=VTT, speakers=SPEAKERS)
+    transcript.save_known_speaker_editor_decisions({1: {"action": "correct", "speaker": "Ronny"}})
+    transcript.save_known_speaker_editor_decisions({1: None})
+    transcript.change_passage_speaker(12500, "Eva")
+    assert KNOWN_SPEAKER_DECISION_WITHDRAWN_FIELD not in transcript.speakers_data["segments"][1]
+    transcript.apply_known_speaker_suggestions(smooth=False)
+    assert transcript.podlove_data["transcripts"][1]["speaker"] == "Eva"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("stored", [None, {"action": "unknown", "speaker": "Ronny"}], ids=["none", "invalid"])
+def test_undecided_passage_keeps_its_published_label(audio, stored):
+    podlove = copy.deepcopy(PODLOVE)
+    podlove["transcripts"][1]["speaker"] = podlove["transcripts"][1]["voice"] = "Existing"
+    speakers = copy.deepcopy(SPEAKERS)
+    if stored:
+        speakers["segments"][1][KNOWN_SPEAKER_EDITOR_DECISION_FIELD] = stored
+    transcript = make_transcript(audio, podlove=podlove, dote=DOTE, vtt=VTT, speakers=speakers)
+    assert transcript.save_known_speaker_editor_decisions({1: None}) == (1 if stored else 0)
+    transcript.apply_known_speaker_suggestions(smooth=False)
+    assert transcript.podlove_data["transcripts"][1]["speaker"] == "Existing"

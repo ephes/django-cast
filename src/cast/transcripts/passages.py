@@ -10,7 +10,7 @@ from django.utils.html import strip_tags
 
 from cast.file_replacement import StagedFileReplacementGroup
 
-from . import dote, parsing, podlove, services, webvtt
+from . import dote, known_speakers, parsing, podlove, services, webvtt
 
 if TYPE_CHECKING:
     from cast.models.transcript import Transcript
@@ -86,7 +86,9 @@ def change_speaker(transcript: Transcript, start_ms: int, speaker: str) -> None:
         changed = False
         for segment in sidecar.get("segments", []):
             if isinstance(segment, dict) and parsing.speaker_suggestion_start_ms(segment.get("start")) == start_ms:
-                segment["editor_decision"] = {"action": "correct" if speaker else "reject", "speaker": speaker}
+                known_speakers.set_editor_decision(
+                    segment, {"action": "correct" if speaker else "reject", "speaker": speaker}
+                )
                 changed = True
         if changed:
             transcript._write_speakers_data(sidecar, replacements=replacements)

@@ -400,7 +400,9 @@ class Transcript(CollectionMember, index.Indexed, models.Model):
 
         Explicit per-segment editor decisions stored in the private sidecar
         take precedence over the confident/smoothed result. Rejected segments
-        clear any existing public speaker label for that start time.
+        clear any existing public speaker label for that start time. So do
+        segments whose decision was withdrawn, unless a name resolves for them
+        without it.
 
         The raw Voxhelm metadata in the private ``speakers`` sidecar is
         preserved, so the raw per-segment candidates and uncertainty flags stay
@@ -417,7 +419,8 @@ class Transcript(CollectionMember, index.Indexed, models.Model):
 
         Decisions are additive metadata on each segment. Raw Voxhelm fields
         such as ``speaker``, ``speaker_uncertain``, candidate lists, confidence,
-        margin, and raw diarization labels are never overwritten.
+        margin, and raw diarization labels are never overwritten. A withdrawn
+        decision leaves a marker, so that applying clears the name it published.
         """
         return services.save_known_speaker_editor_decisions(self, decisions_by_position)
 

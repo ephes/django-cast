@@ -740,7 +740,11 @@ blank. These per-segment decisions are stored additively as private
 raw Voxhelm suggestion fields remain available for audit and re-application.
 Explicit segment decisions take precedence over the confident/smoothed bulk
 result, and blank decisions clear matching Podlove, DOTe, and WebVTT speaker
-labels for that start time. Public transcript sanitization is unchanged:
+labels for that start time. Taking a decision back (``As suggested``) clears
+the name it published from the same three files, and so from every output made
+from them, unless the bulk result has a name for the segment. The sidecar marks
+such a segment with ``editor_decision_withdrawn`` until it gets a new decision.
+Public transcript sanitization is unchanged:
 corrected names are still exposed only when they match live public contributor
 assignments.
 

@@ -6,6 +6,8 @@ from fractions import Fraction
 from . import parsing
 
 KNOWN_SPEAKER_EDITOR_DECISION_FIELD = "editor_decision"
+# Set when an editor takes a decision back: applying then clears the name it published.
+KNOWN_SPEAKER_DECISION_WITHDRAWN_FIELD = "editor_decision_withdrawn"
 KNOWN_SPEAKER_DECISION_APPROVE = "approve"
 KNOWN_SPEAKER_DECISION_CORRECT = "correct"
 KNOWN_SPEAKER_DECISION_REJECT = "reject"
@@ -74,6 +76,15 @@ def validate_sidecar(data: object) -> None:
 def segment_has_reject_decision(segment: Mapping[str, object]) -> bool:
     decision = normalize_editor_decision(segment.get(KNOWN_SPEAKER_EDITOR_DECISION_FIELD))
     return bool(decision and decision["action"] == KNOWN_SPEAKER_DECISION_REJECT)
+
+
+def set_editor_decision(segment: dict[str, object], decision: dict[str, str]) -> None:
+    segment[KNOWN_SPEAKER_EDITOR_DECISION_FIELD] = decision
+    segment.pop(KNOWN_SPEAKER_DECISION_WITHDRAWN_FIELD, None)
+
+
+def segment_has_withdrawn_decision(segment: Mapping[str, object]) -> bool:
+    return segment.get(KNOWN_SPEAKER_DECISION_WITHDRAWN_FIELD) is True
 
 
 def raw_label_speakers(summary: Mapping[str, object], suggestions: list[dict]) -> dict[str, str | None]:

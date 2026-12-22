@@ -340,7 +340,11 @@ def validate_speaker_destination_times(transcript: Transcript, starts: set[int],
 def resolve_speaker_application(
     transcript: Transcript, suggestions: list[dict], *, smooth: bool
 ) -> tuple[dict[int, str], set[int]]:
-    """Resolve names and rejections by normalized start before any file writes."""
+    """Resolve names and passages to clear by normalized start before any file writes.
+
+    A passage is cleared when no name resolves for it and an editor rejected the
+    name or took an earlier decision back.
+    """
     podlove.validate_edit_times(transcript._load_transcript_json("podlove"))
     segments_by_start: dict[int, dict] = {}
     for segment in suggestions:
@@ -360,7 +364,9 @@ def resolve_speaker_application(
     for start_ms, segment, name in zip(starts, admitted, display_names):
         if name:
             names_by_start_ms[start_ms] = name
-        elif known_speakers.segment_has_reject_decision(segment):
+        elif known_speakers.segment_has_reject_decision(segment) or known_speakers.segment_has_withdrawn_decision(
+            segment
+        ):
             rejected_start_ms.add(start_ms)
     return names_by_start_ms, rejected_start_ms
 
@@ -390,7 +396,8 @@ def apply_known_speaker_suggestions(transcript: Transcript, *, smooth: bool = Tr
 
     Explicit per-segment editor decisions stored in the private sidecar
     take precedence over the confident/smoothed result. Rejected segments
-    clear any existing public speaker label for that start time.
+    clear any existing public speaker label for that start time. So do segments
+    whose decision was withdrawn, unless a name resolves for them without it.
 
     The raw Voxhelm metadata in the private ``speakers`` sidecar is
     preserved, so the raw per-segment candidates and uncertainty flags stay
@@ -433,7 +440,9 @@ def save_known_speaker_editor_decisions(
 
     Decisions are additive metadata on each segment. Raw Voxhelm fields
     such as ``speaker``, ``speaker_uncertain``, candidate lists, confidence,
-    margin, and raw diarization labels are never overwritten.
+    margin, and raw diarization labels are never overwritten. A withdrawn
+    decision leaves a marker, because applying is a separate step and has to
+    clear the name the decision may have published.
     """
     validate_editor_artifacts(transcript)
     expected = artifact_state(transcript)
@@ -456,11 +465,13 @@ def save_known_speaker_editor_decisions(
         if decision is None:
             if known_speakers.KNOWN_SPEAKER_EDITOR_DECISION_FIELD in segment:
                 del segment[known_speakers.KNOWN_SPEAKER_EDITOR_DECISION_FIELD]
+                if existing_decision is not None:  # an invalid entry never published a name
+                    segment[known_speakers.KNOWN_SPEAKER_DECISION_WITHDRAWN_FIELD] = True
                 changed += 1
             continue
         if existing_decision == decision:
             continue
-        segment[known_speakers.KNOWN_SPEAKER_EDITOR_DECISION_FIELD] = decision
+        known_speakers.set_editor_decision(segment, decision)
         changed += 1
     if not changed:
         return 0

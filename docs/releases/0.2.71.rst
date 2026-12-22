@@ -47,6 +47,11 @@ Upgrade actions
   reads each original from and writes the JPEG to the media storage, so run it
   where the storage is configured (see the fix below). Migration ``cast.0098``
   updates the help text for the podcast and episode explicit fields.
+- Speaker names whose decision was taken back before this release stay in the
+  published transcript, because the stored files do not tell them apart from
+  other names. *Passages to check* does not show the published name. If you took
+  decisions back, open the transcript's *Preview*, which does, and click a wrong
+  name there to choose ``No name`` or the right speaker.
 - The Voxhelm settings ``api_token_version`` value is now a SHA-256 HMAC. A
   settings page opened before the upgrade, or a programmatic client that kept an
   earlier value, gets the usual "reload settings" conflict when it replaces or
@@ -180,6 +185,12 @@ Security and hardening
 
 Fixes
 ~~~~~
+
+- Taking back a speaker decision for a passage (``As suggested``) also removes
+  the name from the published transcript: the Podlove, DOTe, Podcasting 2.0 and
+  WebVTT files, the transcript page and the player. The name stayed public while
+  the review listed the passage as undecided. A passage with a confident
+  suggestion gets the suggested name, as before.
 
 - Back or a browser restart no longer shows the blog index without header,
   navigation and styles after paging. The list page and its htmx fragment share
