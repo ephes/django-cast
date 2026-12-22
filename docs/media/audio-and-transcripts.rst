@@ -364,6 +364,12 @@ environment variables. Transcript generation
 status stays visible on both edit surfaces even when the configuration is
 later removed.
 
+"Generate again" transcribes the audio again under a new Voxhelm ``task_ref``;
+the old one would return the finished job with the text it already has. A retry
+after a failed attempt keeps the ``task_ref``: if the request to Voxhelm is the
+same as before, a job that is still running or has finished in the meantime is
+used instead of transcribing twice.
+
 The admin request now returns after the Voxhelm batch job has been submitted
 and a local completion task has been queued. Editors see local
 queued/running/succeeded/failed status on the same Episode and Audio edit

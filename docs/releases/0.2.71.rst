@@ -186,6 +186,12 @@ Fixes
   an HTTP 500. The feeds leave out characters that XML does not allow; stored
   posts do not change.
 
+- "Generate again" and the transcript endpoint of the editor API transcribe the
+  audio again. After a successful run Voxhelm got the same ``task_ref`` and
+  returned the old text, which still replaced manual corrections. A retry after
+  a failed run still picks up the job of that run if the request to Voxhelm is
+  the same.
+
 - A search without results keeps the active date, tag and category filters in
   the filter form. The form dropped a filter as soon as no post matched, so the
   next search ran without it. The filter is listed with a count of 0; the facet

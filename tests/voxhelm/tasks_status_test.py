@@ -1,4 +1,5 @@
 import io
+import re
 import sys
 from types import SimpleNamespace
 
@@ -297,7 +298,9 @@ def test_enqueue_audio_transcript_generation_requeues_inactive_generation_with_d
     assert result.generation.pk == generation.pk
     assert generation.task_ref == task_ref
     assert generation.voxhelm_job_id == "job-diarized"
-    service.submit_for_audio.assert_called_once_with(audio, task_ref=task_ref, episode=None)
+    service.submit_for_audio.assert_called_once()
+    submitted = service.submit_for_audio.call_args.kwargs["task_ref"]
+    assert re.fullmatch(rf"cast-audio-{audio.pk}-[0-9]{{20}}-diarized", submitted)
 
 
 @pytest.mark.django_db

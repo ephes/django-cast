@@ -1372,8 +1372,12 @@ permission for the episode, ``change`` permission for its podcast audio, and the
 ``202 Accepted`` with the status document below plus ``enqueued``:
 ``true`` when a new generation was queued, ``false`` when a generation for the
 audio is already queued or running (the request is idempotent while one is
-active). After a succeeded or failed generation, ``POST`` submits a new Voxhelm
-job built from the current draft, as in the admin. An ``interrupted``
+active). After a succeeded generation, ``POST`` submits a new Voxhelm job built
+from the current draft, as in the admin, under a new ``generation.task_ref``.
+After a failed one it keeps the ``task_ref``, so with an unchanged request
+(audio URL, model, language, speakers and their voice references) Voxhelm returns the job of that attempt if
+it is still running or has finished. A changed diarization mode or speaker count
+changes the ``task_ref`` suffix and starts a new job. An ``interrupted``
 generation (see below) whose Voxhelm job id is known is resumed instead: the
 existing job is completed again without a new submission, so it keeps the
 configuration it was submitted with (diarization, speaker count, known

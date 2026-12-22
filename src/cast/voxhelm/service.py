@@ -25,7 +25,7 @@ from ..file_replacement import StagedFileReplacementGroup, stage_file_replacemen
 from ..media_derivation import save_transcript_with_derivations
 from .client import TERMINAL_JOB_STATES, VoxhelmClient
 from .exceptions import VoxhelmError
-from .task_refs import resolve_audio_task_ref
+from .task_refs import build_audio_task_ref, resolve_audio_task_ref, strip_diarized_task_ref
 
 if TYPE_CHECKING:
     from cast.models.audio import Audio
@@ -697,6 +697,30 @@ def _consume_consent(generation: TranscriptGeneration, *, created: bool, consent
     generation.refresh_from_db(using=generation._state.db, fields=["attempt_id"])
 
 
+def _job_identity(generation: TranscriptGeneration) -> str:
+    """Return the ``task_ref``, without diarization suffix, to submit the next job under.
+
+    Voxhelm answers a repeated ``task_ref`` with the job it already has. That is
+    wanted after a failed or interrupted attempt, whose job may still finish.
+    Replacing a transcript needs a new identity, or the old text comes back. It is
+    derived from what gets replaced, so overlapping requests, and a retry after a
+    rolled back request, ask for the same job.
+    """
+    first_identity = build_audio_task_ref(generation.audio_id)
+    identity = strip_diarized_task_ref(generation.task_ref) or first_identity
+    if generation.status == TranscriptGeneration.Status.SUCCEEDED:
+        # Not the attempt_id: a checked confirmation changes it before the submission.
+        replaced_at = generation.completed_at or generation.updated_at
+        return f"{first_identity}-{replaced_at:%Y%m%d%H%M%S%f}"
+    if identity == first_identity:
+        # A new or failed row does not record that an earlier run, for example of
+        # ``generate_transcripts``, already used the first identity for this transcript.
+        transcript = Transcript.objects.using(generation._state.db).filter(audio_id=generation.audio_id).first()
+        if transcript is not None and transcript_complete(transcript):
+            return f"{first_identity}-{artifact_revision(transcript)[:8]}"
+    return identity
+
+
 def _enqueue_audio_transcript_generation(
     *,
     audio: Audio,
@@ -716,17 +740,18 @@ def _enqueue_audio_transcript_generation(
     service = VoxhelmTranscriptService(request_or_site=request_or_site)
     diarization_enabled = resolve_audio_diarization_enabled(audio, service.client)
     speaker_count = resolve_diarization_speaker_count(audio, episode=episode) if diarization_enabled else None
-    task_ref = resolve_audio_task_ref(
-        audio.pk,
-        diarization_enabled=diarization_enabled,
-        diarization_speaker_count=speaker_count,
-    )
     generation, created = TranscriptGeneration.objects.db_manager(audio._state.db).get_or_create(
         audio=audio,
-        defaults={"task_ref": task_ref},
+        defaults={"task_ref": build_audio_task_ref(audio.pk)},
     )
     if not created and generation.is_active:
         return TranscriptEnqueueResult(generation=generation, enqueued=False)
+    task_ref = resolve_audio_task_ref(
+        audio.pk,
+        task_ref=_job_identity(generation),
+        diarization_enabled=diarization_enabled,
+        diarization_speaker_count=speaker_count,
+    )
     _consume_consent(generation, created=created, consent=consent)
     # A stale QUEUED/RUNNING row was interrupted (for example by a worker
     # restart killed the completion task). When its Voxhelm job is known, resume
@@ -753,7 +778,28 @@ def _enqueue_audio_transcript_generation(
                 episode=episode,
             )
         except Exception as exc:
-            generation.mark_failed(str(exc))
+            now = timezone.now()
+            failure: dict[str, Any] = {
+                "status": TranscriptGeneration.Status.FAILED,
+                "error_message": str(exc),
+                "completed_at": now,
+                "updated_at": now,
+            }
+            if generation.task_ref != task_ref:
+                # Voxhelm may have accepted the job, so a retry has to ask for the same
+                # one. The other fields describe the job of the previous task_ref.
+                failure |= {
+                    "task_ref": task_ref,
+                    "voxhelm_job_id": "",
+                    "task_result_id": "",
+                    "source_url": "",
+                    "started_at": None,
+                }
+            # An overlapping request may have queued its submission in the meantime.
+            TranscriptGeneration.objects.using(generation._state.db).filter(
+                pk=generation.pk, attempt_id=generation.attempt_id
+            ).update(**failure)
+            generation.refresh_from_db(using=generation._state.db)
             raise
         generation.queue_submission(
             task_ref=submission.task_ref,

@@ -127,12 +127,6 @@ class TranscriptGeneration(models.Model):
         self.completed_at = timezone.now()
         self.save(update_fields=["status", "error_message", "completed_at", "updated_at"])
 
-    def mark_failed(self, message: str) -> None:
-        self.status = self.Status.FAILED
-        self.error_message = message
-        self.completed_at = timezone.now()
-        self.save(update_fields=["status", "error_message", "completed_at", "updated_at"])
-
     @property
     def activity_started_at(self) -> datetime:
         """Timestamp the staleness check measures from for an active row."""
