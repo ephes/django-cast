@@ -395,9 +395,6 @@ class MediaAdminViews:
         base_items = config.order_items(base_items)
         items: models.QuerySet[Any] | BaseSearchResults = base_items
 
-        form_class = cast(Any, config.get_form())
-        upload_form = form_class(prefix="media-chooser-upload", user=request.user)
-
         if "q" in request.GET or "p" in request.GET:
             search_form = NonEmptySearchForm(request.GET)
             if search_form.is_valid():
@@ -422,6 +419,13 @@ class MediaAdminViews:
         else:
             search_form = NonEmptySearchForm()
             _paginator, item_page = paginate(request, items, per_page=CHOOSER_PAGINATION)
+
+        # The collection form cannot be built for a user who may not add to any
+        # collection. The template leaves the upload tab out without a form.
+        upload_form = None
+        if config.permission_policy.user_has_permission(request.user, "add"):
+            form_class = cast(Any, config.get_form())
+            upload_form = form_class(prefix="media-chooser-upload", user=request.user)
 
         return render_modal_workflow(
             request,

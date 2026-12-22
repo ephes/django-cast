@@ -352,3 +352,54 @@ def test_existing_cross_collection_transcript_can_be_managed_with_audio_access(
     response = client.post(delete_url, {"confirmation": token})
     assert response.status_code == 302
     assert not Transcript.objects.filter(pk=transcript.pk).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("case", MEDIA_ADMIN_CASES)
+def test_chooser_without_add_permission_offers_items_but_no_upload(
+    client, case: MediaAdminCase, media_collections, media_owner
+):
+    permitted, _ = media_collections
+    item = case.create_item(user=media_owner, collection=permitted, title=f"allowed {case.namespace}")
+    codename = f"choose_{case.model._meta.model_name}"
+    user = create_limited_admin(model=case.model, collection=permitted, codenames=[codename])
+    if case.model is Transcript:
+        grant_audio_choose(user, permitted)
+    client.force_login(user)
+
+    chooser_response = client.get(media_admin_url(case, "chooser"))
+    page_response = client.get(media_admin_url(case, "chooser"), {"p": "1"})
+    search_response = client.get(media_admin_url(case, "chooser"), {"q": "allowed"})
+    chosen_response = client.get(media_admin_url(case, "chosen", item))
+
+    assert chooser_response.status_code == 200
+    chooser = chooser_response.json()
+    assert chooser["step"] == "chooser"
+    assert media_admin_url(case, "chosen", item) in chooser["html"]
+    assert "media-search" in chooser["html"]
+    assert "media-upload" not in chooser["html"]
+    assert media_admin_url(case, "chooser_upload") not in chooser["html"]
+    assert page_response.status_code == 200
+    assert item in page_response.context[case.context_key]
+    assert search_response.status_code == 200
+    assert chosen_response.status_code == 200
+    assert chosen_response.json()["result"]["id"] == item.pk
+
+    for method in (client.get, client.post):
+        assert method(media_admin_url(case, "chooser_upload")).status_code == 302
+    assert case.model.objects.count() == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("case", MEDIA_ADMIN_CASES)
+def test_chooser_with_add_permission_keeps_the_upload(client, case: MediaAdminCase, media_collections):
+    permitted, _ = media_collections
+    user = create_limited_admin(model=case.model, collection=permitted, codenames=media_admin_codenames(case))
+    if case.model is Transcript:
+        grant_audio_choose(user, permitted)
+    client.force_login(user)
+
+    response = client.get(media_admin_url(case, "chooser"))
+
+    assert response.status_code == 200
+    assert media_admin_url(case, "chooser_upload") in response.json()["html"]

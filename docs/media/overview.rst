@@ -541,6 +541,9 @@ If a saved Audio or Video ID no longer exists, the chooser opens empty so an
 editor can replace it while editing the rest of the page. Invalid IDs and database
 errors still propagate; this recovery does not grant access to media.
 
+The Audio, Video and Transcript choosers open with the "choose" permission alone.
+The upload tab appears only for users who may also add that media type.
+
 Search, collection, tag and pagination controls belong to their own modal, even
 when another editor or chooser has matching field IDs. The latest action wins:
 new input immediately invalidates previous results, including during the search

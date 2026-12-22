@@ -192,6 +192,10 @@ Security and hardening
 Fixes
 ~~~~~
 
+- The Audio, Video and Transcript choosers open for users who may choose media but
+  not add any. They failed with a server error. Such users can search and pick as
+  usual, and the upload tab is left out.
+
 - Taking back a speaker decision for a passage (``As suggested``) also removes
   the name from the published transcript: the Podlove, DOTe, Podcasting 2.0 and
   WebVTT files, the transcript page and the player. The name stayed public while
