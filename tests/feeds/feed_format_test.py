@@ -1,6 +1,7 @@
 """Format-specific subscriptions and current enclosure sizes use synthetic media."""
 
-from datetime import timedelta
+from datetime import time, timedelta
+from xml.etree import ElementTree
 
 import feedparser
 import pytest
@@ -9,7 +10,7 @@ from django.urls import reverse
 from wagtail.models import PageViewRestriction
 
 from cast import appsettings
-from cast.models import Audio
+from cast.models import Audio, ChapterMark, Contributor, EpisodeContributor
 from cast.models.repository import serialize_audio
 from tests.factories import EpisodeFactory
 
@@ -102,3 +103,35 @@ def test_size_derivation_reconciles_current_formats(episode, client, monkeypatch
     storage_size.reset_mock()
     assert audio.get_file_size("mp3") == len(b"unchanged")
     storage_size.assert_not_called()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "route", ["podcast_feed_rss", "podcast_feed_atom", "latest_entries_feed", "latest_entries_atom_feed"]
+)
+def test_control_characters_do_not_break_the_feed(client, episode, route):
+    podcast = episode.podcast
+    podcast.title = "Synthetic\x0bShow"
+    podcast.save()
+    episode.title = "Line\x0bbreak\x01 \ufffeend"
+    episode.body = [("overview", [("paragraph", "<p>Page\x0cbreak</p>")])]
+    episode.save()
+    ChapterMark.objects.create(audio=episode.podcast_audio, start=time(0, 0, 1), title="Chap\x02ter")
+    contributor = Contributor.objects.create(display_name="Sam\x0bSynthetic", slug="sam")
+    EpisodeContributor.objects.create(episode=episode, contributor=contributor, role="host")
+    kwargs = {"slug": podcast.slug}
+    if route.startswith("podcast"):
+        kwargs["audio_format"] = "m4a"
+
+    response = client.get(reverse(f"cast:{route}", kwargs=kwargs))
+
+    assert response.status_code == 200
+    ElementTree.fromstring(response.content)
+    feed = feedparser.parse(response.content)
+    assert not feed.bozo
+    assert feed.feed.title == "Synthetic Show"
+    assert feed.entries[0].title == "Line break end"
+    assert "Page break" in feed.entries[0].summary
+    if route.startswith("podcast"):
+        assert b'title="Chapter"' in response.content
+        assert b">Sam Synthetic</podcast:person>" in response.content

@@ -181,6 +181,11 @@ Security and hardening
 Fixes
 ~~~~~
 
+- A control character in the title, text or chapter title of one post, for
+  example a vertical tab pasted from a PDF, no longer turns the whole feed into
+  an HTTP 500. The feeds leave out characters that XML does not allow; stored
+  posts do not change.
+
 - A search without results keeps the active date, tag and category filters in
   the filter form. The form dropped a filter as soon as no post matched, so the
   next search ran without it. The filter is listed with a count of 0; the facet

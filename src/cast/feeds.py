@@ -34,6 +34,7 @@ from cast.site_lookup import get_site_specific_unrestricted_page_or_404
 from .blog_index import public_posts
 from .models import Audio, Blog, Episode, EpisodeContributor, ItunesArtWork, Podcast, Post
 from .models.audio import format_chapter_start
+from .models.index_pages import INVALID_XML_TEXT
 from .models.repository import FeedContext, limit_blog_feed_posts
 from .models.theme import get_default_template_base_dir
 
@@ -302,6 +303,37 @@ def etag_conditional_feed(view: Callable[..., HttpResponseBase]) -> Callable[...
     return wrapped
 
 
+def _xml_text(value: object) -> str:
+    """Drop the characters XML 1.0 forbids; ones that separate words, such as a vertical tab, become a space."""
+    return INVALID_XML_TEXT.sub(lambda match: " " if match[0].isspace() else "", str(value))
+
+
+class FeedXMLGenerator(SimplerXMLGenerator):
+    """XML writer that keeps one stored control character from breaking the whole feed."""
+
+    def characters(self, content: str) -> None:
+        super().characters(_xml_text(content))
+
+    def startElement(self, name: str, attrs: Any) -> None:
+        super().startElement(name, cast(Any, {key: _xml_text(value) for key, value in attrs.items()}))
+
+
+class RssFeed(Rss201rev2Feed):
+    """RSS feed generator that writes through ``FeedXMLGenerator``."""
+
+    def write(self, outfile: Any, encoding: str) -> None:
+        # Same as RssFeed.write() in Django, which does not let us choose the handler.
+        handler = FeedXMLGenerator(outfile, encoding, short_empty_elements=True)
+        handler.startDocument()
+        self.add_stylesheets(handler)
+        handler.startElement("rss", self.rss_attributes())
+        handler.startElement("channel", self.root_attributes())
+        self.add_root_elements(handler)
+        self.write_items(handler)
+        self.endChannelElement(handler)
+        handler.endElement("rss")
+
+
 class AtomStylesheetsMixin:
     """Atom feed generator mixin that supports XSL stylesheets."""
 
@@ -318,7 +350,7 @@ class AtomStylesheetsMixin:
         # Atom1Feed.write() does not call add_stylesheets() like Rss201rev2Feed does,
         # so we override write() below to inject stylesheet processing instructions.
         atom_feed = cast(Atom1Feed, self)
-        handler = SimplerXMLGenerator(outfile, encoding, short_empty_elements=True)
+        handler = FeedXMLGenerator(outfile, encoding, short_empty_elements=True)
         handler.startDocument()
         self.add_stylesheets(handler)
         handler.startElement("feed", cast(Any, atom_feed.root_attributes()))
@@ -333,6 +365,7 @@ class AtomFeedWithStylesheets(AtomStylesheetsMixin, Atom1Feed):
 
 class LatestEntriesFeed(RepositoryMixin):
     stylesheets = _feed_stylesheets
+    feed_type: type[SyndicationFeed] = RssFeed
     item_guid_is_permalink = False
     object: Blog
     request: HtmxHttpRequest
@@ -562,7 +595,7 @@ class AtomITunesFeedGenerator(PodcastIndexElements, AtomStylesheetsMixin, Atom1F
         return atom_attrs
 
 
-class RssITunesFeedGenerator(PodcastIndexElements, Rss201rev2Feed):
+class RssITunesFeedGenerator(PodcastIndexElements, RssFeed):
     def add_root_elements(self, handler: SimplerXMLGenerator) -> None:
         # Django's RSS generator always emits lastBuildDate, using the wall clock
         # for an empty feed. RSS allows the date to be omitted.

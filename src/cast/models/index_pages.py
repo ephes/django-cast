@@ -326,11 +326,11 @@ class Blog(Page):
         return apply_blog_robots_header(super().serve(request, *args, **kwargs), self)
 
 
-_INVALID_XML_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+INVALID_XML_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 
 
 def _valid_category_label(label: object) -> bool:
-    return isinstance(label, str) and bool(label.strip()) and _INVALID_XML_TEXT.search(label) is None
+    return isinstance(label, str) and bool(label.strip()) and INVALID_XML_TEXT.search(label) is None
 
 
 def _normalize_itunes_categories(categories: dict[str, Any]) -> dict[str, list[str]]:

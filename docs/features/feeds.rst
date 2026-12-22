@@ -429,7 +429,9 @@ Common Issues
 -------------
 
 1. **Missing Enclosures**: Ensure episodes have ``podcast_audio`` set
-2. **Invalid Characters**: Check for special characters in titles/descriptions
+2. **Invalid Characters**: Control characters that XML does not allow are removed
+   from all feed texts and attributes; one that separates words, such as a
+   vertical tab, becomes a space. The stored content does not change
 3. **Large Feed Size**: Feeds include the complete eligible archive unless
    ``CAST_BLOG_FEED_ITEM_LIMIT`` limits the blog feeds; podcast feeds have no item
    limit. Serve feeds compressed (for example gzip or brotli at the reverse
