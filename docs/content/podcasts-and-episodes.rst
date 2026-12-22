@@ -20,8 +20,10 @@ Itunes Artwork
 --------------
 The image that will be used in the podcast feed as the iTunes artwork. Upload
 a square image of 1400 to 3000 pixels in any format Pillow reads; the feeds
-publish a square JPEG made from it, as Apple Podcasts requires (see
-:doc:`/features/feeds`).
+publish a square JPEG made from it, as Apple Podcasts requires. If the image is
+a square WebP, PNG or AVIF with transparent areas, the feeds offer it in
+addition, for apps that show it on their own light or dark background (see
+:doc:`/features/feeds`). Make sure such a logo is legible on both.
 
 Automatic Episode Numbering
 ---------------------------

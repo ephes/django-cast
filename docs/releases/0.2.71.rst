@@ -52,7 +52,16 @@ Upgrade actions
   Earlier releases run with the migrated schema, so going back does not need the
   migration reversed. Give every audio and video a user again first: earlier
   releases fail with a server error when someone opens one without a user in the
-  admin, and reversing the migration fails too.
+  admin, and reversing the migration fails too. Podcast artwork is another
+  exception: the feeds of earlier releases keep serving it, but uploading new
+  iTunes artwork fails with a database error, because they do not fill the
+  columns of ``cast.0097`` and ``cast.0100``. To upload artwork there,
+  reverse the migrations with ``python manage.py migrate cast 0096`` before you
+  install the earlier release, which does not know them. ``cast.0100`` adds
+  ``ItunesArtWork.feed_transparent_image`` and stores a copy of existing
+  transparent podcast artwork for the feeds. Like ``cast.0097`` it reads from
+  and writes to the media storage. Feeds that are already cached offer the copy
+  once their cache entry has expired.
 - Speaker names whose decision was taken back before this release stay in the
   published transcript, because the stored files do not tell them apart from
   other names. *Passages to check* does not show the published name. If you took
@@ -65,6 +74,13 @@ Upgrade actions
 
 Features
 ~~~~~~~~
+
+- Podcast feeds offer transparent artwork to apps that show it on their own
+  light or dark background. If the uploaded iTunes artwork is a square WebP, PNG
+  or AVIF (at most 3000 pixels per side and 5 MiB) with transparent areas, RSS
+  and Atom podcast feeds link an unchanged copy as ``podcast:image`` with
+  ``purpose="artwork"``. ``itunes:image`` and ``<image><url>`` stay the JPEG
+  that Apple Podcasts requires (:doc:`/features/feeds`).
 
 - Editors with ``cast.add_contributor`` and, for scoped tokens, ``write`` can
   create a contributor with an optional website link via

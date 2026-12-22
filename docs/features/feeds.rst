@@ -138,6 +138,25 @@ Additional metadata for podcast feeds:
   original with the other's JPEG; saving the artwork again repairs it. RSS
   and Atom resolve relative storage URLs against the feed request and retain
   absolute artwork URLs from external storage.
+- **Transparent Artwork**: An app with a dark mode shows the white areas of the
+  JPEG as a white tile. When the uploaded original has transparent areas, RSS
+  and Atom podcast feeds therefore offer it as well, for apps that support the
+  Podcasting 2.0 tag `podcast:image
+  <https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/tags/image.md>`_::
+
+      <podcast:image href="https://…/logo-0997c5579be4.webp" purpose="artwork"
+                     type="image/webp" aspect-ratio="1/1" width="3000" alt="My Podcast"/>
+
+  ``itunes:image`` and ``<image><url>`` stay the JPEG, so Apple Podcasts and
+  apps without support for the tag see no difference. The original has to be a
+  square WebP, PNG or AVIF of at most 3000 pixels per side and 5 MiB with at
+  least one transparent pixel; ``type`` follows from the file's content, not
+  its name. Other originals add no tag. The feeds link an unchanged copy
+  that is made when the artwork is saved, is named after its content and is
+  recorded in the ``feed_transparent_image`` field. A replaced original thus
+  gets a new URL even on a storage that keeps the file name, and apps and CDNs
+  do not go on showing the old cover. Migration ``cast.0100`` makes the copy for
+  existing artwork; ``media_stale`` treats it like the JPEG.
 - **iTunes Subtitle**: From the blog's subtitle field
 - **iTunes Categories**: Leave blank or enter a JSON object such as
   ``{"Technology": ["Gadgets"], "Arts": []}``. Category and subcategory names

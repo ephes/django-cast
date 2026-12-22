@@ -116,7 +116,7 @@ def test_replacing_a_deferred_instance_stores_the_new_jpeg(media_root):
 
 @pytest.mark.parametrize(
     ("update_fields", "renders", "width"),
-    [(["original"], 1, 4), (["modified"], 0, 4), (iter(["original_width", "original"]), 1, 99)],
+    [(["original"], 1, 99), (["modified"], 0, 4)],
 )
 def test_partial_saves_render_only_for_the_original(media_root, mocker, update_fields, renders, width):
     artwork = _artwork(4, 4)
@@ -128,7 +128,16 @@ def test_partial_saves_render_only_for_the_original(media_root, mocker, update_f
     assert render.call_count == renders
     reloaded = _reloaded(artwork)
     assert reloaded.feed_image.name == artwork.feed_image.name != ""
-    assert reloaded.original_width == width  # a one-shot iterable still saves every field
+    assert reloaded.original_width == width  # the dimensions are saved with the original
+
+
+def test_partial_save_accepts_a_one_shot_iterable():
+    artwork = _artwork(4, 4)
+    created = artwork.created = artwork.created - timedelta(days=1)
+
+    artwork.save(update_fields=iter(["original", "created"]))
+
+    assert _reloaded(artwork).created == created
 
 
 def test_feed_image_name_fits_the_field_for_long_original_names(media_root):

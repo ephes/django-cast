@@ -395,12 +395,18 @@ Podcast artwork storage for iTunes requirements.
         original_height = PositiveIntegerField()
         original_width = PositiveIntegerField()
         feed_image = FileField(upload_to='cast_images/itunes_artwork/feed', blank=True)
+        feed_transparent_image = FileField(upload_to='cast_images/itunes_artwork/feed', blank=True)
 
 ``feed_image`` is the square JPEG that podcast feeds publish. It is not
 editable: every save that may change ``original`` (a plain ``save()`` or
 ``update_fields`` naming ``original``) renders it before the row is written.
 ``get_feed_image_url()`` returns its URL, or the original's when no JPEG could
 be made. As a file field it counts as referenced for ``media_stale``.
+
+``feed_transparent_image`` is an unchanged copy of a transparent original that
+the feeds offer as ``podcast:image`` in addition to the JPEG, or empty when the
+original does not qualify (see :doc:`/features/feeds`). It is written together
+with ``feed_image``; ``feed_transparent_image_mime_type`` is its MIME type.
 
 **************************
 Content Enhancement Models

@@ -402,14 +402,15 @@ class ITunesElements(SyndicationFeed):
         if args or kwargs:
             super().__init__(*args, **kwargs)
 
+    def _artwork_url(self, url: str) -> str:
+        return self.request.build_absolute_uri(url) if hasattr(self, "request") else url
+
     def add_artwork(self, podcast: Podcast, handler: SimplerXMLGenerator) -> None:
         if podcast.itunes_artwork is None:
             return
 
         haqe = handler.addQuickElement
-        itunes_artwork_url = cast(ItunesArtWork, podcast.itunes_artwork).get_feed_image_url()
-        if hasattr(self, "request"):
-            itunes_artwork_url = self.request.build_absolute_uri(itunes_artwork_url)
+        itunes_artwork_url = self._artwork_url(cast(ItunesArtWork, podcast.itunes_artwork).get_feed_image_url())
         handler.addQuickElement("itunes:image", attrs={"href": itunes_artwork_url})
         handler.startElement("image", cast(Any, {}))
         haqe("url", itunes_artwork_url)
@@ -514,6 +515,22 @@ class PodcastIndexElements(ITunesElements):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         if args or kwargs:
             super().__init__(*args, **kwargs)
+
+    def add_artwork(self, podcast: Podcast, handler: SimplerXMLGenerator) -> None:
+        """Offer transparent artwork to apps that support it, after the opaque standard artwork."""
+        super().add_artwork(podcast, handler)
+        artwork = cast(ItunesArtWork | None, podcast.itunes_artwork)
+        if artwork is None or not artwork.feed_transparent_image:
+            return
+        attrs = {
+            "href": self._artwork_url(artwork.feed_transparent_image.url),
+            "purpose": "artwork",
+            "type": artwork.feed_transparent_image_mime_type,
+            "aspect-ratio": "1/1",
+            "width": str(artwork.original_width),  # Django reads a missing width from the file
+            "alt": self.feed["title"],
+        }
+        handler.addQuickElement("podcast:image", attrs=attrs)
 
     def add_item_elements(self, handler: SimplerXMLGenerator, item: dict[str, Any]) -> None:
         """Add additional elements to the post object"""

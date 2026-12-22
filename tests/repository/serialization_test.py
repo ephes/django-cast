@@ -232,6 +232,7 @@ def test_serialize_deserialize_blog_roundtrip_podcast(podcast_with_artwork):
     podcast_with_artwork.explicit = 2
     podcast_with_artwork.itunes_type = Podcast.ItunesType.SERIAL
     podcast_with_artwork.subtitle = "Test subtitle"
+    podcast_with_artwork.itunes_artwork.feed_transparent_image = "cast_images/itunes_artwork/feed/logo.webp"
     podcast_with_artwork.save(update_fields=["itunes_categories", "keywords", "explicit", "itunes_type", "subtitle"])
 
     data = serialize_blog(podcast_with_artwork)
@@ -248,6 +249,7 @@ def test_serialize_deserialize_blog_roundtrip_podcast(podcast_with_artwork):
     assert rebuilt.itunes_artwork is not None
     assert rebuilt.itunes_artwork.original.name == podcast_with_artwork.itunes_artwork.original.name
     assert rebuilt.itunes_artwork.feed_image.name == podcast_with_artwork.itunes_artwork.feed_image.name != ""
+    assert rebuilt.itunes_artwork.feed_transparent_image.name == "cast_images/itunes_artwork/feed/logo.webp"
 
     # no choices found
     choices = get_facet_choices({}, "foobar")
