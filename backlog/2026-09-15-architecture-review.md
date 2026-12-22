@@ -213,6 +213,8 @@ commits paid for twice.
   `_create_draft`/`_patch_draft` template methods with one `_apply_type_specific_fields` hook (or
   `api/editor/services.py` with thin adapters), `_serialize` moved to an output serializer. Keep the ordering:
   Episode create applies metadata before the atomic block, patch after the base fields.
+  Fix note (2026-12-22, fixed): posts and episodes share one draft create and update workflow in
+  `api/editor/views.py`.
 - **V4. Legacy and editor API generations are mutually dependent and render scope errors differently** (medium,
   coupling, prior M4) — `api/views.py:111`. `cast.api.views` imports `HasEditorScope` and the editor media policies
   while `api/editor/media.py:29` imports `StandardResultsSetPagination` back: a legacy→editor→legacy cycle papered
@@ -223,6 +225,8 @@ commits paid for twice.
   tests. `insufficient_scope` is documented only for the editor API (`api.rst:1185`), so this is an undocumented
   inconsistency rather than a broken contract — still worth fixing because `api.rst:64-66` promises the editor
   envelope for legacy upload validation errors.
+  Fix note (2026-12-22, partial): the editor API no longer imports the legacy views; pagination lives in
+  `api/pagination.py`. The differing scope errors stay, because the body would change for clients.
 - **V5. Collection permission policies are instantiated ad hoc in nine places** (medium, duplication) —
   `api/editor/body.py:53`. `media_permissions.py` holds only audio and transcript; video/audio policies are built in
   `forms.py:99`, `wagtail_hooks.py:61,81`, `body.py:53,72` (per call), `api/editor/media.py:35-36`,
@@ -231,6 +235,7 @@ commits paid for twice.
   AST guard failing on any `CollectionOwnershipPermissionPolicy(` outside it. `body.py` uses function-local imports
   to dodge cycles and `media_permissions` imports `.models` at module level, so check the new import against the
   cycle test.
+  Fix note (2026-12-22, fixed): the policies are built only in `media_permissions.py`.
 - **V6. Feed querysets and their stale-blog FIXME are duplicated** (medium, duplication, prior M5) — `feeds.py:101`.
   `RepositoryMixin.get_repository` (99-119) and `FeedContext.data_for_feed_cachable` (`contexts.py:253-268`) hold the
   same two querysets verbatim, including the same `refresh_from_db()` FIXME in two wordings; the base queryset exists
@@ -238,6 +243,8 @@ commits paid for twice.
   and `published_episodes(podcast)` in `blog_index.py` used by all four sites, then one
   `FeedContext.create_for_request(...)`, resolving the FIXME once. The import-cycle test requires `blog_index.py` to
   import before `django.setup()`, so keep the new `Episode` import function-local.
+  Fix note (2026-12-22, fixed): both repository modes use `feed_posts` and `reload_feed_page` in
+  `models/repository/contexts.py`, and the default mode answers 404 too when the page is deleted meanwhile.
 - **V7. `feeds.py` carries dead guards, never-called hooks and a test-only injection path** (low, architecture, prior
   M5) — `feeds.py:325`. B1 made `Blog.last_build_date` unable to raise `IndexError`; `itunes_categories` (498) and
   `item_keywords` (516) are not Django `Feed` hook names and have no callers; two methods are pure pass-throughs; and
@@ -245,6 +252,8 @@ commits paid for twice.
   of dangerous", on the production path. Direction: delete the guard, the non-hooks and the pass-throughs, move the
   injection to a test-only subclass. `test_itunes_elements_add_root_elements_index_error` must be deleted with the
   guard, and `repository=` appears ~10 times in `feed_test.py` while production passes only `None`.
+  Fix note (2026-12-22, partial): the dead guard, the pass-throughs and commented-out code are gone. The two methods
+  that are no `Feed` hooks and the `repository=` argument stay, as sites subclass these feeds.
 - **V8. Styleguide view seeds the database and fetches remote media on GET** (medium, architecture, prior M6) —
   `views/styleguide.py:279`. Dev-only (404 unless `CAST_ENABLE_DEV_TOOLS`, guard at 189-191) but shipped and wired
   unconditionally in `urls.py:68`; every GET creates a user, a `Site` if none exists, blog/podcast/posts/comments,
@@ -252,6 +261,8 @@ commits paid for twice.
   ~300 are scrapers, ~200 fetchers, ~500 seeders, ~100 the actual view. Direction: split into
   `cast/styleguide/{seed,remote,context}.py`, expose seeding as a `cast_styleguide_seed` command, make the view
   read-only — keeping the `cast/{theme}/styleguide/index.html` and `sections.html` contracts for the theme repos.
+  Fix note (2026-12-22, partial): scraping, remote media, themes, seeding and context live in the `cast.styleguide`
+  package and both commands use it. The staff-only view still seeds on GET.
 - **V9. Facet filtering and counting are implemented three times** (medium, duplication) —
   `modal_facet_counts.py:141`. `_apply_selection` re-implements the three `*FacetFilter.filter` methods,
   `_fetch_date_counts` the `TruncMonth` aggregation, `_fetch_*_counts`/`_fetch_*_universe`
@@ -259,6 +270,8 @@ commits paid for twice.
   transform. Direction: `cast/facets.py` with `apply_facet`, `date_counts`, `slug_counts`, `facet_options`, called
   from all three. Treat "decide once on `distinct=True`" as hygiene, not an observed bug: with single-value filters
   and the `post__in` subquery, duplicates are unlikely in practice.
+  Fix note (2026-12-22, fixed): `cast.filters` has one filter and one count per facet; the filter form, the facet
+  counts API and the modal use them.
 - **V10. Public transcript payload pipeline copied five times with inconsistent errors** (medium, bug) —
   `views/transcript.py:566`. `podlove_transcript_json` opens the file outside its `try`, so a missing storage file
   raises `FileNotFoundError` → 500 while `podcastindex_transcript_json` 404s the identical case and
@@ -275,6 +288,8 @@ commits paid for twice.
   per format. Still open and deliberately deferred: the `cast/transcripts/public_payloads.py` consolidation with
   typed `TranscriptArtifactUnavailable`/`TranscriptArtifactInvalid` shared by `_render_transcript_html` and
   `AudioPodloveSerializer._load_podlove_data`.
+  Fix note (2026-12-22, fixed): `transcripts/public.py` is the one read, map and sanitize path; the public views moved
+  to `views/transcript_public.py`.
 - **V11. Comment posting is duplicated across the AJAX and stock-override views with two parent validators** (medium,
   duplication) — `comments/views.py:343`. `post_comment_ajax` (41-112) and `post_comment` (324-370) each implement
   authenticated name/email fill (already drifted: `username` vs `get_username()`), target resolution,
@@ -283,6 +298,8 @@ commits paid for twice.
   last two security fixes patched both. Direction: one `submit_comment(request, data, using, *, is_preview)` in
   `comments/services.py` returning a saved comment or a typed rejection with a single `_parent_matches` validator —
   preserving the delegation to django_comments' stock view when there is no parent or the form has errors/preview.
+  Fix note (2026-12-22, fixed): both post views share author defaults, admission, moderation, the parent check and
+  saving.
 - **V12. `forms.py` is a grab-bag and `SpeakerContributorMappingForm.save` orchestrates domain rules** (low,
   architecture, prior M9) — `forms.py:494`. The 699-line module mixes collection-member model forms, chapter-mark
   parsing, three dynamic speaker forms, the admin search form and the theme selector, and `save` (494-533) decides
@@ -291,6 +308,8 @@ commits paid for twice.
   `forms/{media,transcript,misc}.py`, keeping `cast.forms` re-exporting `AudioForm`, `get_video_form`,
   `TranscriptForm`, `NonEmptySearchForm` and `SelectThemeForm` (imported by `views/media.py`, `api/editor/media.py`,
   possibly theme repos).
+  Fix note (2026-12-22, partial): `record_speaker_mapping_decisions` in `transcripts/services.py` holds the state
+  rules. The module is not split; the forms change independently of each other.
 - **V-extra. Admin audio replacement never re-probes duration** (medium, bug) — `media_derivation.py:102` calls
   `create_duration` only when `duration is None`, `AudioForm` never resets it on a changed file, and no
   `.duration = None` exists in `src/cast`, so feeds and the podlove player keep the old file's duration while cached
@@ -391,6 +410,9 @@ documented in tiers that match the code. The remaining problems are concentrated
   Fix note (partial, 2026-10-13): HTMX theme selection now uses Django
   ordered template fallback to the plain selector. The broader resolver
   consolidation remains open.
+  Fix note (2026-12-22, fixed for the views): `optional_theme_templates` in `models/theme.py` serves the feed,
+  gallery, transcript and theme views. Blocks and error views fall back to other templates than `plain` and keep their
+  own code.
 - **X6. Dev tooling still ships and is imported by every deployment** (medium, architecture, prior M6) —
   `devdata.py:8`. `urls.py:14` imports `views.styleguide` unconditionally and that module (1595 lines, the largest in
   the wheel) imports `cast.devdata` at module level, so every production URLconf load pulls in fixture factories;
@@ -400,6 +422,8 @@ documented in tiers that match the code. The remaining problems are concentrated
   `dev_tools_enabled()`, a small `build_internal_request()`, parameters instead of settings mutation, `runner.py`
   moved to `tests/` (updating `TEST_RUNNER`, dropping the coverage omit). The `AUTH_USER_MODEL` breakage is confined
   to actually using the styleguide/`ensure_reference_site`, not URLconf load.
+  Fix note (2026-12-22, partial): the commands no longer import the view. The URLconf still loads the styleguide in
+  production, about 7 ms.
 - **X7. Three settings accessors still live outside `CAST_SETTING_REGISTRY`** (low, architecture, prior M2) —
   `voxhelm/client.py:137`. The nine `CAST_VOXHELM_*` settings keep inline defaults in `from_settings` and
   `voxhelm/settings.py`, absent from the registry, the `TYPE_CHECKING` stubs and `check_cast_setting_types`;

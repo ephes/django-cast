@@ -2,7 +2,7 @@
 
 Date: 2026-12-22, written against `develop` at `5b609cfe`.
 
-Status: in progress; the table below says which steps are done.
+Status: done; every step below is implemented. "Why it stops here" names what is left.
 
 This plan takes up the structural findings of
 [backlog/2026-09-15-architecture-review.md](../../backlog/2026-09-15-architecture-review.md) that were still open
@@ -58,3 +58,17 @@ Most valuable first: code that changes often and where a missed copy is a defect
   or call these, and the current code causes few changes.
 - **Open owner decisions** (what happens to media when a user is deleted, public speaker names after withdrawal or
   rename, voice samples after an audio swap): not anticipated here.
+
+## Why it stops here
+
+What remains is either cohesive already or would only move code:
+
+- `management/commands/storage_backend.py` (614 lines, changed often) is one responsibility, publishing media files
+  safely between two storages. It sits oddly among the commands, but moving it changes no reason to touch it.
+- `models/pages.py`, `transcripts/glossary.py` and `transcripts/corrections.py` are long, not mixed. What could leave
+  the page models (D2, D3) is API for themes and sites.
+- `views/transcript.py` now holds only the transcript admin. Its edit view dispatches five form actions, one function
+  each.
+
+The next step with a clear gain is the decision on `CAST_REPOSITORY` (D5): without the second repository mode, the
+`create_from_*` pairs and the serialize/deserialize round trip could go.
