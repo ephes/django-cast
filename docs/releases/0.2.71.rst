@@ -187,6 +187,16 @@ Fixes
   ``cast.renditions.get_image_format_by_name`` returns ``None`` for such a file
   name instead of raising ``ValueError``.
 
+- Deleting a contributor, or one of their links, that only a draft or an older
+  revision of an episode mentions no longer makes that revision unusable.
+  Editing, previewing, reverting and ``publish_scheduled`` failed with an error;
+  the failed command also left other scheduled pages unpublished. The revision
+  now loads without the deleted contributor or link.
+
+- Removing a contributor link that an episode uses shows an error in the
+  contributor form that names the episodes, instead of an HTTP 500 that lost
+  the other changes.
+
 - Previews, publication, ``sync_renditions`` and image blocks rendered outside
   the prefetched data open each original at most once while they create its
   missing renditions. Wagtail opens the original again for every rendition, so

@@ -8,9 +8,10 @@ from django.core.files.storage import Storage
 from django.db import models, router, transaction
 from django.http import HttpRequest
 from django.urls import reverse_lazy
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _
 from modelcluster.fields import ParentalKey
-from modelcluster.models import ClusterableModel
+from modelcluster.models import ClusterableModel, model_from_serializable_data
+from wagtail.admin.forms import WagtailAdminModelForm
 from wagtail.admin.panels import FieldPanel, InlinePanel, MultiFieldPanel, TitleFieldPanel
 from wagtail.admin.widgets import SlugInput
 from wagtail.models import Orderable
@@ -458,6 +459,24 @@ class EpisodeContributor(Orderable):
     def __str__(self) -> str:
         return f"{self.contributor.display_name} ({self.get_role_display()})"
 
+    @classmethod
+    def from_serializable_data(
+        cls, data: dict[str, Any], check_fks: bool = True, strict_fks: bool = False
+    ) -> "EpisodeContributor | None":
+        """Load an assignment from a page revision.
+
+        PROTECT only covers database rows, so a contributor or link that only
+        revisions mention can be deleted. modelcluster refuses to load a dangling
+        PROTECT reference; drop the assignment or clear its link instead.
+        """
+        if check_fks:
+            if not Contributor.objects.filter(pk=data["contributor"]).exists():
+                return None
+            link_id = data.get("link")
+            if link_id is not None and not ContributorLink.objects.filter(pk=link_id).exists():
+                data = {**data, "link": None}
+        return model_from_serializable_data(cls, data, check_fks=check_fks, strict_fks=strict_fks)
+
     def clean(self) -> None:
         super().clean()
         link = self.link
@@ -490,3 +509,39 @@ class EpisodeContributor(Orderable):
 
     def get_avatar_rendition_url(self, request: HttpRequest | None = None) -> str:
         return self.contributor.get_avatar_rendition_url(request)
+
+
+class ContributorForm(WagtailAdminModelForm):
+    """Refuse to remove a link that saved episodes still use."""
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        links = self.formsets.get("links")
+        if links is None or not links.is_valid():
+            return cleaned_data
+        for link_form in links.deleted_forms:
+            if link_form.instance.pk is None:
+                continue
+            assignments = EpisodeContributor.objects.filter(link_id=link_form.instance.pk).select_related("episode")
+            titles = {
+                assignment.episode_id: (
+                    assignment.episode.title
+                    if assignment.episode.permissions_for_user(self.for_user).can_edit()
+                    else gettext("an episode you cannot edit")
+                )
+                for assignment in assignments
+            }
+            if not titles:
+                continue
+            self.add_error(
+                None,
+                _("The link %(url)s was kept because these episodes use it: %(episodes)s. Remove it there first.")
+                % {"url": link_form.instance.url, "episodes": ", ".join(titles.values())},
+            )
+            # Show the link again, so that the other changes can be saved without removing it.
+            link_form.data = link_form.data.copy()
+            link_form.data[link_form.add_prefix("DELETE")] = ""
+        return cleaned_data
+
+
+Contributor.base_form_class = ContributorForm

@@ -187,7 +187,14 @@ The same contributor may appear on an episode under more than one role (for
 example as both **Host** and **Guest**), but a given (contributor, role) pair
 can only be assigned once per episode. Episode assignments may reference one of
 the contributor's existing links; links that are in use cannot be deleted or
-moved to another contributor until those assignments are updated.
+moved to another contributor until those assignments are updated. Removing such
+a link in the contributor form shows an error that names the episodes and keeps
+the other changes in the form.
+
+This protection covers saved episodes, not assignments that exist only in a
+draft or an older revision. If the contributor is deleted, such a revision loads
+without the assignment; if only the link is deleted, the assignment loads
+without a link.
 
 Public episode templates receive ``episode_contributors`` in context. The
 built-in themes render those assignments on episode detail pages. Custom themes

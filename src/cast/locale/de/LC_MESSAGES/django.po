@@ -689,6 +689,19 @@ msgstr ""
 msgid "The selected link must belong to the selected contributor."
 msgstr ""
 
+#: models/contributors.py
+msgid "an episode you cannot edit"
+msgstr "eine Episode, die du nicht bearbeiten darfst"
+
+#: models/contributors.py
+#, python-format
+msgid ""
+"The link %(url)s was kept because these episodes use it: %(episodes)s. "
+"Remove it there first."
+msgstr ""
+"Der Link %(url)s wurde behalten, weil diese Episoden ihn verwenden: "
+"%(episodes)s. Entferne ihn zuerst dort."
+
 #: models/index_pages.py
 msgid "Podcast this season belongs to."
 msgstr ""
