@@ -181,12 +181,20 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Replacing the file of an image in the Wagtail admin no longer leaves it empty
+  in the posts that use it until ``sync_renditions`` runs or the post is
+  published again. Saving the image queues a task that creates the missing
+  renditions, and until they exist a post shows the original, unless it
+  has a format django-cast has no renditions for, such as GIF. The task runs on
+  the backend named by the new ``CAST_RENDITION_TASK_BACKEND`` setting. With the default, an immediate backend, saving takes as long as
+  creating the renditions; a site with a database worker can name that backend
+  instead (:ref:`cast_rendition_task_backend`). ``cast.E015`` reports an unknown
+  name. For images that are already empty, run ``sync_renditions`` once.
+
 - An image in GIF format, or in another format django-cast has no renditions
   for, no longer breaks the post, the blog index, the feed, the preview and
   ``sync_renditions`` with ``Image format gif not supported``. It is shown as a
-  still image in the ``CAST_IMAGE_FORMATS``. If an image of a live post was
-  replaced by a GIF, run ``sync_renditions`` or publish the post again to create
-  its renditions, as after replacing any other image.
+  still image in the ``CAST_IMAGE_FORMATS``.
   ``cast.renditions.get_image_format_by_name`` returns ``None`` for such a file
   name instead of raising ``ValueError``.
 

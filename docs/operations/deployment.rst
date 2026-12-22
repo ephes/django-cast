@@ -64,6 +64,9 @@ combination compatible with ``django-tasks-db`` 0.12. Wagtail 7.0 LTS uses
 
     python manage.py db_worker --backend cast_transcripts --worker-id homepage-transcripts
 
+The same worker can create the renditions of replaced images, so that saving an
+image does not wait for them (:ref:`cast_rendition_task_backend`).
+
 Use a distinct ``--worker-id`` per deployed site, for example
 ``python-podcast-transcripts`` for a second site sharing the same codebase.
 The default task backend should remain immediate; only the

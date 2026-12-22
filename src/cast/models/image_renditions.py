@@ -26,6 +26,10 @@ if TYPE_CHECKING:
     from cast.models import Post
 
 
+class ImageReplacedError(RuntimeError):
+    """The file of an image was replaced while its renditions were generated."""
+
+
 class RenditionCacheInvalidationError(RuntimeError):
     """The writer committed, but this image still needs cache invalidation."""
 
@@ -279,8 +283,15 @@ def create_missing_renditions_for_images(
     *,
     using: str | None = None,
     strict_cache_invalidation: bool = False,
+    inventoried: Image | None = None,
 ) -> None:
-    """Create required renditions on the source database without shared cache collisions."""
+    """Create required renditions on the source database without shared cache collisions.
+
+    ``inventoried`` is the image instance the missing renditions were computed from.
+    If its file was replaced since then, the new renditions are discarded, because
+    the replacement queues its own. That check locks the image row until the
+    transaction ends.
+    """
     using = using or router.db_for_write(Image)
     images = Image.objects.using(using)
     for image_id, filter_specs in missing_renditions.items():
@@ -298,11 +309,24 @@ def create_missing_renditions_for_images(
                     # Save explicitly on the source alias; bulk creation and the
                     # shared cache can lose the source database identity.
                     create_rendition_with_receipt(image, clean_filter(Filter(filter_string)), written)
+                if inventoried is not None:
+                    _require_current_file(inventoried, using=using)
         except RenditionCacheInvalidationError:
             raise
+        except ImageReplacedError:
+            discard_unreferenced_rendition_files(written, using=using)
+            logger.info("Dropped the renditions of image %s because its file was replaced meanwhile.", image_id)
         except BaseException:
             discard_unreferenced_rendition_files(written, using=using)
             raise
+
+
+def _require_current_file(image: Image, *, using: str) -> None:
+    """Lock the image row and check that it still has the file of the given instance."""
+    no_key = connections[using].features.has_select_for_no_key_update
+    current = Image.objects.using(using).select_for_update(no_key=no_key).filter(pk=image.pk)
+    if current.values_list("file", "file_hash").first() != (image.file.name, image.file_hash):
+        raise ImageReplacedError
 
 
 def discard_unreferenced_rendition_files(written: Iterable[tuple[Storage, str]], *, using: str) -> None:
@@ -327,3 +351,19 @@ def create_missing_renditions_for_posts(posts: Iterable["Post"]) -> None:
     for using, images in grouped.items():
         _, missing = get_obsolete_and_missing_rendition_strings(images, using=using)
         create_missing_renditions_for_images(missing, using=using)
+
+
+def get_missing_renditions_for_used_image(image: Image) -> RenditionStringsByImageId:
+    """Return the renditions that posts need of this image but that do not exist yet."""
+    from cast.models import Post
+
+    using = image._state.db
+    posts = Post.objects.using(using)
+    usages: dict[ImageType, bool] = {
+        "regular": posts.filter(images=image.pk).exists(),
+        "gallery": posts.filter(galleries__images=image.pk).exists(),
+    }
+    _, missing = get_obsolete_and_missing_rendition_strings(
+        [(image_type, image) for image_type, used in usages.items() if used], using=using
+    )
+    return missing

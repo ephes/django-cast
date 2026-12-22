@@ -19,6 +19,8 @@ or contains user info, a query string or a fragment.
 ``cast.E013`` identifies an invalid nested Podlove theme mapping by setting path.
 ``cast.E014`` means ``CAST_NEWSLETTER_TASK_BACKEND`` names a backend that is
 missing from ``settings.TASKS``, so queueing a newsletter would fail.
+``cast.E015`` means the same for ``CAST_RENDITION_TASK_BACKEND`` and the new
+renditions of a replaced image.
 
 ********
 Comments
@@ -297,6 +299,19 @@ For which image formats to generate thumbnails / srcset / source renditions. Def
 
 Originals in other formats that Wagtail accepts, such as GIF, are only shown as
 renditions in these formats. An animated GIF appears as a still image.
+
+.. _cast_rendition_task_backend:
+
+CAST_RENDITION_TASK_BACKEND
+===========================
+
+Name of the ``settings.TASKS`` backend that creates the renditions of an image
+after its file was replaced in the Wagtail admin
+(:ref:`replaced_images`). Defaults to ``"default"``. On an immediate backend,
+saving the replaced image waits for its renditions. A site that already runs a
+``db_worker`` can reuse it, for example with
+``CAST_RENDITION_TASK_BACKEND = "cast_transcripts"``. ``python manage.py check``
+reports ``cast.E015`` when the name is not configured.
 
 .. _image_slot_dimensions:
 

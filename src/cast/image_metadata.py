@@ -1,4 +1,4 @@
-"""GPS removal for newly supplied Wagtail image files."""
+"""GPS removal and rendition refresh for newly supplied Wagtail image files."""
 
 from io import BytesIO
 from typing import Any
@@ -10,6 +10,8 @@ from PIL import ExifTags, Image, ImageSequence
 from wagtail.images.forms import BaseImageForm, get_image_base_form
 from wagtail.utils.file import hash_filelike
 from willow.image import Image as WillowImage
+
+from .rendition_tasks import queue_replaced_image_renditions
 
 GPS_INFO = ExifTags.IFD.GPSInfo
 GPSImageForm: Any = None
@@ -66,7 +68,18 @@ def sanitize_upload(upload: File) -> File:
 
 
 class GPSImageFormMixin(BaseImageForm):
-    """Validate and sanitize before either normal or deferred upload storage."""
+    """Validate and sanitize before either normal or deferred upload storage.
+
+    Replacing the file of a stored image also queues the renditions that posts need.
+    """
+
+    def save(self: Any, commit: bool = True) -> Any:
+        replaces_file = bool(self.instance.pk and "file" in self.changed_data)
+        image = super().save(commit=commit)
+        if commit and replaces_file:
+            # Only now has Wagtail deleted the renditions of the old file.
+            queue_replaced_image_renditions(image)
+        return image
 
     def clean(self: Any) -> dict[str, Any]:
         cleaned = super().clean()

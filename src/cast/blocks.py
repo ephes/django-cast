@@ -55,8 +55,12 @@ def get_srcset_images_for_slots(
     """Render the image slots, optionally reusing the policy used to select renditions.
 
     Format-only renditions and the original image always stand in when a slot has no
-    fitting filter. With ``fill_missing_formats`` they also fill formats a fitting slot
-    has no stored rendition for (used by the gallery modal).
+    fitting filter or no stored rendition. With ``fill_missing_formats`` they also fill
+    single formats a fitting slot has no stored rendition for (used by the gallery modal).
+
+    When nothing is stored at all, such as right after the image file was replaced, the
+    original stands in for every format, also for one that is not its own: browsers go by
+    the content of an image, not by the ``type`` of its ``<source>``.
     """
     images_for_slots = {}
     if rendition_filters is None:
@@ -71,14 +75,19 @@ def get_srcset_images_for_slots(
             fitting_width = rendition_filters.slot_to_fitting_width[slot]
             slot_image = ImageForSlot(Rectangle(fitting_width, slot.height), {}, {})
         else:
-            if not fill_missing_formats:
+            if any(slot_image.srcset.values()) and not fill_missing_formats:
                 images_for_slots[slot] = slot_image
                 continue
 
+        nothing_stored = not any(slot_image.srcset.values()) and not any(
+            spec in renditions for spec in fallback_specs.values()
+        )
         for image_format in dict.fromkeys(rendition_filters.image_formats):
             if image_format in slot_image.src:
                 continue
-            if image_format == rendition_filters.original_format:
+            if image_format == rendition_filters.original_format or (
+                nothing_stored and rendition_filters.original_format is not None
+            ):
                 if original_url is None:
                     original_url = image.file.url
                 url, width = original_url, image.width

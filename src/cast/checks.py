@@ -485,3 +485,24 @@ def check_newsletter_task_backend(
             id="cast.E014",
         )
     ]
+
+
+@register("cast")
+def check_rendition_task_backend(
+    app_configs: Sequence[AppConfig] | None = None,
+    databases: Sequence[str] | None = None,
+    **kwargs: Any,
+) -> list[Error]:
+    """Require ``CAST_RENDITION_TASK_BACKEND`` to name a configured Django Tasks backend."""
+    alias = appsettings.CAST_RENDITION_TASK_BACKEND
+    # A list compares values without hashing, which would fail for a misconfigured list.
+    if alias in list(getattr(settings, "TASKS", {"default": {}})):
+        return []
+    return [
+        Error(
+            f'CAST_RENDITION_TASK_BACKEND is "{alias}", but settings.TASKS has no backend with that name, '
+            "so replaced images will not get new renditions.",
+            hint="Add the backend to settings.TASKS or set CAST_RENDITION_TASK_BACKEND to an existing one.",
+            id="cast.E015",
+        )
+    ]

@@ -218,6 +218,7 @@ class TestCheckCastSettingTypes:
             ("CAST_REGULAR_IMAGE_SLOT_DIMENSIONS", list),
             ("CAST_GALLERY_IMAGE_SLOT_DIMENSIONS", list),
             ("CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB", bool),
+            ("CAST_RENDITION_TASK_BACKEND", str),
             ("CAST_REPOSITORY", str),
             ("CAST_FEED_ITUNES_SUMMARY", bool),
             ("CAST_PODLOVE_PLAYER_THEMES", dict),

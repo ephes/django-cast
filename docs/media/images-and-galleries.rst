@@ -258,6 +258,24 @@ image can do the same with ``cast.renditions.shared_original``:
         for spec in ("width-400", "width-800"):
             image.get_rendition(spec)
 
+.. _replaced_images:
+
+Replacing an Image File
+-----------------------
+
+When an editor replaces the file of an image in the Wagtail admin, Wagtail
+deletes the image's renditions. If a post uses the image, by itself or in a
+gallery, saving then queues a task that creates the renditions of the new file
+on the backend named by :ref:`cast_rendition_task_backend`. The post needs no new
+publication. Until the renditions exist, it shows the new original; a GIF or
+another format django-cast has no renditions for appears once the task has run.
+If the file is replaced again while the task runs, the task discards its
+renditions and the later replacement creates the current ones. A failed task is logged; ``sync_renditions`` creates
+what is missing.
+
+Code that assigns a new file to an image outside the Wagtail form has to delete
+the old renditions itself and run ``sync_renditions`` afterwards.
+
 .. _rendition_system:
 
 Rendition System Internals
@@ -364,7 +382,9 @@ The full rendering pipeline works as follows:
    normal path all required renditions are already present. While the gallery
    thumbnail sRGB policy is being enabled or disabled, a missing requested
    thumbnail rendition temporarily uses its existing sRGB/non-sRGB counterpart
-   instead of emitting an empty image URL.
+   instead of emitting an empty image URL. A slot without any stored
+   rendition uses the original. If no format-only rendition exists either, the
+   original stands in for every configured format, whatever its own format is.
 4. The ``get_image_for_slot()`` method produces an ``ImageForSlot`` object
    that is attached to the image and passed to the template context. If several
    slots fall back to the original, they reuse the same storage URL in their

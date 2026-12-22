@@ -275,8 +275,9 @@ def test_get_srcset_images_for_slots_use_original_if_image_too_small():
     assert image_for_slot.srcset["avif"] == "https://example.com/test.avif 1w"
 
 
-def test_get_srcset_images_for_slots_shares_one_signed_original_url(mocker):
-    image = Image(file="original_images/tiny.jpg", width=1, height=1, collection=None)
+@pytest.mark.parametrize("suffix", ["jpg", "png"])
+def test_get_srcset_images_for_slots_shares_one_signed_original_url(mocker, suffix):
+    image = Image(file=f"original_images/tiny.{suffix}", width=1, height=1, collection=None)
     storage = mocker.Mock(spec=Storage)
     storage.url.side_effect = lambda name: f"https://example.com/{name}?signature={storage.url.call_count}"
     image.file.storage = storage
@@ -287,8 +288,8 @@ def test_get_srcset_images_for_slots_shares_one_signed_original_url(mocker):
     storage.url.assert_called_once_with(image.file.name)
     url = f"https://example.com/{image.file.name}?signature=1"
     for slot, asset in result.items():
-        assert asset.src["jpeg"] == url
-        assert asset.srcset["jpeg"] == f"{url} 1w"
+        assert asset.src == {"jpeg": url, "avif": url}
+        assert asset.srcset == {"jpeg": f"{url} 1w", "avif": f"{url} 1w"}
         assert (asset.width, asset.height) == (min(slot.width, slot.height), slot.height)
 
 
