@@ -204,12 +204,7 @@ class Blog(Page):
         cached = getattr(self, "_last_build_date", None)
         if cached is not None:
             return cached
-        newest_post = (
-            public_posts(Post.objects.using(self._state.db).live())
-            .descendant_of(self)
-            .order_by("-visible_date", "-pk")
-            .first()
-        )
+        newest_post = unfiltered_published_posts(self).first()
         if newest_post is not None:
             return newest_post.visible_date
         if self.first_published_at is not None:

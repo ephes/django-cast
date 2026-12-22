@@ -16,6 +16,7 @@ from cast.blog_index import (
     pagination_context,
     public_posts,
     published_posts_for_index,
+    unfiltered_published_posts,
 )
 
 from .builders import _blog_url_from_referer, apply_cover_fallback, build_media_lookup, data_for_blog_cachable
@@ -219,6 +220,21 @@ def limit_blog_feed_posts(post_queryset: QuerySet["Post"]) -> QuerySet["Post"]:
     return post_queryset.filter(pk__in=newest_ids)
 
 
+def feed_posts(blog: "Blog", *, is_podcast: bool) -> QuerySet[Any]:
+    """Return what the feeds of ``blog`` list, newest first: its posts, or its episodes with audio."""
+    if not is_podcast:
+        return limit_blog_feed_posts(unfiltered_published_posts(blog))
+    from ..pages import Episode
+
+    return (
+        public_posts(Episode.objects.using(blog._state.db).live())
+        .descendant_of(blog)
+        .select_related("podcast_audio__transcript", "season")
+        .filter(podcast_audio__isnull=False)
+        .order_by("-visible_date", "-pk")
+    )
+
+
 class FeedContext:
     """Container for data needed to render an RSS or Atom feed.
 
@@ -315,24 +331,7 @@ class FeedContext:
         is_podcast: bool = False,
     ) -> "CachableBlogData":
         blog.refresh_from_db()  # sometimes the blog object is stale / maybe because of serialization? FIXME
-        if is_podcast:
-            from ..pages import Episode
-
-            post_queryset = (
-                public_posts(Episode.objects.using(blog._state.db).live())
-                .descendant_of(blog)
-                .select_related("podcast_audio__transcript", "season")
-                .filter(podcast_audio__isnull=False)
-                .order_by("-visible_date", "-pk")
-            )
-        else:
-            from ..pages import Post
-
-            post_queryset = limit_blog_feed_posts(
-                public_posts(Post.objects.using(blog._state.db).live())
-                .descendant_of(blog)
-                .order_by("-visible_date", "-pk")
-            )
+        post_queryset = feed_posts(blog, is_podcast=is_podcast)
         data = data_for_blog_cachable(request=request, blog=blog, post_queryset=post_queryset, is_paginated=False)
         data["blog_url"] = blog.get_url(request=request)
         return data

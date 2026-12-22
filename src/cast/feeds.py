@@ -31,11 +31,10 @@ from cast.http_types import HtmxHttpRequest
 from cast.presenters import render_post_description
 from cast.site_lookup import get_site_specific_unrestricted_page_or_404
 
-from .blog_index import public_posts
 from .models import Audio, Blog, Episode, EpisodeContributor, ItunesArtWork, Podcast, Post
 from .models.audio import format_chapter_start
 from .models.index_pages import INVALID_XML_TEXT
-from .models.repository import FeedContext, limit_blog_feed_posts
+from .models.repository import FeedContext, feed_posts
 from .models.theme import get_default_template_base_dir
 
 _feed_stylesheets: list | None = [Stylesheet("/static/cast/feed-style.xsl", "text/xsl")]
@@ -113,26 +112,10 @@ class RepositoryMixin(Feed):
                 blog.refresh_from_db(using=blog._state.db)
             except blog.DoesNotExist as exc:
                 raise Http404("The selected feed page no longer exists.") from exc
-            if self.is_podcast:
-                from .models import Episode
-
-                post_queryset = (
-                    public_posts(Episode.objects.using(blog._state.db).live())
-                    .descendant_of(blog)
-                    .select_related("podcast_audio__transcript", "season")
-                    .filter(podcast_audio__isnull=False)
-                    .order_by("-visible_date", "-pk")
-                )
-            else:
-                post_queryset = limit_blog_feed_posts(
-                    public_posts(Post.objects.using(blog._state.db).live())
-                    .descendant_of(blog)
-                    .order_by("-visible_date", "-pk")
-                )
             return FeedContext.create_from_django_models(
                 request=request,
                 blog=blog,
-                post_queryset=post_queryset,
+                post_queryset=feed_posts(blog, is_podcast=self.is_podcast),
                 template_base_dir=get_default_template_base_dir(request, blog.template_base_dir),
             )
 
@@ -405,10 +388,6 @@ class LatestEntriesFeed(RepositoryMixin):
     def item_guid(self, post: Post) -> str:
         return str(post.uuid)
 
-    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        context = super().get_context_data(**kwargs)
-        return context
-
 
 class LatestEntriesAtomFeed(LatestEntriesFeed):
     stylesheets = _feed_stylesheets
@@ -477,10 +456,7 @@ class ITunesElements(SyndicationFeed):
         if _is_itunes_type(itunes_type := getattr(blog, "itunes_type", "")):
             haqe("itunes:type", itunes_type)
         if include_legacy_build_date:
-            try:
-                haqe("lastBuildDate", rfc2822_date(blog.last_build_date))
-            except IndexError:
-                pass
+            haqe("lastBuildDate", rfc2822_date(blog.last_build_date))
         generator = "Django Web Framework / django-cast"
         haqe("generator", generator)
         haqe("docs", "https://blogs.law.harvard.edu/tech/rss")
@@ -692,9 +668,6 @@ class PodcastFeed(RepositoryMixin):
     def item_title(self, item: Post) -> str:
         return item.title
 
-    # def item_categories(self, post):
-    #    return self.categories(self.blog)
-
     def item_enclosure_url(self, item: Post) -> str:
         return item.get_enclosure_url(self.audio_format)
 
@@ -728,9 +701,6 @@ class AtomPodcastFeed(PodcastFeed):
 
     def author_email(self, blog: Blog) -> str | None:
         return blog.email
-
-    def link(self) -> str:
-        return super().link()
 
     def feed_guid(self, _blog: Blog) -> str:
         """Keep the Atom feed identity stable across allowed host aliases."""

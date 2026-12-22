@@ -13,6 +13,7 @@ from .contexts import (
     EpisodeFeedContext,
     FeedContext,
     PostDetailContext,
+    feed_posts,
     limit_blog_feed_posts,
 )
 from .serialization import (
@@ -106,6 +107,7 @@ __all__ = [
     "deserialize_season",
     "deserialize_transcript",
     "deserialize_video",
+    "feed_posts",
     "get_facet_choices",
     "limit_blog_feed_posts",
     "rendition_to_dict",

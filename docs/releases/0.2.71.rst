@@ -517,3 +517,5 @@ Internal
   has none share one helper.
 - The Ajax and the stock comment post view fill in author defaults, moderate,
   lock and check target and reply parent, and save through the same functions.
+- Both repository modes build their feed posts in ``feed_posts`` of
+  ``cast.models.repository``, instead of one copy of the query each.

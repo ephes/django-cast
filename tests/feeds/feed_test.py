@@ -1250,27 +1250,6 @@ def test_episode_get_chapters_url_fallback_returns_none_without_chapters_or_audi
     assert episode.get_chapters_url(request) is None
 
 
-def test_itunes_elements_add_root_elements_index_error(mocker):
-    class MockedHandler:
-        def addQuickElement(self, name, content=None, attrs=None):
-            if name == "lastBuildDate":
-                raise IndexError
-
-        def startElement(self, name, attrs):
-            pass
-
-        def endElement(self, name):
-            pass
-
-    mocker.patch("cast.feeds.ITunesElements.add_artwork")
-    mocker.patch("cast.feeds.rfc2822_date")
-    atom_itunes_feed_generator = AtomITunesFeedGenerator("title", "link", "description")
-    atom_itunes_feed_generator.feed = mocker.MagicMock()
-    handler = MockedHandler()
-    add_returned = atom_itunes_feed_generator.add_root_elements(handler)
-    assert add_returned is None
-
-
 def test_itunes_elements_add_item_elements_post_block(rf, mocker):
     mocker.patch("cast.feeds.Atom1Feed.add_item_elements")
     post = mocker.MagicMock()
