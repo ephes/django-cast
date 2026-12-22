@@ -153,10 +153,11 @@ class TestGetActiveFacets:
 
     def test_facet_not_in_form_fields_is_skipped(self, post):
         queryset = post.blog.unfiltered_published_posts
-        # tag_facets field gets removed when no tags exist
-        filterset = PostFilterset(QueryDict("tag_facets=nonexistent"), queryset=queryset)
+        # tag_facets field gets removed when no tags exist and the value is invalid
+        filterset = PostFilterset(QueryDict("tag_facets=not a slug"), queryset=queryset)
+        assert "tag_facets" not in filterset.form.fields
         factory = RequestFactory()
-        request = factory.get("/blog/", {"tag_facets": "nonexistent"})
+        request = factory.get("/blog/", {"tag_facets": "not a slug"})
         result = get_active_facets(filterset, request)
         assert result == []
 

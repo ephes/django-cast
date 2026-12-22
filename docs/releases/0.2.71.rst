@@ -181,6 +181,11 @@ Security and hardening
 Fixes
 ~~~~~
 
+- A search without results keeps the active date, tag and category filters in
+  the filter form. The form dropped a filter as soon as no post matched, so the
+  next search ran without it. The filter is listed with a count of 0; the facet
+  counts of the API do not change.
+
 - Replacing the file of an image in the Wagtail admin no longer leaves it empty
   in the posts that use it until ``sync_renditions`` runs or the post is
   published again. Saving the image queues a task that creates the missing

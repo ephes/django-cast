@@ -1,5 +1,5 @@
 from datetime import datetime
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 import pytest
 from bs4 import BeautifulSoup
@@ -310,6 +310,32 @@ class TestPostFilterset:
         filterset = PostFilterset(QueryDict(), queryset=queryset)
         # then the category and tag facet are not in the filterset form
         assert "category_facets" not in filterset.form.fields
+        assert "tag_facets" not in filterset.form.fields
+
+    @pytest.mark.parametrize("suffix", ["", "&o=unknown"])
+    def test_active_facets_stay_in_the_form_without_results(self, post_with_category, suffix):
+        # given a search without results below an active date, category and tag
+        post = post_with_category
+        post.tags.add("tag")
+        post.save()
+        month = timezone.localtime(post.visible_date).strftime("%Y-%m")
+        active = {"date_facets": month, "category_facets": "til", "tag_facets": "tag"}
+        querydict = QueryDict(f"search=not_in_title&{urlencode(active)}{suffix}")
+        # when the filterset is created
+        filterset = PostFilterset(querydict, queryset=post.blog.unfiltered_published_posts)
+        # then no post matches, but the form still carries each active facet
+        assert not filterset.qs.exists()
+        for name, value in active.items():
+            soup = BeautifulSoup(str(filterset.form[name]), "html.parser")
+            assert soup.select_one("a.selected").get_text() == f"{value} (0)"
+            assert soup.select_one(f'input[type=hidden][name="{name}"]')["value"] == value
+        # and the facet counts of the API do not change
+        assert filterset.filters["tag_facets"].facet_counts == {}
+
+    def test_invalid_active_facet_is_not_kept(self, post):
+        querydict = QueryDict("", mutable=True)
+        querydict["tag_facets"] = "not a slug"
+        filterset = PostFilterset(querydict, queryset=post.blog.unfiltered_published_posts)
         assert "tag_facets" not in filterset.form.fields
 
     def test_tag_used_for_two_posts_should_be_counted_twice(self, post, another_post):

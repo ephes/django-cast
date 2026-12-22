@@ -160,6 +160,16 @@ class TestBlogIndexFilter:
         assert r.status_code == 200
         assert len(r.context["posts"]) == 0
 
+    def test_search_without_results_keeps_the_active_facet_in_the_form(self, client, post_with_date):
+        """The rendered form comes from the serialized repository, not from the filterset itself."""
+        post_with_date.tags.add("tag")
+        post_with_date.save()
+        response = client.get(post_with_date.blog.get_url(), {"search": "not_in_any_post", "tag_facets": "tag"})
+        assert not response.context["posts"]
+        html = str(response.context["filterset"].form["tag_facets"])
+        assert '<input type="hidden" name="tag_facets" value="tag">' in html
+        assert [facet["param_name"] for facet in response.context["active_facets"]] == ["tag_facets"]
+
     def test_date_facet_garbage(self, client, post_with_date):
         blog_url = post_with_date.blog.get_url()
         blog_url = f"{blog_url}?date_facets=garbage"

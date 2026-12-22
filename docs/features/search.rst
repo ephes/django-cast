@@ -70,7 +70,8 @@ Facet Behavior
 - In the default (legacy) mode, facet counts reflect the currently filtered
   queryset. The ``?mode=modal`` API uses a different counting strategy; see
   :ref:`conjunctive_vs_disjunctive` for details.
-- Tag/category facet options with count ``0`` are omitted from the standard filterset choices.
+- Facet options with count ``0`` are omitted from the standard filterset choices, except for the active
+  date, tag or category: it stays selected in the form, so the next search keeps the filter.
 - Date facets are month buckets generated from ``visible_date``.
 - Invalid facet values are ignored:
 

@@ -151,7 +151,7 @@ class DateFacetChoicesMixin:
         See django_filters/filters.py:Filter::field for more info.
         """
         self.extra["choices"] = choices
-        delattr(self, "_field")
+        self.__dict__.pop("_field", None)
 
 
 class AllDateChoicesField(FilterChoiceField):
@@ -257,16 +257,16 @@ class CountChoicesMixin:
         next time it is accessed.
 
         Also set the has_facets_with_posts attribute to True if there
-        are any facets with posts. This is used to determine if the
-        form field should be hidden.
+        are any choices: facets with posts, or the active facet. This is
+        used to determine if the form field should be hidden.
         """
         self.extra["choices"] = choices
-        delattr(self, "_field")
+        self.__dict__.pop("_field", None)
         self.has_facets_with_posts = len(choices) > 0
 
     @property
     def hide_form_field(self) -> bool:
-        """True if there are no facets containing posts."""
+        """True if there are no facets containing posts and none is active."""
         return not self.has_facets_with_posts
 
 
@@ -424,17 +424,31 @@ class PostFilterset(django_filters.FilterSet):
 
     def set_facet_counts(self, queryset: models.QuerySet) -> None:
         facet_queryset = queryset
+        self.form.is_valid()  # fills cleaned_data with the valid values
+        active_values = self.form.cleaned_data
         for filter_name, post_filter in self.filters.items():
             if hasattr(post_filter, "set_facet_counts"):
                 post_filter.set_facet_counts(facet_queryset)
+                self.keep_active_choice(post_filter, active_values.get(filter_name))
                 self.form.fields[filter_name] = post_filter.field
         # this is needed to update the bound form fields with the new choices
         delattr(self, "_form")
 
+    @staticmethod
+    def keep_active_choice(post_filter: Any, value: str | None) -> None:
+        """
+        Offer the active facet even if no post matches. The form carries a facet in
+        the hidden input of its selected choice, so without one the next search
+        would silently drop the filter.
+        """
+        choices = post_filter.extra["choices"]
+        if value and value not in dict(choices):
+            post_filter.set_field_choices([*choices, (value, f"{value} (0)")])
+
     def remove_form_fields_that_should_be_hidden(self) -> None:
         """
         Remove form fields which should be hidden. For example facets fields with no
-        facet with count > 0.
+        facet with count > 0 and no active facet.
         """
         for name, post_filter in self.filters.items():
             if getattr(post_filter, "hide_form_field", False):
