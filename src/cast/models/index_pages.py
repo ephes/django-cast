@@ -8,11 +8,13 @@ from typing import TYPE_CHECKING, Any
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from django.http.request import QueryDict
-from django.template.response import TemplateResponse
+from django.template import TemplateDoesNotExist
+from django.template.loader import get_template
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.translation import gettext_lazy as _
 from wagtail.admin.forms import WagtailAdminPageForm
 from wagtail.admin.panels import FieldPanel, MultiFieldPanel
@@ -53,6 +55,8 @@ if TYPE_CHECKING:
 
 
 ContextDict = dict[str, Any]
+
+PAGING_FRAGMENT = "_list_of_posts_and_paging_controls.html"
 
 
 class Season(models.Model):
@@ -190,7 +194,7 @@ class Blog(Page):
         template_name = "blog_list_of_posts.html"  # full template
         if request.htmx:
             target_to_template_name = {
-                "paging-area": "_list_of_posts_and_paging_controls.html",
+                "paging-area": PAGING_FRAGMENT,
             }
             if request.htmx.target is not None:
                 template_name = target_to_template_name.get(request.htmx.target, template_name)
@@ -315,10 +319,36 @@ class Blog(Page):
             # fetch data using Django models as a fall back
             return BlogIndexContext.create_from_django_models(request=request, blog=self)
 
-    def serve(self, request: HtmxHttpRequest, *args: Any, **kwargs: Any) -> TemplateResponse:
+    def _theme_lacks_paging_fragment(self, request: HtmxHttpRequest, *args: Any, **kwargs: Any) -> bool:
+        """Whether htmx asks for the paging fragment of a theme that has none.
+
+        A tab opened before the visitor switched to a single-page theme still
+        pages with htmx.
+        """
+        if not request.htmx:
+            return False
+        template_name = self.get_template(request, *args, **kwargs)
+        if not template_name.endswith(f"/{PAGING_FRAGMENT}"):
+            return False
+        try:
+            get_template(template_name)
+        except TemplateDoesNotExist:
+            return True
+        return False
+
+    def serve(self, request: HtmxHttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         kwargs["repository"] = repository = self.get_repository(request, kwargs)
         kwargs["template_base_dir"] = repository.template_base_dir
-        return apply_blog_robots_header(super().serve(request, *args, **kwargs), self)
+        response: HttpResponse
+        if self._theme_lacks_paging_fragment(request, *args, **kwargs):
+            # Open the requested list page in full, as the link does without htmx.
+            response = HttpResponse(headers={"HX-Redirect": request.get_full_path()})
+        else:
+            response = super().serve(request, *args, **kwargs)
+        # One address answers htmx with the list fragment and everyone else with
+        # the page: a browser must not show the cached fragment as the page.
+        patch_vary_headers(response, ("HX-Request", "HX-Target"))
+        return apply_blog_robots_header(response, self)
 
 
 INVALID_XML_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")

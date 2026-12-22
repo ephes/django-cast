@@ -629,4 +629,12 @@ Blog HTMX targets
 
 Blog listing requests with ``HX-Request: true`` select the paging fragment only
 for ``HX-Target: paging-area``. Missing, empty and unknown targets render the
-full blog page. Existing response cache variation remains unchanged.
+full blog page. Page and fragment share one address, so blog listing responses
+carry ``Vary: HX-Request, HX-Target``: a browser does not show a cached fragment
+as the page on Back or after a restart.
+
+A theme without ``_list_of_posts_and_paging_controls.html``, such as a
+single-page theme, answers a request for the fragment with an empty response and
+``HX-Redirect`` to the requested address. This happens in a tab that was opened
+before the visitor switched to that theme; htmx then opens the list page in the
+new theme. Do not ship the fragment in a theme that cannot render it.

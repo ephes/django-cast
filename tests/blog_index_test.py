@@ -343,6 +343,54 @@ def test_htmx_target_response_uses_full_page_or_paging_fragment(client, blog, po
     assert post.title in response.content.decode()
 
 
+def _vary(response):
+    return {name.strip().lower() for name in response["Vary"].split(",")}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("headers", [{}, {"HTTP_HX_REQUEST": "true", "HTTP_HX_TARGET": "paging-area"}])
+def test_blog_index_varies_on_the_htmx_headers(client, post, headers):
+    # Page and fragment share one address: a cache must not swap them (Back, browser restart).
+    response = client.get(post.blog.get_url(), **headers)
+
+    assert response.status_code == 200
+    assert {"hx-request", "hx-target"} <= _vary(response)
+
+
+@pytest.fixture
+def theme_without_paging_fragment(tmp_path, settings):
+    """A single-page theme such as cast-react: it has a blog index, but no paging fragment."""
+    theme_dir = tmp_path / "cast" / "spa"
+    theme_dir.mkdir(parents=True)
+    (theme_dir / "blog_list_of_posts.html").write_text('<html><div id="app"></div></html>')
+    templates = [dict(engine) for engine in settings.TEMPLATES]
+    templates[0]["DIRS"] = [str(tmp_path), *templates[0].get("DIRS", [])]
+    settings.TEMPLATES = templates
+    return "spa"
+
+
+@pytest.mark.django_db
+def test_htmx_paging_after_switch_to_theme_without_fragment_opens_the_page(
+    client, post, theme_without_paging_fragment
+):
+    blog = post.blog
+    Blog.objects.filter(pk=blog.pk).update(template_base_dir=theme_without_paging_fragment)
+    url = f"{blog.get_url()}?page=1&search="
+
+    response = client.get(url, HTTP_HX_REQUEST="true", HTTP_HX_TARGET="paging-area")
+
+    assert response.status_code == 200
+    assert response["HX-Redirect"] == url
+    assert response.content == b""
+    assert {"hx-request", "hx-target"} <= _vary(response)
+
+    # What the redirect opens, and other htmx targets, stay the full page.
+    for headers in ({}, {"HTTP_HX_REQUEST": "true", "HTTP_HX_TARGET": "other"}):
+        response = client.get(url, **headers)
+        assert "HX-Redirect" not in response
+        assert b'<div id="app">' in response.content
+
+
 @pytest.mark.django_db
 @pytest.mark.parametrize("repository", ["default", "django"])
 def test_rendered_facet_and_paging_links_preserve_query_lists(client, post, settings, repository):

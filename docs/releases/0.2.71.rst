@@ -181,6 +181,15 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Back or a browser restart no longer shows the blog index without header,
+  navigation and styles after paging. The list page and its htmx fragment share
+  one address, and Chrome took the cached fragment for the page. Blog index
+  responses now carry ``Vary: HX-Request, HX-Target``.
+
+- Paging in a tab that was opened before the visitor switched to a theme without
+  a paging fragment, such as cast-react, opens the list page in the new theme.
+  The click had no effect, and the server answered HTTP 500.
+
 - Feeds no longer join the words before and after a line break in a post's
   text ("with a" and "break" became "with abreak"), and code blocks keep their
   lines. The feeds removed every line break; now it becomes a space, and stays
