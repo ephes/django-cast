@@ -528,3 +528,6 @@ Internal
   Public names stay importable from ``cast.views.styleguide``. Removed: the
   scraped gallery markup, which no template received, and a video block that
   the seeded pages never contained.
+- ``record_speaker_mapping_decisions`` in ``cast.transcripts.services`` stores
+  an editor's speaker names, beside the sync that marks them stale; the form
+  only validates the input.

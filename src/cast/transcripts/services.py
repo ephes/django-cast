@@ -5,10 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from decimal import Decimal
 from functools import partial
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from django.db import models, router, transaction
 from django.utils import timezone
@@ -19,7 +19,8 @@ from cast.media_derivation import save_transcript_with_derivations
 from . import dote, known_speakers, parsing, podlove, speaker_samples, voice_references, webvtt
 
 if TYPE_CHECKING:
-    from cast.models.transcript import Transcript
+    from cast.models.contributors import Contributor
+    from cast.models.transcript import Transcript, TranscriptSpeakerMapping
 
 
 _save_derived_artifacts = partial(save_transcript_with_derivations, preserve_source_fingerprint=True)
@@ -178,6 +179,51 @@ def _sync_speaker_mappings(transcript: Transcript, *, using: str) -> None:
             update_fields.append("review_state")
         if update_fields:
             mapping.save(update_fields=update_fields, using=using)
+
+
+class SpeakerMappingDecision(NamedTuple):
+    """Who an editor says a raw speaker label is: a contributor, a one-off name, or nobody yet."""
+
+    mapping: TranscriptSpeakerMapping
+    contributor: Contributor | None
+    display_name: str
+
+
+def record_speaker_mapping_decisions(decisions: Iterable[SpeakerMappingDecision]) -> int:
+    """Store reviewed speaker names for the current artifacts and return how many rows changed.
+
+    The counterpart of ``sync_speaker_mappings``: a name approves the row for the
+    transcript's current fingerprint, no name sets it back to unmapped. A stale
+    row left empty stays stale, so it keeps asking for a review.
+    """
+    changed = 0
+    now = timezone.now()
+    fingerprints_by_transcript_id: dict[int, str] = {}
+    for mapping, contributor, display_name in decisions:
+        ReviewState = type(mapping).ReviewState
+        named = contributor is not None or bool(display_name)
+        if not named and mapping.review_state == ReviewState.STALE:
+            continue
+        if mapping.transcript_id not in fingerprints_by_transcript_id:
+            fingerprints_by_transcript_id[mapping.transcript_id] = mapping.transcript.mapping_fingerprint()
+        next_values = {
+            "contributor": contributor,
+            "display_name": display_name,
+            "review_state": ReviewState.APPROVED if named else ReviewState.UNMAPPED,
+            "reviewed_at": now if named else None,
+            "source_artifact_fingerprint": fingerprints_by_transcript_id[mapping.transcript_id],
+            "active": True,
+        }
+        update_fields = []
+        for field_name, value in next_values.items():
+            if getattr(mapping, field_name) != value:
+                setattr(mapping, field_name, value)
+                update_fields.append(field_name)
+        if update_fields:
+            mapping.full_clean()
+            mapping.save(update_fields=update_fields)
+            changed += 1
+    return changed
 
 
 def resolve_unreferenced_contributor_name(transcript: Transcript, sent_names: Collection[str]) -> str | None:

@@ -11,6 +11,7 @@ from cast.media_derivation import save_transcript_with_derivations
 from cast.models import Contributor, Transcript, TranscriptSpeakerMapping
 from cast.transcript_sanitization import sanitize_webvtt_content
 from cast.transcripts import parsing, speaker_samples, webvtt
+from cast.transcripts.services import SpeakerMappingDecision, record_speaker_mapping_decisions
 
 
 class TestTranscriptSpeakerMapping:
@@ -941,3 +942,33 @@ class TestTranscriptSpeakerMapping:
 
         with transcript.podlove.open("r") as podlove_file:
             assert json.load(podlove_file)["transcripts"] == [{"speaker": "Speaker 1"}]
+
+
+@pytest.mark.django_db
+def test_recorded_decisions_move_rows_between_review_states(audio):
+    """A name approves for the current artifacts, no name unmaps, and an empty stale row keeps asking."""
+    ReviewState = TranscriptSpeakerMapping.ReviewState
+    contributor = Contributor.objects.create(display_name="Alice", slug="decision-alice")
+    transcript = create_transcript(
+        audio=audio, podlove={"transcripts": [{"speaker": "Speaker 1", "voice": "Speaker 1", "text": "Hello"}]}
+    )
+    transcript.sync_speaker_mappings()
+    mapping = transcript.speaker_mappings.get()
+
+    def decide(contributor=None, display_name=""):
+        changed = record_speaker_mapping_decisions([SpeakerMappingDecision(mapping, contributor, display_name)])
+        mapping.refresh_from_db()
+        return changed, mapping.review_state, mapping.target_display_name
+
+    assert decide(contributor=contributor) == (1, ReviewState.APPROVED, "Alice")
+    assert mapping.reviewed_at is not None
+    assert mapping.is_current_for_fingerprint(transcript.mapping_fingerprint())
+    assert decide(display_name="Guest") == (1, ReviewState.APPROVED, "Guest")
+    assert decide() == (1, ReviewState.UNMAPPED, "")
+    assert mapping.reviewed_at is None
+    assert decide() == (0, ReviewState.UNMAPPED, "")
+
+    mapping.review_state = ReviewState.STALE
+    mapping.save()
+    assert decide() == (0, ReviewState.STALE, "")
+    assert decide(display_name="Guest") == (1, ReviewState.APPROVED, "Guest")

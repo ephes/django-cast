@@ -18,7 +18,6 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.forms.models import modelform_factory
-from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from wagtail.admin import widgets
 from wagtail.admin.forms.collections import BaseCollectionMemberForm
@@ -58,6 +57,7 @@ from .transcripts.known_speakers import (
     KNOWN_SPEAKER_DECISION_REJECT,
     KNOWN_SPEAKER_EDITOR_DECISION_FIELD,
 )
+from .transcripts.services import SpeakerMappingDecision, record_speaker_mapping_decisions
 
 logger = logging.getLogger(__name__)
 
@@ -646,48 +646,12 @@ class SpeakerContributorMappingForm(forms.Form):
         return cleaned_data
 
     def save(self) -> int:
-        changed = 0
-        now = timezone.now()
-        fingerprints_by_transcript_id: dict[int, str] = {}
-        for update in self.mapping_updates.values():
-            mapping = update["mapping"]
-            if mapping is None:
-                continue
-            contributor = update["contributor"]
-            display_name = update["display_name"]
-            if (
-                not contributor
-                and not display_name
-                and mapping.review_state == TranscriptSpeakerMapping.ReviewState.STALE
-            ):
-                continue
-            if contributor is not None or display_name:
-                review_state = TranscriptSpeakerMapping.ReviewState.APPROVED
-                reviewed_at = now
-            else:
-                review_state = TranscriptSpeakerMapping.ReviewState.UNMAPPED
-                reviewed_at = None
-            if mapping.transcript_id not in fingerprints_by_transcript_id:
-                fingerprints_by_transcript_id[mapping.transcript_id] = mapping.transcript.mapping_fingerprint()
-            source_artifact_fingerprint = fingerprints_by_transcript_id[mapping.transcript_id]
-            next_values = {
-                "contributor": contributor,
-                "display_name": display_name,
-                "review_state": review_state,
-                "reviewed_at": reviewed_at,
-                "source_artifact_fingerprint": source_artifact_fingerprint,
-                "active": True,
-            }
-            update_fields = []
-            for field_name, value in next_values.items():
-                if getattr(mapping, field_name) != value:
-                    setattr(mapping, field_name, value)
-                    update_fields.append(field_name)
-            if update_fields:
-                mapping.full_clean()
-                mapping.save(update_fields=update_fields)
-                changed += 1
-        return changed
+        """Store the submitted decisions and return how many rows changed."""
+        return record_speaker_mapping_decisions(
+            SpeakerMappingDecision(update["mapping"], update["contributor"], update["display_name"])
+            for update in self.mapping_updates.values()
+            if update["mapping"] is not None
+        )
 
 
 class KnownSpeakerSegmentReviewForm(forms.Form):

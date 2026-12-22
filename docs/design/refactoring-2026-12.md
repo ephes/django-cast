@@ -45,7 +45,7 @@ Most valuable first: code that changes often and where a missed copy is a defect
 | 3 | One way to admit and save a comment, used by the Ajax view and the stock view | done |
 | 4 | One queryset per feed type, dead branches gone | done |
 | 5 | The styleguide is a package: page scraping, remote media, theme choice, seeding, context; the view only admits and renders | done |
-| 6 | Speaker mapping decisions live with the transcript editing rules | open |
+| 6 | Editor decisions on speaker names are stored next to the sync that makes them stale again, not in the form | done |
 
 ## Left alone
 
