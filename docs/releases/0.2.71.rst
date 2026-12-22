@@ -181,6 +181,11 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Feeds no longer join the words before and after a line break in a post's
+  text ("with a" and "break" became "with abreak"), and code blocks keep their
+  lines. The feeds removed every line break; now it becomes a space, and stays
+  as it is inside ``<pre>``.
+
 - A control character in the title, text or chapter title of one post, for
   example a vertical tab pasted from a PDF, no longer turns the whole feed into
   an HTTP 500. The feeds leave out characters that XML does not allow; stored

@@ -45,3 +45,13 @@ def test_render_post_description_uses_supplied_repository_and_raw_formatting(moc
         render_for_feed=False,
         local_template_name="post_body.html",
     )
+
+
+def test_join_html_lines_keeps_words_apart_and_pre_lines():
+    from cast.presenters import join_html_lines
+
+    html = "<p>one\ntwo\r\n\r\nthree</p>\n<PRE class='x'>a = 1\n\nb = 2</PRE >\n<p>four</p><pre>c\nd</pre>"
+
+    assert join_html_lines(html) == (
+        "<p>one two three</p> <PRE class='x'>a = 1\n\nb = 2</PRE > <p>four</p><pre>c\nd</pre>"
+    )

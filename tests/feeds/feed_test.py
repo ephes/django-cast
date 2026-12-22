@@ -865,6 +865,21 @@ class TestGeneratedFeeds:
         assert "in_all" in content
         assert "only_in_detail" in content
 
+    @pytest.mark.parametrize("route_name", ["latest_entries_feed", "podcast_feed_rss"])
+    def test_feed_text_keeps_words_and_code_lines_apart(self, client, episode, use_dummy_cache_backend, route_name):
+        html = "<p>with a\nbreak</p><pre>a = 1\nb = 2</pre>"
+        episode.body = [("overview", [("paragraph", html)])]
+        episode.save()
+        kwargs = {"slug": episode.blog.slug}
+        if route_name == "podcast_feed_rss":
+            kwargs["audio_format"] = "m4a"
+
+        content = client.get(reverse(f"cast:{route_name}", kwargs=kwargs)).content
+        description = feedparser.parse(content).entries[0].description
+
+        assert "<p>with a break</p>" in description
+        assert "<pre>a = 1\nb = 2</pre>" in description
+
     def test_podcast_feed_from_django_models_includes_transcript(
         self, client, episode, use_dummy_cache_backend, use_django_repository
     ):
