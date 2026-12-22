@@ -162,6 +162,13 @@ cyclic dependencies.
     beside the corresponding format's ``rewrite_speakers`` functions.
     ``cast.transcript_sanitization`` re-exports the historical callables for
     compatibility; internal callers import their domain modules directly.
+  - ``public.py`` is the one way from a stored artifact to public output, per
+    format: read within the byte limit, apply approved speaker names, remove
+    labels that are not public. The public endpoints
+    (``cast.views.transcript_public``), the Podlove player API and the custom
+    player use it. The HTML pages map and sanitize here too, but read through
+    ``Transcript.podlove_data``, which treats a missing file as an empty
+    transcript. ``cast.views.transcript`` holds only the transcript admin.
   - ``editing.py`` holds view-facing editor orchestration and is imported only
     by views, so it may import models freely.
   - ``corrections.py`` applies the transcript glossary (``glossary.py`` is the
@@ -407,6 +414,7 @@ Code Organization
     ├── rendition_tasks.py          # django-tasks task for replaced images (path is stable)
     ├── gallery_tokens.py           # Signed gallery image lists
     ├── private_storage.py          # Private media storage
+    ├── storage_errors.py           # Tells storage outages from missing files
     ├── audio_access.py             # Access control for audio/transcripts
     ├── safe_fetch.py               # Bounded HTTP fetches
     ├── utils.py                    # Storage helpers

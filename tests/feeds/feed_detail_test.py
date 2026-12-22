@@ -4,7 +4,7 @@ from wagtail.models import Site
 
 from cast import appsettings
 from cast.models import Audio
-from cast.views.feed import _resolve_feed_detail_template, get_podcast_feed_urls
+from cast.views.feed import get_podcast_feed_urls
 from tests.factories import BlogFactory, EpisodeFactory, PodcastFactory, PostFactory
 from tests.multisite_helpers import create_site_root
 
@@ -260,18 +260,13 @@ class TestFeedDetailTemplateSelection:
 
 
 class TestFeedDetailTemplateFallback:
-    def test_resolve_falls_back_for_missing_theme(self):
-        result = _resolve_feed_detail_template("totally_bogus_theme")
-        assert "feed_detail.html" in result
-        assert "totally_bogus_theme" not in result
+    def test_theme_without_the_optional_template_uses_plain(self, client, blog, mocker):
+        mocker.patch("cast.views.feed.get_template_base_dir", return_value="theme-without-feed-detail")
 
-    def test_resolve_returns_known_theme_directly(self):
-        result = _resolve_feed_detail_template("plain")
-        assert result == "cast/plain/feed_detail.html"
+        response = client.get(reverse("cast:feed_detail", kwargs={"slug": blog.slug}))
 
-    def test_resolve_returns_bootstrap4_directly(self):
-        result = _resolve_feed_detail_template("bootstrap4")
-        assert result == "cast/bootstrap4/feed_detail.html"
+        assert response.status_code == 200
+        assert "cast/plain/feed_detail.html" in [t.name for t in response.templates]
 
 
 class TestGetPodcastFeedUrls:

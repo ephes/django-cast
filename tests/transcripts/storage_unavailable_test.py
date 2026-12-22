@@ -4,8 +4,9 @@ import types
 import pytest
 from django.urls import reverse
 
+from cast import storage_errors
 from cast.devdata import create_transcript
-from cast.views import transcript as transcript_views
+from cast.views import transcript_public
 
 
 class FakeEndpointConnectionError(Exception):
@@ -33,9 +34,9 @@ def test_transcript_storage_outage_returns_503(client, episode, mocker, url_name
     # Given a transcript whose storage backend cannot be reached right now
     transcript = create_transcript(audio=episode.podcast_audio, **artifact)
     mocker.patch.object(
-        transcript_views,
+        storage_errors,
         "TRANSIENT_STORAGE_ERRORS",
-        (*transcript_views.TRANSIENT_STORAGE_ERRORS, FakeEndpointConnectionError),
+        (*storage_errors.TRANSIENT_STORAGE_ERRORS, FakeEndpointConnectionError),
     )
     storage = getattr(transcript, field_name).storage
     mocker.patch.object(storage, "open", side_effect=error)
@@ -45,7 +46,7 @@ def test_transcript_storage_outage_returns_503(client, episode, mocker, url_name
 
     # Then the client gets a retryable 503 instead of a server error or a false 404
     assert r.status_code == 503
-    assert r["Retry-After"] == str(transcript_views.STORAGE_UNAVAILABLE_RETRY_AFTER)
+    assert r["Retry-After"] == str(transcript_public.STORAGE_UNAVAILABLE_RETRY_AFTER)
     assert r.content.decode("utf-8") == "Transcript storage temporarily unavailable"
 
 
@@ -53,26 +54,26 @@ def test_transcript_storage_outage_returns_503(client, episode, mocker, url_name
 @pytest.mark.parametrize(
     "url_name,artifact,later_read",
     [
-        pytest.param("cast:webvtt-transcript", {"vtt": "WEBVTT\n"}, "sanitize_webvtt_content", id="webvtt"),
+        pytest.param("cast:webvtt-transcript", {"vtt": "WEBVTT\n"}, "public_webvtt_content", id="webvtt"),
         pytest.param(
-            "cast:podlove-transcript-json", {"podlove": {"transcripts": []}}, "sanitize_podlove_data", id="podlove"
+            "cast:podlove-transcript-json", {"podlove": {"transcripts": []}}, "public_podlove_data", id="podlove"
         ),
         pytest.param(
-            "cast:podcastindex-transcript-json", {"dote": {"lines": [{}]}}, "sanitize_dote_data", id="podcastindex"
+            "cast:podcastindex-transcript-json", {"dote": {"lines": [{}]}}, "public_dote_data", id="podcastindex"
         ),
     ],
 )
 def test_outage_after_the_artifact_read_returns_503(client, episode, mocker, url_name, artifact, later_read):
     # Given the artifact read succeeds but a later sidecar read hits the outage
     transcript = create_transcript(audio=episode.podcast_audio, **artifact)
-    mocker.patch.object(transcript_views, later_read, side_effect=TimeoutError("timed out"))
+    mocker.patch.object(transcript_public.public, later_read, side_effect=TimeoutError("timed out"))
 
     # When the transcript is requested
     r = client.get(reverse(url_name, kwargs={"pk": transcript.id}))
 
     # Then the whole view answers 503
     assert r.status_code == 503
-    assert r["Retry-After"] == str(transcript_views.STORAGE_UNAVAILABLE_RETRY_AFTER)
+    assert r["Retry-After"] == str(transcript_public.STORAGE_UNAVAILABLE_RETRY_AFTER)
 
 
 @pytest.mark.django_db
@@ -133,7 +134,7 @@ def _chained(cause: Exception) -> Exception:
     ],
 )
 def test_is_transient_storage_error(error, expected):
-    assert transcript_views._is_transient_storage_error(error) is expected
+    assert storage_errors.is_transient_storage_error(error) is expected
 
 
 def test_transient_storage_errors_include_botocore_transport_errors_when_installed(monkeypatch):
@@ -161,7 +162,7 @@ def test_transient_storage_errors_include_botocore_transport_errors_when_install
     monkeypatch.setitem(sys.modules, "botocore", botocore)
     monkeypatch.setitem(sys.modules, "botocore.exceptions", exceptions)
 
-    transient, permanent = transcript_views._storage_error_types()
+    transient, permanent = storage_errors._storage_error_types()
 
     assert BotoConnectionError in transient
     assert HTTPClientError in transient
@@ -172,21 +173,21 @@ def test_transient_storage_errors_include_botocore_transport_errors_when_install
 def test_transient_storage_errors_without_botocore(monkeypatch):
     monkeypatch.setitem(sys.modules, "botocore.exceptions", None)
 
-    assert transcript_views._storage_error_types() == ((ConnectionError, TimeoutError), ())
+    assert storage_errors._storage_error_types() == ((ConnectionError, TimeoutError), ())
 
 
 def test_permanent_storage_errors_are_not_transient(monkeypatch):
     class SSLError(ConnectionError):
         pass
 
-    monkeypatch.setattr(transcript_views, "PERMANENT_STORAGE_ERRORS", (SSLError,))
+    monkeypatch.setattr(storage_errors, "PERMANENT_STORAGE_ERRORS", (SSLError,))
 
-    assert transcript_views._is_transient_storage_error(SSLError()) is False
+    assert storage_errors.is_transient_storage_error(SSLError()) is False
     # A wrapped TLS failure is still a storage failure, not a missing file.
     wrapped = OSError("read failed")
     wrapped.__cause__ = SSLError()
-    assert transcript_views._is_storage_failure(wrapped) is True
-    assert transcript_views._is_transient_storage_error(wrapped) is False
+    assert storage_errors.is_storage_failure(wrapped) is True
+    assert storage_errors.is_transient_storage_error(wrapped) is False
 
 
 @pytest.mark.django_db
@@ -199,7 +200,7 @@ def test_permanent_storage_error_is_not_reported_as_missing_file(
         pass
 
     transcript = create_transcript(audio=episode.podcast_audio, **artifact)
-    mocker.patch.object(transcript_views, "PERMANENT_STORAGE_ERRORS", (SSLError,))
+    mocker.patch.object(storage_errors, "PERMANENT_STORAGE_ERRORS", (SSLError,))
     mocker.patch.object(
         getattr(transcript, field_name).storage, "open", side_effect=SSLError("certificate verify failed")
     )

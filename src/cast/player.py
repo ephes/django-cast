@@ -30,7 +30,6 @@ so non-public speaker labels and raw ``podlove_data`` never leak.
 
 from __future__ import annotations
 
-import json
 import logging
 import math
 from collections.abc import Iterator
@@ -40,18 +39,8 @@ from urllib.parse import urlsplit
 from django.urls import reverse
 
 from . import appsettings
-from .transcripts.parsing import (
-    TranscriptArtifactError,
-    clean_speaker_label,
-    read_json_artifact,
-)
-from .transcripts.podlove import (
-    sanitize_podlove_data,
-)
-from .transcripts.visibility import (
-    apply_public_speaker_mapping_to_podlove_data,
-    strict_public_speaker_labels_for_audio,
-)
+from .transcripts.parsing import clean_speaker_label
+from .transcripts.public import public_podlove_data_for_audio
 
 logger = logging.getLogger(__name__)
 
@@ -195,25 +184,9 @@ def _absolute_uri(request: Any, url: str) -> str:
 def _load_sanitized_segments(audio: Any, *, episode: Any) -> list[dict[str, Any]]:
     """Return public, sanitized Podlove transcript segments for ``audio``.
 
-    Mirrors ``AudioPodloveSerializer``'s public path exactly: load the raw stored
-    Podlove JSON, apply the read-time speaker mapping, then sanitize against the
-    strict public speaker-label set. Raw ``podlove_data`` is never returned.
+    Raw ``podlove_data`` is never returned.
     """
-    if not hasattr(audio, "transcript"):
-        return []
-    transcript = audio.transcript
-    if not transcript.podlove:
-        return []
-    try:
-        with transcript.podlove.storage.open(transcript.podlove.name, "rb") as file:
-            data = read_json_artifact(file)
-    except (FileNotFoundError, OSError, ValueError, json.JSONDecodeError, TranscriptArtifactError):
-        return []
-    if not isinstance(data, dict):
-        return []
-    data = apply_public_speaker_mapping_to_podlove_data(data, transcript, episode=episode)
-    allowed_speaker_labels = strict_public_speaker_labels_for_audio(audio, episode=episode)
-    data = sanitize_podlove_data(data, allowed_speaker_labels)
+    data = public_podlove_data_for_audio(audio, episode=episode)
     segments = data.get("transcripts", [])
     return segments if isinstance(segments, list) else []
 

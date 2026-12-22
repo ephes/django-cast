@@ -222,6 +222,11 @@ def get_template_base_dir(request: HttpRequest, pre_selected: str | None) -> str
     return get_default_template_base_dir(request, pre_selected)
 
 
+def optional_theme_templates(template_base_dir: str, file_name: str) -> list[str]:
+    """Candidates for a template a theme may leave out: the theme's own, then the ``plain`` one."""
+    return [f"cast/{template_base_dir}/{file_name}", f"cast/{TemplateName.PLAIN.value}/{file_name}"]
+
+
 def get_default_template_base_dir(request: HttpRequest, pre_selected: str | None) -> str:
     """Resolve the blog/site default without visitor theme overrides."""
     if pre_selected is not None:

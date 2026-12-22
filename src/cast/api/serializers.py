@@ -1,4 +1,3 @@
-import json
 import logging
 import re
 from html import unescape
@@ -11,15 +10,8 @@ from cast.blog_index import create_blog_filterset
 from cast.media_derivation import save_audio_with_derivations, save_video_with_derivations
 
 from ..models import Audio, Blog, Video
-from ..transcripts.parsing import TranscriptArtifactError, read_json_artifact
-from ..transcripts.podlove import (
-    podlove_contributors_from_data,
-    sanitize_podlove_data,
-)
-from ..transcripts.visibility import (
-    apply_public_speaker_mapping_to_podlove_data,
-    strict_public_speaker_labels_for_audio,
-)
+from ..transcripts.podlove import podlove_contributors_from_data
+from ..transcripts.public import public_podlove_data_for_audio
 
 logger = logging.getLogger(__name__)
 
@@ -82,9 +74,7 @@ class AudioPodloveSerializer(serializers.HyperlinkedModelSerializer):
         # Load the Podlove transcript JSON once so the transcripts and
         # contributors fields share a single file read per response.
         episode = self._speaker_episode()
-        raw_podlove_data = self._load_podlove_data(instance, episode=episode)
-        allowed_speaker_labels = strict_public_speaker_labels_for_audio(instance, episode=episode)
-        self._podlove_data = sanitize_podlove_data(raw_podlove_data, allowed_speaker_labels)
+        self._podlove_data = self._load_podlove_data(instance, episode=episode)
         try:
             data = super().to_representation(instance)
             if (post := self.context.get("post")) is not None:
@@ -121,24 +111,12 @@ class AudioPodloveSerializer(serializers.HyperlinkedModelSerializer):
         return 5
 
     def _load_podlove_data(self, instance: Audio, *, episode: Any | None = None) -> dict[str, Any]:
-        """Return the parsed Podlove transcript JSON for ``instance``.
+        """Return the public Podlove transcript JSON for ``instance``.
 
         Returns an empty dict when there is no transcript, no Podlove file, the
         file is missing from storage, or its content is not a JSON object.
         """
-        if not hasattr(instance, "transcript"):
-            return {}
-        transcript = instance.transcript
-        if not transcript.podlove:
-            return {}
-        try:
-            with transcript.podlove.storage.open(transcript.podlove.name or "", "rb") as file:
-                data = read_json_artifact(file)
-        except (FileNotFoundError, OSError, json.JSONDecodeError, TranscriptArtifactError):
-            return {}
-        if not isinstance(data, dict):
-            return {}
-        return apply_public_speaker_mapping_to_podlove_data(data, transcript, episode=episode)
+        return public_podlove_data_for_audio(instance, episode=episode)
 
     def _podlove_data_for(self, instance: Audio) -> dict[str, Any]:
         """Return the Podlove JSON, reusing the per-response load when available."""

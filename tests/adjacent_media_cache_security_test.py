@@ -102,15 +102,15 @@ def test_private_media_rechecks_group_revocation(
 @pytest.mark.django_db
 def test_public_media_cache_and_restriction_transition(client, full_site_cache, media_endpoint, mocker):
     """Previously public cache entries retain their TTL; purging rechecks access."""
-    from cast.views import chapters as chapter_views, transcript as transcript_views
+    from cast.views import chapters as chapter_views, transcript_public
 
     url, anchor, kind, _ = media_endpoint
     if kind == "chapters":
         authorization = mocker.spy(chapter_views, "authorize_audio_access")
     elif kind == "html-slug":
-        authorization = mocker.spy(transcript_views, "request_may_view_page")
+        authorization = mocker.spy(transcript_public, "request_may_view_page")
     else:
-        authorization = mocker.spy(transcript_views, "authorize_transcript_access")
+        authorization = mocker.spy(transcript_public, "authorize_transcript_access")
     public_response = client.get(url)
     assert public_response.status_code == 200
     assert MARKER in public_response.content.decode()

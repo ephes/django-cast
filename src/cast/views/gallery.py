@@ -5,8 +5,6 @@ from django import forms
 from django.db.models import Prefetch, prefetch_related_objects
 from django.http import Http404, HttpResponse
 from django.shortcuts import render
-from django.template import TemplateDoesNotExist
-from django.template.loader import get_template
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_GET
 from wagtail.images.models import Image, Rendition
@@ -19,7 +17,7 @@ from ..gallery_tokens import (
     MAX_GALLERY_TOKEN_LENGTH,
     gallery_image_pks_match_token,
 )
-from ..models.theme import get_template_base_dir_choices
+from ..models.theme import get_template_base_dir_choices, optional_theme_templates
 from ..renditions import RenditionFilters
 from .htmx_helpers import HtmxHttpRequest
 
@@ -83,19 +81,6 @@ def get_prev_next_indices(
     prev_index = next((i for i in range(current_index - 1, -1, -1) if image_pks[i] in live_pks), None)
     next_index = next((i for i in range(current_index + 1, len(image_pks)) if image_pks[i] in live_pks), None)
     return prev_index, next_index
-
-
-GALLERY_MODAL_FALLBACK_THEME = "plain"
-
-
-def _resolve_gallery_modal_template(template_base_dir: str) -> str:
-    """Return the gallery modal template path, falling back to plain if needed."""
-    candidate = f"cast/{template_base_dir}/gallery_modal.html"
-    try:
-        get_template(candidate)
-        return candidate
-    except TemplateDoesNotExist:
-        return f"cast/{GALLERY_MODAL_FALLBACK_THEME}/gallery_modal.html"
 
 
 @require_GET
@@ -186,5 +171,4 @@ def gallery_modal(request: HtmxHttpRequest, template_base_dir: str) -> HttpRespo
         "template_base_dir": template_base_dir,
         "block_id": block_id,
     }
-    template_name = _resolve_gallery_modal_template(template_base_dir)
-    return render(request, template_name, context=context)
+    return render(request, optional_theme_templates(template_base_dir, "gallery_modal.html"), context=context)

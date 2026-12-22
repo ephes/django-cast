@@ -1,6 +1,3 @@
-import functools
-import json
-import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, TypedDict, cast
@@ -9,18 +6,14 @@ from urllib.parse import urlencode
 from django.core.exceptions import ValidationError
 from django.core.paginator import Page as PaginatorPage, Paginator
 from django.db.models import Count, F, Q
-from django.db.models.fields.files import FieldFile
 from django.forms.boundfield import BoundField
-from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.template import TemplateDoesNotExist
-from django.template.loader import get_template
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
 from wagtail.admin import messages
 
-from ..audio_access import authorize_transcript_access, prevent_private_media_caching, request_may_view_page
 from ..forms import (
     GLOSSARY_ADD_ACTION,
     GLOSSARY_EPISODE_ACTION,
@@ -41,133 +34,34 @@ from ..media_ingest import TRANSCRIPT_POLICY, ingest_upload
 from ..media_permissions import transcript_permission_policy
 from ..models import (
     Contributor,
-    Episode,
-    Post,
     Transcript,
     TranscriptSpeakerMapping,
     TranscriptSpeakerSample,
     TranscriptVoiceReferenceCandidate,
-    get_template_base_dir,
 )
 from ..models.contributors import ContributorVoiceReference
-from ..robots import apply_blog_robots_header
-from ..site_lookup import get_site_specific_episode_or_404
-from ..transcripts import editing, known_speakers, parsing, podlove, services
-from ..transcripts.dote import (
-    convert_dote_to_podcastindex_transcript,
-    dote_timestamp_to_ms,
-    sanitize_dote_data,
+
+# Moved names keep their former import path.
+from ..storage_errors import (
+    PERMANENT_STORAGE_ERRORS as PERMANENT_STORAGE_ERRORS,
+    RETRYABLE_STORAGE_ERROR_CODES as RETRYABLE_STORAGE_ERROR_CODES,
+    RETRYABLE_STORAGE_STATUS_CODES as RETRYABLE_STORAGE_STATUS_CODES,
+    TRANSIENT_STORAGE_ERRORS as TRANSIENT_STORAGE_ERRORS,
 )
-from ..transcripts.podlove import (
-    sanitize_podlove_data,
-)
-from ..transcripts.visibility import (
-    apply_public_speaker_mapping_to_dote_data,
-    apply_public_speaker_mapping_to_podlove_data,
-    apply_public_speaker_mapping_to_webvtt_content,
-    editor_speaker_preview_episode,
-    public_episode_from_request,
-    strict_public_speaker_labels_for_transcript,
-)
-from ..transcripts.webvtt import (
-    sanitize_webvtt_content,
-)
-from . import AuthenticatedHttpRequest, HtmxHttpRequest, transcript_glossary
+from ..transcripts import editing, known_speakers, parsing, podlove, public, services
+from ..transcripts.dote import dote_timestamp_to_ms
+from . import AuthenticatedHttpRequest, transcript_glossary
 from .media import MediaAdminConfig, MediaAdminViews, reindex, reindex_saved
 
-TRANSCRIPT_FALLBACK_THEME = "plain"
-
-
-logger = logging.getLogger(__name__)
-
-# Seconds a client should wait before retrying after a transient storage outage.
-STORAGE_UNAVAILABLE_RETRY_AFTER = 30
-
-# S3 answers with these when the service itself is briefly unavailable.
-RETRYABLE_STORAGE_STATUS_CODES = frozenset({500, 502, 503, 504})
-RETRYABLE_STORAGE_ERROR_CODES = frozenset({"InternalError", "RequestTimeout", "ServiceUnavailable", "SlowDown"})
-
-
-def _storage_error_types() -> tuple[tuple[type[BaseException], ...], tuple[type[BaseException], ...]]:
-    """Return ``(transient, permanent)`` exception types of the media storage.
-
-    ``ConnectionError`` and ``TimeoutError`` are ``OSError`` subclasses, so they
-    must be told apart from the ``OSError`` "file missing" case. botocore (S3
-    via django-storages) raises its own transport errors, such as
-    ``EndpointConnectionError`` for a failed DNS lookup, which are not
-    ``OSError`` at all. Configuration errors such as ``NoCredentialsError`` and
-    TLS failures (botocore's ``SSLError`` is a ``ConnectionError``) stay server
-    errors: retrying cannot fix them.
-    """
-    transient: tuple[type[BaseException], ...] = (ConnectionError, TimeoutError)
-    try:
-        from botocore.exceptions import (
-            ConnectionError as BotoConnectionError,
-            HTTPClientError,
-            IncompleteReadError,
-            SSLError,
-        )
-    except ImportError:
-        return transient, ()
-    return (*transient, BotoConnectionError, HTTPClientError, IncompleteReadError), (SSLError,)
-
-
-TRANSIENT_STORAGE_ERRORS, PERMANENT_STORAGE_ERRORS = _storage_error_types()
-
-
-def _is_retryable_client_error(exc: BaseException) -> bool:
-    # botocore's ClientError carries the S3 response; duck-typed so botocore stays optional.
-    response = getattr(exc, "response", None)
-    if not isinstance(response, dict) or type(exc).__name__ != "ClientError":
-        return False
-    status = response.get("ResponseMetadata", {}).get("HTTPStatusCode")
-    code = response.get("Error", {}).get("Code")
-    return status in RETRYABLE_STORAGE_STATUS_CODES or code in RETRYABLE_STORAGE_ERROR_CODES
-
-
-def _storage_failure_kind(exc: BaseException | None) -> str | None:
-    """Classify ``exc`` or the error it wraps as a ``"transient"`` or ``"permanent"`` storage failure.
-
-    Wrappers such as s3transfer's ``RetriesExceededError`` keep the last
-    transport error in ``last_exception``; chained errors in ``__cause__``.
-    """
-    for _depth in range(5):
-        if exc is None:
-            return None
-        if isinstance(exc, PERMANENT_STORAGE_ERRORS):
-            return "permanent"
-        if isinstance(exc, TRANSIENT_STORAGE_ERRORS) or _is_retryable_client_error(exc):
-            return "transient"
-        exc = getattr(exc, "last_exception", None) or exc.__cause__
-    return None
-
-
-def _is_transient_storage_error(exc: BaseException) -> bool:
-    return _storage_failure_kind(exc) == "transient"
-
-
-def _is_storage_failure(exc: BaseException) -> bool:
-    """Whether an ``OSError`` from a read is a storage failure rather than a missing file."""
-    return _storage_failure_kind(exc) is not None
-
-
-def _storage_outage_as_503(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
-    """Answer 503 with ``Retry-After`` when any storage read in ``view`` hits a transient outage."""
-
-    @functools.wraps(view)
-    def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        try:
-            return view(request, *args, **kwargs)
-        except Exception as exc:
-            if not _is_transient_storage_error(exc):
-                raise
-            logger.warning("Transcript storage unavailable for %s: %r", request.path, exc)
-            response = HttpResponse("Transcript storage temporarily unavailable", status=503)
-            response["Retry-After"] = str(STORAGE_UNAVAILABLE_RETRY_AFTER)
-            return response
-
-    return wrapper
-
+# Moved names keep their former import path.
+from .transcript_public import (
+    STORAGE_UNAVAILABLE_RETRY_AFTER as STORAGE_UNAVAILABLE_RETRY_AFTER,
+    episode_transcript as episode_transcript,
+    html_transcript as html_transcript,
+    podcastindex_transcript_json as podcastindex_transcript_json,
+    podlove_transcript_json as podlove_transcript_json,
+    webvtt_transcript as webvtt_transcript,
+)
 
 create_voice_reference_from_candidate = editing.create_voice_reference_from_candidate
 get_speaker_mapping_context = editing.get_speaker_mapping_context
@@ -213,46 +107,6 @@ class AudioSource(TypedDict):
     size: str
     title: str
     url: str
-
-
-def _resolve_transcript_template(base_template_dir: str) -> str:
-    """Return the transcript template path, falling back to plain if needed."""
-    candidate = f"cast/{base_template_dir}/transcript.html"
-    try:
-        get_template(candidate)
-        return candidate
-    except TemplateDoesNotExist:
-        return f"cast/{TRANSCRIPT_FALLBACK_THEME}/transcript.html"
-
-
-def _render_transcript_html(
-    request: HtmxHttpRequest,
-    transcript: Transcript,
-    base_template_dir: str,
-    *,
-    episode: Episode | None = None,
-    granting_page: Any = None,
-) -> HttpResponse:
-    if not transcript.podlove:
-        return HttpResponse("Transcript JSON not available", status=404)
-    try:
-        data = transcript.podlove_data
-    except json.JSONDecodeError:
-        return HttpResponse("Invalid JSON format in podlove file", status=400)
-    data = apply_public_speaker_mapping_to_podlove_data(data, transcript, episode=episode)
-    data = sanitize_podlove_data(data, strict_public_speaker_labels_for_transcript(transcript, episode=episode))
-    if episode is not None:
-        context = episode.get_context(request)
-        context["episode"] = episode
-        context["episode_url"] = context.get("page_url") or episode.get_url(request=request)
-        context["transcript"] = data
-        blog: Any = episode.blog
-    else:
-        # The blog of the page that grants access, so themes apply its robots policy (noindex) here too.
-        blog = getattr(granting_page, "blog", None)
-        context = {"transcript": data, "episode": None, "blog": blog}
-    template_name = _resolve_transcript_template(base_template_dir)
-    return apply_blog_robots_header(render(request, template_name, context), blog)
 
 
 def _search_transcripts(base_transcripts: Any, raw_query_string: str) -> tuple[Any, str]:
@@ -888,11 +742,7 @@ def preview(request: HttpRequest, transcript_id: int) -> HttpResponse:
         rows = get_passages(transcript)
     except (ValidationError, parsing.TranscriptArtifactError) as error:
         return HttpResponse(_error_text(error), status=400, content_type="text/plain; charset=utf-8")
-    data = {"transcripts": rows}
-    data = apply_public_speaker_mapping_to_podlove_data(data, transcript, episode=episode)
-    rows = sanitize_podlove_data(data, strict_public_speaker_labels_for_transcript(transcript, episode=episode))[
-        "transcripts"
-    ]
+    rows = public.public_podlove_data({"transcripts": rows}, transcript, episode=episode)["transcripts"]
     for row in rows:
         row["seconds"] = row["start_ms"] / 1000
         row["timestamp"] = parsing.format_sample_timestamp(row["seconds"])
@@ -986,138 +836,3 @@ def chosen(request: HttpRequest, transcript_id: int) -> HttpResponse:
 
 def chooser_upload(request: AuthenticatedHttpRequest) -> HttpResponse:
     return _views.chooser_upload(request)
-
-
-def _read_transcript_json_object(field: FieldFile) -> dict[str, Any]:
-    with field.storage.open(field.name or "", "rb") as file:
-        data = parsing.read_json_artifact(file)
-    if not isinstance(data, dict):
-        raise parsing.TranscriptArtifactError("Expected a transcript JSON object.")
-    return data
-
-
-def _speaker_episode_for_request(request: HttpRequest, *, transcript: Transcript, granting_page: Any) -> Any | None:
-    """Return the live ``episode_id`` anchor, or an editor's unpublished preview anchor."""
-    return public_episode_from_request(request, transcript=transcript) or editor_speaker_preview_episode(
-        granting_page, getattr(request, "user", None)
-    )
-
-
-@_storage_outage_as_503
-def podlove_transcript_json(request: HttpRequest, pk: int) -> HttpResponse:
-    """Return the podlove transcript content as JSON because of CORS restrictions."""
-    transcript = get_object_or_404(Transcript, pk=pk)
-    granting_page = authorize_transcript_access(
-        request, transcript=transcript, explicit_anchor_id=request.GET.get("episode_id")
-    )
-    if transcript.podlove:
-        try:
-            data = _read_transcript_json_object(transcript.podlove)
-        except OSError as exc:
-            if _is_storage_failure(exc):
-                raise
-            return HttpResponse("Podlove file missing", status=404)
-        except (json.JSONDecodeError, parsing.TranscriptArtifactError):
-            return HttpResponse("Invalid JSON format in podlove file", status=400)
-        episode = _speaker_episode_for_request(request, transcript=transcript, granting_page=granting_page)
-        data = apply_public_speaker_mapping_to_podlove_data(data, transcript, episode=episode)
-        data = sanitize_podlove_data(data, strict_public_speaker_labels_for_transcript(transcript, episode=episode))
-        return prevent_private_media_caching(JsonResponse(data), granting_page=granting_page)
-    return HttpResponse("Podlove file not available", status=404)
-
-
-@_storage_outage_as_503
-def podcastindex_transcript_json(request: HttpRequest, pk: int) -> HttpResponse:
-    """Return the podcastindex transcript content as JSON because of CORS restrictions."""
-    transcript = get_object_or_404(Transcript, pk=pk)
-    granting_page = authorize_transcript_access(
-        request, transcript=transcript, explicit_anchor_id=request.GET.get("episode_id")
-    )
-    if not transcript.dote:
-        return HttpResponse("podcastindex JSON file not available", status=404)
-    try:
-        dote_data = _read_transcript_json_object(transcript.dote)
-    except OSError as exc:
-        if _is_storage_failure(exc):
-            raise
-        return HttpResponse("podcastindex JSON file missing", status=404)
-    except (json.JSONDecodeError, parsing.TranscriptArtifactError):
-        return HttpResponse("Invalid JSON format in dote file", status=400)
-    episode = _speaker_episode_for_request(request, transcript=transcript, granting_page=granting_page)
-    if not dote_data:
-        return prevent_private_media_caching(JsonResponse(dote_data), granting_page=granting_page)
-    dote_data = apply_public_speaker_mapping_to_dote_data(dote_data, transcript, episode=episode)
-    dote_data = sanitize_dote_data(
-        dote_data,
-        strict_public_speaker_labels_for_transcript(transcript, episode=episode),
-    )
-    try:
-        podcastindex_data = convert_dote_to_podcastindex_transcript(dote_data)
-    except (ValueError, KeyError, TypeError):
-        return HttpResponse("Invalid timestamp format in dote file", status=400)
-    return prevent_private_media_caching(JsonResponse(podcastindex_data), granting_page=granting_page)
-
-
-@_storage_outage_as_503
-def webvtt_transcript(request: HttpRequest, pk: int) -> HttpResponse:
-    """Return the transcript content as WebVTT because of CORS restrictions."""
-    transcript = get_object_or_404(Transcript, pk=pk)
-    granting_page = authorize_transcript_access(
-        request, transcript=transcript, explicit_anchor_id=request.GET.get("episode_id")
-    )
-    if transcript.vtt:
-        try:
-            with transcript.vtt.storage.open(transcript.vtt.name or "", "rb") as file:
-                content = parsing.read_bounded_artifact(
-                    file,
-                    max_bytes=parsing.MAX_EDITOR_WEBVTT_BYTES,
-                    limit_message="Stored WebVTT exceeds 10 MiB.",
-                ).decode("utf-8")
-        except OSError as exc:
-            if _is_storage_failure(exc):
-                raise
-            return HttpResponse("WebVTT file missing", status=404)
-        except (UnicodeDecodeError, parsing.TranscriptArtifactError):
-            return HttpResponse("Invalid WebVTT file", status=400)
-        # Keep the universal newlines of the former text-mode read.
-        content = content.replace("\r\n", "\n").replace("\r", "\n")
-        episode = _speaker_episode_for_request(request, transcript=transcript, granting_page=granting_page)
-        content = apply_public_speaker_mapping_to_webvtt_content(content, transcript, episode=episode)
-        content = sanitize_webvtt_content(
-            content,
-            strict_public_speaker_labels_for_transcript(transcript, episode=episode),
-        )
-        return prevent_private_media_caching(
-            HttpResponse(content, content_type="text/vtt"), granting_page=granting_page
-        )
-    return HttpResponse("WebVTT file not available", status=404)
-
-
-def episode_transcript(request: HtmxHttpRequest, blog_slug: str, episode_slug: str) -> HttpResponse:
-    episode = get_site_specific_episode_or_404(request, blog_slug=blog_slug, episode_slug=episode_slug)
-    if not request_may_view_page(episode, request):
-        raise Http404("Transcript not found")
-    transcript = episode.get_transcript_or_none()
-    if transcript is None:
-        raise Http404("Transcript not found")
-    base_template_dir = episode.get_template_base_dir(request)
-    return _render_transcript_html(request, transcript, base_template_dir, episode=episode)
-
-
-def html_transcript(request: HtmxHttpRequest, transcript_pk: int, post_pk: int | None = None) -> HttpResponse:
-    """Return the transcript content as HTML."""
-    transcript = get_object_or_404(Transcript, pk=transcript_pk)
-    granting_page = authorize_transcript_access(request, transcript=transcript, explicit_anchor_id=post_pk)
-    post: Post | None = None
-    if post_pk is not None:
-        post = get_object_or_404(Post, pk=post_pk)
-        post = post.specific
-        if isinstance(post, Episode) and post.transcript and post.transcript.pk == transcript.pk:
-            return redirect(post.get_transcript_url())
-        base_template_dir = post.get_template_base_dir(request)
-    else:
-        base_template_dir = get_template_base_dir(request, pre_selected=None)
-    episode = post if isinstance(post, Episode) else None
-    return _render_transcript_html(
-        request, transcript, base_template_dir, episode=episode, granting_page=granting_page
-    )

@@ -506,3 +506,12 @@ Internal
   ``cast.media_permissions``, and the REST page-number pagination lives in
   ``cast.api.pagination`` (still importable from ``cast.api.views``), so the
   editor API no longer imports the legacy API views.
+- Public transcript documents live in ``cast.views.transcript_public``, apart
+  from the transcript admin in ``cast.views.transcript``, where the views stay
+  importable. The endpoints, the HTML transcript pages, the Podlove player API
+  and the custom player map and sanitize stored transcripts through
+  ``cast.transcripts.public``. ``AudioPodloveSerializer.get_transcripts`` and
+  ``get_contributors`` therefore leave out speaker labels that are not public
+  also when code calls them directly. ``cast.storage_errors`` tells storage outages
+  from missing files. Views that fall back to a ``plain`` template when a theme
+  has none share one helper.

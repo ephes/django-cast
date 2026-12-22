@@ -14,7 +14,7 @@ from .views.gallery import gallery_modal
 from .views.newsletter import newsletter_confirm, newsletter_subscribe, newsletter_unsubscribe
 from .views.styleguide import styleguide
 from .views.theme import select_theme
-from .views.transcript import (
+from .views.transcript_public import (
     episode_transcript,
     html_transcript,
     podcastindex_transcript_json,

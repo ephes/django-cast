@@ -41,9 +41,9 @@ Most valuable first: code that changes often and where a missed copy is a defect
 | Step | Result | Status |
 |---|---|---|
 | 1 | One draft workflow for posts and episodes; permission policies and API pagination have one home each | done |
-| 2 | Public transcript documents have their own module with one read, map and sanitize path per format | open |
+| 2 | Public transcript documents have their own module with one read, map and sanitize path per format; one template fallback | done |
 | 3 | One way to admit and save a comment, used by the Ajax view and the stock view | open |
-| 4 | One queryset per feed type, one template fallback, dead branches gone | open |
+| 4 | One queryset per feed type, dead branches gone | open |
 | 5 | The styleguide is a package: page scraping, remote media, seeding, view | open |
 | 6 | Speaker mapping decisions live with the transcript editing rules | open |
 

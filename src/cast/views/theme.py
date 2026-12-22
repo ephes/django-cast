@@ -4,6 +4,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 
 from ..forms import SelectThemeForm
 from ..models import get_template_base_dir
+from ..models.theme import optional_theme_templates
 from .htmx_helpers import HtmxHttpRequest
 
 
@@ -49,10 +50,7 @@ def select_theme(request: HtmxHttpRequest) -> HttpResponse:
     }
     is_htmx = bool(getattr(request, "htmx", False))
     if is_htmx:
-        template_name: str | list[str] = [
-            f"cast/{template_base_dir}/select_theme.html",
-            "cast/plain/select_theme.html",
-        ]
+        template_name: str | list[str] = optional_theme_templates(template_base_dir, "select_theme.html")
     else:
         template_name = "cast/select_theme_page.html"
     return render(request, template_name, context=context)

@@ -776,6 +776,7 @@ class TestPodcastAudio:
         transcript.podlove = mock_podlove
         audio = mocker.MagicMock()
         audio.transcript = transcript
+        mocker.patch("cast.transcripts.public.strict_public_speaker_labels_for_transcript", return_value={"Alice"})
         # When we call get_contributors, then we expect one contributor per label
         assert serializer.get_contributors(audio) == [{"id": "Alice", "name": "Alice"}]
 
@@ -794,6 +795,16 @@ class TestPodcastAudio:
         # Given a podlove file that is missing from storage
         mock_podlove.storage.open.side_effect = FileNotFoundError
         assert serializer.get_contributors(audio) == []
+
+    def test_audio_podlove_serializer_fields_hide_labels_without_a_public_anchor(self, audio):
+        """The field methods return public data also when called apart from ``to_representation``."""
+        create_transcript(
+            audio=audio, podlove={"transcripts": [{"speaker": "Alice", "voice": "Alice", "text": "Hello"}]}
+        )
+        serializer = AudioPodloveSerializer()
+
+        assert serializer.get_contributors(audio) == []
+        assert "Alice" not in json.dumps(serializer.get_transcripts(audio))
 
     def test_podlove_detail_endpoint_includes_contributors(self, api_client, episode):
         """Diarized transcript speaker labels surface as top-level Podlove player contributors."""

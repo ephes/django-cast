@@ -7,8 +7,7 @@ from django.urls import reverse
 
 from cast.devdata import create_transcript
 from cast.models import Contributor, EpisodeContributor
-from cast.transcripts import parsing
-from cast.views import transcript as transcript_views
+from cast.transcripts import parsing, public
 
 
 class TestGetTranscriptAsPodcastIndexJson:
@@ -287,7 +286,7 @@ class TestGetTranscriptAsWebVtt:
             return BytesIO(payload) if reads else ShortReads(payload)
 
         storage_open = mocker.patch.object(transcript.vtt.storage, "open", side_effect=open_artifact)
-        rewrite = mocker.spy(transcript_views, "apply_public_speaker_mapping_to_webvtt_content")
+        rewrite = mocker.spy(public, "apply_public_speaker_mapping_to_webvtt_content")
 
         response = client.get(reverse("cast:webvtt-transcript", kwargs={"pk": transcript.pk}))
 

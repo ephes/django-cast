@@ -6,7 +6,6 @@ from bs4 import BeautifulSoup
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.http import Http404
-from django.template import TemplateDoesNotExist
 from django.test import RequestFactory
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -17,7 +16,6 @@ from cast.gallery_tokens import sign_gallery_image_pks
 from cast.renditions import RenditionFilters
 from cast.views.gallery import (
     GalleryModalForm,
-    _resolve_gallery_modal_template,
     gallery_modal,
     get_prev_next_indices,
 )
@@ -309,12 +307,6 @@ def test_htmx_gallery_modal_rejects_tampered_image_ids(client, gallery_duplicate
     assert response.status_code == 400
 
 
-def test_resolve_gallery_modal_template_falls_back_for_missing_theme(mocker):
-    mocker.patch("cast.views.gallery.get_template", side_effect=TemplateDoesNotExist("missing"))
-
-    assert _resolve_gallery_modal_template("theme-without-modal") == "cast/plain/gallery_modal.html"
-
-
 @pytest.mark.django_db
 def test_gallery_modal_falls_back_to_plain_template_for_missing_optional_theme_template(client, gallery, mocker):
     gallery.create_renditions()
@@ -327,13 +319,6 @@ def test_gallery_modal_falls_back_to_plain_template_for_missing_optional_theme_t
         "cast.views.gallery.get_template_base_dir_choices",
         return_value=[("plain", "Plain"), (template_base_dir, "Theme without modal")],
     )
-
-    def fake_get_template(name: str):
-        if name == f"cast/{template_base_dir}/gallery_modal.html":
-            raise TemplateDoesNotExist(name)
-        return object()
-
-    mocker.patch("cast.views.gallery.get_template", side_effect=fake_get_template)
 
     response = client.get(url)
 

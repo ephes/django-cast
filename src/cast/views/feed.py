@@ -4,13 +4,11 @@ from typing import Any
 
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
-from django.template import TemplateDoesNotExist
-from django.template.loader import get_template
 from django.urls import reverse
 
 from cast import appsettings
 from cast.models import Audio, Blog
-from cast.models.theme import get_template_base_dir
+from cast.models.theme import get_template_base_dir, optional_theme_templates
 from cast.robots import apply_blog_robots_header
 from cast.site_lookup import get_site_specific_unrestricted_page_or_404
 
@@ -53,18 +51,5 @@ def feed_detail(request: HttpRequest, slug: str) -> HttpResponse:
         context["spotify_url"] = follow_links.get("spotify")
         context["youtube_url"] = follow_links.get("youtube")
 
-    template_name = _resolve_feed_detail_template(template_base_dir)
-    return apply_blog_robots_header(render(request, template_name, context), blog)
-
-
-FEED_DETAIL_FALLBACK_THEME = "plain"
-
-
-def _resolve_feed_detail_template(template_base_dir: str) -> str:
-    """Return the feed_detail template path, falling back to plain if needed."""
-    candidate = f"cast/{template_base_dir}/feed_detail.html"
-    try:
-        get_template(candidate)
-        return candidate
-    except TemplateDoesNotExist:
-        return f"cast/{FEED_DETAIL_FALLBACK_THEME}/feed_detail.html"
+    templates = optional_theme_templates(template_base_dir, "feed_detail.html")
+    return apply_blog_robots_header(render(request, templates, context), blog)

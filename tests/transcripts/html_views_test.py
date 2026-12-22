@@ -1,14 +1,10 @@
 import pytest
 from django.core.files.base import ContentFile
-from django.template import TemplateDoesNotExist
 from django.test import override_settings
 from django.urls import reverse
 
 from cast.devdata import create_transcript
 from cast.models import Contributor, EpisodeContributor, TranscriptSpeakerMapping
-from cast.views.transcript import (
-    _resolve_transcript_template,
-)
 from tests.factories import BlogFactory, EpisodeFactory
 from tests.multisite_helpers import create_site_root
 
@@ -33,11 +29,6 @@ def transcript_with_podlove(audio):
 
 class TestGetTranscriptAsHtml:
     pytestmark = pytest.mark.django_db
-
-    def test_resolve_transcript_template_falls_back_for_missing_theme(self, mocker):
-        mocker.patch("cast.views.transcript.get_template", side_effect=TemplateDoesNotExist("missing"))
-
-        assert _resolve_transcript_template("theme-without-transcript") == "cast/plain/transcript.html"
 
     def test_get_transcript_as_html_not_found(self, client):
         url = reverse("cast:html-transcript-no-post", kwargs={"transcript_pk": 1})
@@ -83,14 +74,7 @@ class TestGetTranscriptAsHtml:
         transcript = transcript_with_podlove
         template_base_dir = "theme-without-transcript"
 
-        mocker.patch("cast.views.transcript.get_template_base_dir", return_value=template_base_dir)
-
-        def fake_get_template(name: str):
-            if name == f"cast/{template_base_dir}/transcript.html":
-                raise TemplateDoesNotExist(name)
-            return object()
-
-        mocker.patch("cast.views.transcript.get_template", side_effect=fake_get_template)
+        mocker.patch("cast.views.transcript_public.get_template_base_dir", return_value=template_base_dir)
 
         url = reverse("cast:html-transcript-no-post", kwargs={"transcript_pk": transcript.id})
         response = client.get(url)

@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from cast.devdata import create_transcript
 from cast.models import Contributor, EpisodeContributor, Transcript, TranscriptSpeakerMapping
-from cast.views import transcript as transcript_views
+from cast.views import transcript_public
 
 
 class TestGetTranscriptAsJson:
@@ -498,7 +498,7 @@ def _assert_public_transcript_json_requires_an_object(client, episode, mocker, f
             review_state=TranscriptSpeakerMapping.ReviewState.APPROVED,
             source_artifact_fingerprint=transcript.transcript_artifact_fingerprint(),
         )
-    resolve_speakers = mocker.spy(transcript_views, "_speaker_episode_for_request")
+    resolve_speakers = mocker.spy(transcript_public, "_speaker_episode_for_request")
 
     response = client.get(reverse(f"cast:{route}-transcript-json", kwargs={"pk": transcript.pk}))
 
