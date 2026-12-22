@@ -178,6 +178,14 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Previews, publication, ``sync_renditions`` and image blocks rendered outside
+  the prefetched data open each original at most once while they create its
+  missing renditions. Wagtail opens the original again for every rendition, so
+  sites with remote media storage such as S3 downloaded a full-size photo for
+  each variant; the first preview of a post with many photos could load
+  gigabytes. The renditions themselves are unchanged, and only one encoded
+  original is held at a time.
+
 - A file-less editor audio diarization probe no longer blocks the following
   upload. Single-host sites can set ``CAST_MEDIA_UPLOAD_LOCK_DIR`` to a
   private directory shared by all workers to allow immediate retries after

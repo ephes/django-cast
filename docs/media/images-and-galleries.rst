@@ -244,6 +244,20 @@ Publication preparation is synchronous because repository rendering needs the
 derived relationships and renditions immediately. Preview rendering prepares
 only missing renditions synchronously, without changing those relationships.
 
+Both open an image's original in storage at most once per run, however many
+renditions are missing, and close it before moving on to the next image. With
+backends that buffer an opened file, such as the S3 backend of django-storages,
+that is a single download. Custom code that creates several renditions of one
+image can do the same with ``cast.renditions.shared_original``:
+
+.. code-block:: python
+
+    from cast.renditions import shared_original
+
+    with shared_original(image):
+        for spec in ("width-400", "width-800"):
+            image.get_rendition(spec)
+
 .. _rendition_system:
 
 Rendition System Internals

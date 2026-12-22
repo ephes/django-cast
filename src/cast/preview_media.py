@@ -13,7 +13,7 @@ from wagtail.images.models import Filter, SourceImageIOError
 from .blocks import gallery_item_parts
 from .models.image_renditions import get_all_filterstrings
 from .models.repository.types import AudioById, ImageById, RenditionsForPosts, VideoById
-from .renditions import ImageType
+from .renditions import ImageType, shared_original
 
 if TYPE_CHECKING:
     from .models import Post
@@ -101,18 +101,19 @@ class PreviewMedia:
             # Keep obsolete cache rows. create_rendition uses get_or_create
             # without publishing to Wagtail's shared, alias-blind cache.
             pending = list(missing)
-            for index, spec in enumerate(pending):
-                try:
-                    rendition = image.create_rendition(missing[spec])
-                except SourceImageIOError:
-                    # Keep cached variants and move on to the next image.
-                    logger.warning(
-                        "Preview cannot open the original of image %s; skipping missing renditions %s.",
-                        image_id,
-                        ", ".join(pending[index:]),
-                    )
-                    break
-                renditions.setdefault(image_id, []).append(rendition)
+            with shared_original(image):
+                for index, spec in enumerate(pending):
+                    try:
+                        rendition = image.create_rendition(missing[spec])
+                    except SourceImageIOError:
+                        # Keep cached variants and move on to the next image.
+                        logger.warning(
+                            "Preview cannot open the original of image %s; skipping missing renditions %s.",
+                            image_id,
+                            ", ".join(pending[index:]),
+                        )
+                        break
+                    renditions.setdefault(image_id, []).append(rendition)
         return cls(
             images,
             Audio.objects.using(using).in_bulk(ids["audio"]),

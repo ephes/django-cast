@@ -19,7 +19,7 @@ from ...models.image_renditions import (
     get_obsolete_and_missing_rendition_strings,
     repair_missing_rendition_files,
 )
-from ...renditions import ImageType, get_srgb_counterpart_filter_spec
+from ...renditions import ImageType, get_srgb_counterpart_filter_spec, shared_original
 
 BATCH_SIZE = 200
 ImageIdentity = tuple[str, int, int, int | None, int | None, int | None, int | None]
@@ -145,7 +145,7 @@ By default all posts are synced.
             filter_specs = missing_renditions.get(image_id, set())
             written: list[tuple[Storage, str]] = []
             try:
-                with transaction.atomic(using=using):
+                with transaction.atomic(using=using), shared_original(image):
                     present = repair_missing_rendition_files(
                         image, filter_specs, written=written, strict_cache_invalidation=True
                     )

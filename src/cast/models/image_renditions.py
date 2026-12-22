@@ -13,7 +13,7 @@ from django.db import IntegrityError, connections, router, transaction
 from django.db.models import FileField, Q
 from wagtail.images.models import AbstractRendition, Filter, Image, Rendition
 
-from ..renditions import ImageType, RenditionFilters, get_srgb_counterpart_filter_spec
+from ..renditions import ImageType, RenditionFilters, get_srgb_counterpart_filter_spec, shared_original
 
 logger = logging.getLogger(__name__)
 
@@ -287,7 +287,7 @@ def create_missing_renditions_for_images(
         image = images.get(id=image_id)
         written: list[tuple[Storage, str]] = []
         try:
-            with transaction.atomic(using=using):
+            with transaction.atomic(using=using), shared_original(image):
                 present = repair_missing_rendition_files(
                     image, filter_specs, written=written, strict_cache_invalidation=strict_cache_invalidation
                 )

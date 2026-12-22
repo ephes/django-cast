@@ -1,8 +1,10 @@
 from collections.abc import Iterable, Iterator, Mapping
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, NewType, cast, get_args
 
+from django.utils.functional import SimpleLazyObject
 from wagtail.images.models import AbstractImage, AbstractRendition
 
 from . import appsettings
@@ -400,3 +402,25 @@ class RenditionFilters:
         srcset = self.get_srcset_for_slot(slot)
         fitting_image = Rectangle(width=self.slot_to_fitting_width[slot], height=slot.height)
         return ImageForSlot(image=fitting_image, src=src, srcset=srcset)
+
+
+@contextmanager
+def shared_original(image: AbstractImage) -> Iterator[None]:
+    """Open the original at most once for all renditions generated in this block.
+
+    Wagtail opens a closed original again for every rendition, which downloads
+    it again from remote storage, but reuses ``image.file`` while that is open.
+    Nothing is opened before the first rendition needs it. The encoded original
+    is held until the block ends, so use one block per image. Writers enter it
+    inside their transaction, so an error on closing still rolls back.
+    """
+    field_file = image.file
+    if not field_file.closed:
+        yield
+        return
+    with ExitStack() as stack:
+        field_file.file = SimpleLazyObject(lambda: stack.enter_context(field_file.storage.open(field_file.name, "rb")))
+        try:
+            yield
+        finally:
+            field_file.file = None
