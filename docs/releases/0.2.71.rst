@@ -178,6 +178,15 @@ Security and hardening
 Fixes
 ~~~~~
 
+- An image in GIF format, or in another format django-cast has no renditions
+  for, no longer breaks the post, the blog index, the feed, the preview and
+  ``sync_renditions`` with ``Image format gif not supported``. It is shown as a
+  still image in the ``CAST_IMAGE_FORMATS``. If an image of a live post was
+  replaced by a GIF, run ``sync_renditions`` or publish the post again to create
+  its renditions, as after replacing any other image.
+  ``cast.renditions.get_image_format_by_name`` returns ``None`` for such a file
+  name instead of raising ``ValueError``.
+
 - Previews, publication, ``sync_renditions`` and image blocks rendered outside
   the prefetched data open each original at most once while they create its
   missing renditions. Wagtail opens the original again for every rendition, so

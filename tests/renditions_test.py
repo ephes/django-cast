@@ -125,9 +125,22 @@ def test_get_image_format_by_name(image_name, expected_image_format):
     assert get_image_format_by_name(image_name) == expected_image_format
 
 
-def test_get_image_format_by_name_not_supported():
-    with pytest.raises(ValueError):
-        get_image_format_by_name("foo.bmp")
+@pytest.mark.parametrize("image_name", ["foo.bmp", "animated.gif", "no-suffix"])
+def test_get_image_format_by_name_not_supported(image_name):
+    assert get_image_format_by_name(image_name) is None
+
+
+def test_unsupported_original_is_converted_for_every_format():
+    kwargs = {"original_format": None, "image_formats": ["jpeg", "avif"], "slots": [rect(w1110, h740)]}
+    assert RenditionFilters(image=rect(w4000, h6000), **kwargs).filter_strings == [
+        "width-493|format-jpeg",
+        "width-986|format-jpeg",
+        "width-1479|format-jpeg",
+        "width-493|format-avif",
+        "width-986|format-avif",
+        "width-1479|format-avif",
+    ]
+    assert RenditionFilters(image=rect(w1, h1), **kwargs).filter_strings == ["format-jpeg", "format-avif"]
 
 
 def test_rendition_filters_build_filters():

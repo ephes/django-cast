@@ -121,7 +121,7 @@ class RenditionFilter:
     format: ImageFormat  # desired image format
     normalize_to_srgb: bool = False  # whether to compact profiled raster renditions to sRGB
 
-    def get_wagtail_filter_str(self, original_format: ImageFormat) -> str:
+    def get_wagtail_filter_str(self, original_format: ImageFormat | None) -> str:
         """Return the filter string in wagtail format."""
         filter_parts = [f"width-{self.width}"]
         if self.normalize_to_srgb:
@@ -137,7 +137,7 @@ class FormatRenditionFilter(RenditionFilter):
     A rendition filter for format conversion only.
     """
 
-    def get_wagtail_filter_str(self, _original_format: ImageFormat) -> str:
+    def get_wagtail_filter_str(self, _original_format: ImageFormat | None) -> str:
         filter_parts = []
         if self.normalize_to_srgb:
             filter_parts.append("srgb")
@@ -170,17 +170,16 @@ def get_rendition_filters_for_image_and_slot(
     return filters
 
 
-def get_image_format_by_name(file_name: str) -> ImageFormat:
-    """Guess the image format from the file name."""
+def get_image_format_by_name(file_name: str) -> ImageFormat | None:
+    """Guess the image format from the file name, or return ``None`` for one we cannot serve (such as GIF)."""
     suffix_to_format: dict[str, ImageFormat] = {
         "jpg": "jpeg",
     }
     suffix = Path(file_name).suffix.lower().strip().lstrip(".")
     suffix = suffix_to_format.get(suffix, suffix)
     if suffix not in SUPPORTED_IMAGE_FORMATS:
-        raise ValueError(f"Image format {suffix} not supported.")
-    else:
-        return cast(ImageFormat, suffix)
+        return None
+    return cast(ImageFormat, suffix)
 
 
 class ImageForSlot:
@@ -214,7 +213,7 @@ class RenditionFilters:
         self,
         *,
         image: Rectangle,
-        original_format: ImageFormat,
+        original_format: ImageFormat | None,
         slots: list[Rectangle],
         image_formats: ImageFormats,
         normalize_to_srgb_slots: Iterable[Rectangle] = (),
@@ -332,7 +331,7 @@ class RenditionFilters:
     def all_filters(self) -> list[RenditionFilter]:
         return self.get_all_filters(self.filters)
 
-    def get_filter_strings(self, original_format: ImageFormat) -> list[str]:
+    def get_filter_strings(self, original_format: ImageFormat | None) -> list[str]:
         """
         Return a list of filter strings in wagtail format.
         """

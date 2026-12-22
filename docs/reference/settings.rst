@@ -295,6 +295,9 @@ CAST_IMAGE_FORMATS
 For which image formats to generate thumbnails / srcset / source renditions. Defaults to
 ``["jpeg", "avif"]``.
 
+Originals in other formats that Wagtail accepts, such as GIF, are only shown as
+renditions in these formats. An animated GIF appears as a still image.
+
 .. _image_slot_dimensions:
 
 CAST_REGULAR_IMAGE_SLOT_DIMENSIONS

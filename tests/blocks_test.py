@@ -506,24 +506,29 @@ def test_gallery_block_with_layout_get_context():
         pk = 1
 
     class File:
-        name = ""
+        name = "animated.gif"
 
     class Image:
         pk = 1
         prev = None
         next = None
         file = File()
+        width = 1800
+        height = 1200
 
     class Repository:
         image_by_id = {1: Image()}
         renditions_for_posts = {}
 
     block = GalleryBlockWithLayout()
-    with pytest.raises(ValueError):
-        block.get_context(
-            {"gallery": [{"type": "item", "value": 1}]},
-            {"template_base_dir": "bootstrap4", "page": Page(), "repository": Repository()},
-        )
+    context = block.get_context(
+        {"gallery": [{"type": "item", "value": 1}]},
+        {"template_base_dir": "bootstrap4", "page": Page(), "repository": Repository()},
+    )
+    [image] = context["images"]
+    assert image is Repository.image_by_id[1]
+    # The GIF original does not stand in for the missing JPEG rendition.
+    assert image.modal.src == {}
 
 
 @pytest.mark.skipif(
