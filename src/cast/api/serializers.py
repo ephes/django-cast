@@ -192,24 +192,12 @@ class FacetCountSerializer(SimpleBlogSerializer):
             # CAST_FILTERSET_FACETS may leave a facet out; its list stays empty then.
             return filterset.filters[name].facet_counts if name in filterset.filters else {}
 
-        # transform date facets
-        date_facets: FacetList = []
-        for date, count in counts("date_facets").items():
-            year_month = date_facet_slug(date)
-            date_facets.append({"slug": year_month, "name": year_month, "count": count})
+        def options(name: Literal["category_facets", "tag_facets"]) -> FacetList:
+            return [{"slug": slug, "name": label, "count": count} for slug, (label, count) in counts(name).items()]
 
-        # transform category facets
-        category_facets: FacetList = []
-        for slug, (name, count) in counts("category_facets").items():
-            category_facets.append({"slug": slug, "name": name, "count": count})
-
-        # transform tag facets
-        tag_facets: FacetList = []
-        for slug, (name, count) in counts("tag_facets").items():
-            tag_facets.append({"slug": slug, "name": name, "count": count})
-
+        months = ((date_facet_slug(month), count) for month, count in counts("date_facets").items())
         return {
-            "date_facets": date_facets,
-            "category_facets": category_facets,
-            "tag_facets": tag_facets,
+            "date_facets": [{"slug": slug, "name": slug, "count": count} for slug, count in months],
+            "category_facets": options("category_facets"),
+            "tag_facets": options("tag_facets"),
         }

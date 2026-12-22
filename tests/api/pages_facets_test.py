@@ -18,7 +18,7 @@ from cast.api.views import (
     FilteredPagesAPIViewSet,
 )
 from cast.blog_index import create_blog_filterset
-from cast.filters import DateFacetFilter, PostFilterset
+from cast.filters import DateFacetFilter, PostFilterset, date_facet_slug
 from cast.models import Post, PostCategory
 from cast.models.pages import PostTag
 from tests.factories import PostFactory, UserFactory
@@ -657,7 +657,7 @@ def test_date_slugs_ignore_platform_year_padding(mocker):
     month = UnpaddedYear(1, 2, 1)
     mocker.patch("cast.filters.datetime", UnpaddedYear)
 
-    assert modal_facet_counts._date_rows_to_counts([(month, 1)]) == {"0001-02": 1}
+    assert date_facet_slug(month) == "0001-02"
     assert DateFacetFilter.transform_facet_counts_to_choices({month: 1}) == [("0001-02", "0001-02 (1)")]
     assert modal_facet_counts._normalize_date_facet("0001-02") == "0001-02"
 
@@ -752,17 +752,6 @@ def test_queryset_from_pk_fallback_empty():
     qs = Post.objects.none()
     result = _queryset_from_pk_fallback(qs)
     assert result.count() == 0
-
-
-def test_date_rows_to_counts_skips_none_month():
-    """When a row has month=None it should be silently skipped."""
-    from cast.modal_facet_counts import _date_rows_to_counts
-
-    rows = [
-        (None, 3),
-        (datetime(2026, 1, 1), 5),
-    ]
-    assert _date_rows_to_counts(rows) == {"2026-01": 5}
 
 
 @pytest.mark.django_db

@@ -126,7 +126,25 @@ def date_facet_slug(month: datetime) -> str:
 
 
 DateFacetCounts = dict[datetime, int]
+FacetCounts = dict[str, tuple[str, int]]
 Choices = list[tuple[str, str]]
+
+
+def posts_in_month(queryset: models.QuerySet, value: str) -> models.QuerySet:
+    """Keep the posts of one ``YYYY-MM`` date facet."""
+    year_month = parse_date_facets(value)
+    return queryset.filter(visible_date__year=year_month.year, visible_date__month=year_month.month)
+
+
+def count_posts_by_month(queryset: models.QuerySet) -> DateFacetCounts:
+    """Return the date facets of ``queryset``: the first of each month with its number of posts."""
+    rows = (
+        queryset.order_by()
+        .annotate(month=TruncMonth(cast(Expression, models.F("visible_date"))))
+        .values("month")
+        .annotate(num_posts=models.Count("pk", distinct=True))
+    )
+    return dict(rows.values_list("month", "num_posts"))
 
 
 class DateFacetChoicesMixin:
@@ -180,26 +198,14 @@ class DateFacetFilter(DateFacetChoicesMixin, django_filters.filters.ChoiceFilter
         if len(value) == 0:
             # don't filter if value is empty
             return qs
-        year_month = parse_date_facets(value)
-        year = year_month.year
-        month = year_month.month
-        filtered = qs.filter(visible_date__year=year, visible_date__month=month)
-        return filtered
+        return posts_in_month(qs, value)
 
     def set_facet_counts(self, queryset: models.QuerySet) -> None:
         """
         Fetch facet counts for filtered queryset and set the field
         choices to the facet counts.
         """
-        self.facet_counts = {
-            month: num_posts
-            for month, num_posts in (
-                queryset.order_by()
-                .annotate(month=TruncMonth(cast(Expression, models.F("visible_date"))))
-                .values("month")
-                .annotate(num_posts=models.Count("pk"))
-            ).values_list("month", "num_posts")
-        }
+        self.facet_counts = count_posts_by_month(queryset)
         choices = self.transform_facet_counts_to_choices(self.facet_counts)
         self.set_field_choices(choices)
 
@@ -220,9 +226,6 @@ class SlugChoicesField(FilterChoiceField):
             return False
 
 
-FacetCounts = dict[str, tuple[str, int]]
-
-
 class CountChoicesMixin:
     """Just a way to pass the facet counts to the field which displays the choice."""
 
@@ -238,7 +241,7 @@ class CountChoicesMixin:
         return {
             slug: (name, num_posts)
             for slug, name, num_posts in count_queryset.annotate(
-                num_posts=models.Count("post", filter=models.Q(post__in=post_queryset))
+                num_posts=models.Count("post", filter=models.Q(post__in=post_queryset), distinct=True)
             )
             .filter(num_posts__gt=0)
             .values_list("slug", "name", "num_posts")
@@ -275,46 +278,50 @@ class CountChoicesMixin:
         return not self.has_facets_with_posts
 
 
-class CategoryFacetFilter(CountChoicesMixin, django_filters.filters.ChoiceFilter):
+class SlugFacetFilter(CountChoicesMixin, django_filters.filters.ChoiceFilter):
+    """A facet over a model whose rows carry a slug and are assigned to posts."""
+
     field_class = SlugChoicesField
+    facet_model: type[models.Model]
+    post_relation: str
+
+    @classmethod
+    def filter_posts(cls, queryset: models.QuerySet, value: str) -> models.QuerySet:
+        """Keep the posts that carry the facet with this slug."""
+        return queryset.filter(**{f"{cls.post_relation}__slug__in": [value]})
+
+    @classmethod
+    def count_posts(cls, queryset: models.QuerySet) -> FacetCounts:
+        """Return name and number of posts by slug for every facet that ``queryset`` uses.
+
+        Counts from the facet model: grouping the through model (such as
+        ``PostTag``) would group by its own primary key.
+        """
+        return cls.fetch_facet_counts(queryset, cls.facet_model._default_manager.using(queryset.db))
 
     def filter(self, qs: models.QuerySet, value: str) -> models.QuerySet:
         # Check if value is provided (not None and not an empty list)
-        if value:
-            return qs.filter(categories__slug__in=[value])
-        return qs
+        return self.filter_posts(qs, value) if value else qs
 
     def set_facet_counts(self, queryset: models.QuerySet) -> None:
         """
         Fetch the facet counts for all facets with post count > 0
         and set the choices on the field.
         """
-        self.facet_counts = self.fetch_facet_counts(queryset, PostCategory.objects.using(queryset.db))
+        self.facet_counts = self.count_posts(queryset)
         choices = self.transform_facet_counts_to_choices(self.facet_counts)
         self.set_field_choices(choices)
 
 
-class TagFacetFilter(CountChoicesMixin, django_filters.filters.ChoiceFilter):
-    field_class = SlugChoicesField
+class CategoryFacetFilter(SlugFacetFilter):
+    facet_model = PostCategory
+    post_relation = "categories"
+
+
+class TagFacetFilter(SlugFacetFilter):
+    facet_model = Tag
+    post_relation = "tags"
     facet_count_key = "tags"
-
-    def filter(self, qs: models.QuerySet, value: str) -> models.QuerySet:
-        # Check if value is provided (not None and not an empty list)
-        if value:
-            return qs.filter(tags__slug__in=[value])
-        return qs
-
-    def set_facet_counts(self, queryset: models.QuerySet) -> None:
-        """
-        Fetch the facet counts for all facets with post count > 0
-        and set the choices on the field.
-
-        Cannot use PostTag.objects.annotate here because the group by clause
-        would be wrong (GROUP BY "cast_posttag"."id" instead of "tag"."id")
-        """
-        self.facet_counts = self.fetch_facet_counts(queryset, Tag.objects.using(queryset.db))
-        choices = self.transform_facet_counts_to_choices(self.facet_counts)
-        self.set_field_choices(choices)
 
 
 def get_active_facets(filterset: "PostFilterset", request: Any) -> list[dict[str, Any]]:

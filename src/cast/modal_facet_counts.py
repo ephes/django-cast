@@ -1,29 +1,37 @@
 import logging
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Literal, TypedDict, cast
 
 from django.core import validators
 from django.core.exceptions import ValidationError
 from django.db import connections, models, transaction
-from django.db.models import Expression
-from django.db.models.functions import TruncMonth
 from rest_framework.exceptions import APIException
-from taggit.models import Tag
 
 from cast import appsettings
 from cast.blog_index import live_posts_below_blog, public_posts
-from cast.filters import date_facet_slug, parse_date_facets
+from cast.filters import (
+    CategoryFacetFilter,
+    FacetCounts,
+    SlugFacetFilter,
+    TagFacetFilter,
+    count_posts_by_month,
+    date_facet_slug,
+    parse_date_facets,
+    posts_in_month,
+)
 from cast.models import Blog
-from cast.models.snippets import PostCategory
 from cast.search_utils import ModelSearchQuerySet, safe_modelsearch_results
 
 logger = logging.getLogger(__name__)
 
 ModalFacetName = Literal["date_facets", "tag_facets", "category_facets"]
 MODAL_FACET_NAMES: tuple[ModalFacetName, ...] = ("date_facets", "tag_facets", "category_facets")
+SLUG_FACETS: dict[ModalFacetName, type[SlugFacetFilter]] = {
+    "tag_facets": TagFacetFilter,
+    "category_facets": CategoryFacetFilter,
+}
 
 
 class ModalFacetOption(TypedDict):
@@ -130,11 +138,13 @@ def _get_modal_facet_counts(base_queryset: models.QuerySet, params: Mapping[str,
         else:
             selection_without_group = result_queryset
             all_count = result_count
-        filtered_counts = _fetch_group_counts(group_name, selection_without_group, aggregation_resolver)
-        universe = _fetch_universe(group_name, base_queryset, aggregation_resolver)
-        options: list[ModalFacetOption] = []
-        for slug, name in universe:
-            options.append({"slug": slug, "name": name, "count": filtered_counts.get(slug, 0)})
+        filtered_counts = _fetch_facet_counts(group_name, selection_without_group, aggregation_resolver)
+        # Every option of the unfiltered list stays visible, the newest month first.
+        universe = _fetch_facet_counts(group_name, base_queryset, aggregation_resolver)
+        options: list[ModalFacetOption] = [
+            {"slug": slug, "name": name, "count": filtered_counts.get(slug, (name, 0))[1]}
+            for slug, (name, _count) in sorted(universe.items(), reverse=group_name == "date_facets")
+        ]
         groups[group_name] = {
             "selected": selected,
             "all_count": all_count,
@@ -216,17 +226,11 @@ def _apply_selection(
     selected_queryset = queryset
 
     if excluded_group != "date_facets" and selection.date_facets:
-        year_month = parse_date_facets(selection.date_facets)
-        selected_queryset = selected_queryset.filter(
-            visible_date__year=year_month.year,
-            visible_date__month=year_month.month,
-        )
+        selected_queryset = posts_in_month(selected_queryset, selection.date_facets)
 
-    if excluded_group != "tag_facets" and selection.tag_facets:
-        selected_queryset = selected_queryset.filter(tags__slug__in=[selection.tag_facets])
-
-    if excluded_group != "category_facets" and selection.category_facets:
-        selected_queryset = selected_queryset.filter(categories__slug__in=[selection.category_facets])
+    for group_name, facet in SLUG_FACETS.items():
+        if excluded_group != group_name and (slug := selection.get(group_name)):
+            selected_queryset = facet.filter_posts(selected_queryset, slug)
 
     return selected_queryset
 
@@ -236,96 +240,15 @@ def _count_posts(queryset: models.QuerySet, resolver: AggregationQueryResolver) 
     return aggregation_queryset.order_by().values("pk").distinct().count()
 
 
-def _fetch_group_counts(
+def _fetch_facet_counts(
     group_name: ModalFacetName, queryset: models.QuerySet, resolver: AggregationQueryResolver
-) -> dict[str, int]:
+) -> FacetCounts:
+    """Return name and number of posts by slug for every option that ``queryset`` uses."""
+    aggregation_queryset = _queryset_for_aggregation(queryset, resolver)
     if group_name == "date_facets":
-        return _fetch_date_counts(queryset, resolver)
-    if group_name == "tag_facets":
-        return _fetch_tag_counts(queryset, resolver)
-    return _fetch_category_counts(queryset, resolver)
-
-
-def _fetch_universe(
-    group_name: ModalFacetName, base_queryset: models.QuerySet, resolver: AggregationQueryResolver
-) -> list[tuple[str, str]]:
-    if group_name == "date_facets":
-        return _fetch_date_universe(base_queryset, resolver)
-    if group_name == "tag_facets":
-        return _fetch_tag_universe(base_queryset, resolver)
-    return _fetch_category_universe(base_queryset, resolver)
-
-
-def _fetch_date_counts(queryset: models.QuerySet, resolver: AggregationQueryResolver) -> dict[str, int]:
-    aggregation_queryset = _queryset_for_aggregation(queryset, resolver)
-    rows = (
-        aggregation_queryset.order_by()
-        .annotate(month=TruncMonth(cast(Expression, models.F("visible_date"))))
-        .values("month")
-        .annotate(num_posts=models.Count("pk", distinct=True))
-        .values_list("month", "num_posts")
-    )
-    return _date_rows_to_counts(rows)
-
-
-def _date_rows_to_counts(rows: Iterable[tuple[datetime | None, int]]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for month, count in rows:
-        if month is None:
-            continue
-        counts[date_facet_slug(month)] = int(count)
-    return counts
-
-
-def _fetch_date_universe(base_queryset: models.QuerySet, resolver: AggregationQueryResolver) -> list[tuple[str, str]]:
-    counts = _fetch_date_counts(base_queryset, resolver)
-    return [(slug, slug) for slug in sorted(counts.keys(), reverse=True)]
-
-
-def _fetch_tag_counts(queryset: models.QuerySet, resolver: AggregationQueryResolver) -> dict[str, int]:
-    aggregation_queryset = _queryset_for_aggregation(queryset, resolver)
-    rows = (
-        Tag.objects.using(aggregation_queryset.db)
-        .annotate(num_posts=models.Count("post", filter=models.Q(post__in=aggregation_queryset), distinct=True))
-        .filter(num_posts__gt=0)
-        .values_list("slug", "num_posts")
-    )
-    return {slug: int(count) for slug, count in rows}
-
-
-def _fetch_tag_universe(base_queryset: models.QuerySet, resolver: AggregationQueryResolver) -> list[tuple[str, str]]:
-    aggregation_queryset = _queryset_for_aggregation(base_queryset, resolver)
-    rows = (
-        Tag.objects.using(aggregation_queryset.db)
-        .annotate(num_posts=models.Count("post", filter=models.Q(post__in=aggregation_queryset), distinct=True))
-        .filter(num_posts__gt=0)
-        .values_list("slug", "name")
-    )
-    return sorted([(slug, name) for slug, name in rows], key=lambda item: item[0])
-
-
-def _fetch_category_counts(queryset: models.QuerySet, resolver: AggregationQueryResolver) -> dict[str, int]:
-    aggregation_queryset = _queryset_for_aggregation(queryset, resolver)
-    rows = (
-        PostCategory.objects.using(aggregation_queryset.db)
-        .annotate(num_posts=models.Count("post", filter=models.Q(post__in=aggregation_queryset), distinct=True))
-        .filter(num_posts__gt=0)
-        .values_list("slug", "num_posts")
-    )
-    return {slug: int(count) for slug, count in rows}
-
-
-def _fetch_category_universe(
-    base_queryset: models.QuerySet, resolver: AggregationQueryResolver
-) -> list[tuple[str, str]]:
-    aggregation_queryset = _queryset_for_aggregation(base_queryset, resolver)
-    rows = (
-        PostCategory.objects.using(aggregation_queryset.db)
-        .annotate(num_posts=models.Count("post", filter=models.Q(post__in=aggregation_queryset), distinct=True))
-        .filter(num_posts__gt=0)
-        .values_list("slug", "name")
-    )
-    return sorted([(slug, name) for slug, name in rows], key=lambda item: item[0])
+        by_month = count_posts_by_month(aggregation_queryset)
+        return {date_facet_slug(month): (date_facet_slug(month), count) for month, count in by_month.items()}
+    return SLUG_FACETS[group_name].count_posts(aggregation_queryset)
 
 
 def _queryset_for_aggregation(queryset: models.QuerySet, resolver: AggregationQueryResolver) -> models.QuerySet:
