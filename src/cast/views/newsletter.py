@@ -93,6 +93,8 @@ def _render_page(
         "imprint_url": newsletter_settings.imprint_url,
         "template_base_dir": template_base_dir,
         "newsletter_base_template": select_template(shells),
+        # The form a visitor sees and the one stored as proof of consent are the same template.
+        "newsletter_form_template": select_template(newsletter_template_names(language, "form.html")),
         **(context or {}),
     }
     with translation.override(language):

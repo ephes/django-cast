@@ -8,5 +8,5 @@
   {% if rate_limited %}
     <p class="cast-newsletter-error" role="alert">Aus diesem Netz kamen gerade zu viele Anmeldungen. Bitte später noch einmal versuchen.</p>
   {% endif %}
-  {% include "cast/newsletter/de/form.html" %}
+  {% include newsletter_form_template %}
 {% endblock newsletter_content %}

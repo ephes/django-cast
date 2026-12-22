@@ -33,7 +33,7 @@ and [Wagtail](https://wagtail.org).
 - Comments via ``django-contrib-comments`` with a built-in moderating spam filter
 - Code blocks for the Wagtail page editor
 - [Email newsletter](https://django-cast.readthedocs.io/en/develop/features/newsletter.html) for new posts and
-  episodes: double opt-in, one-click unsubscribe, no tracking, any Django email backend
+  episodes: double opt-in, an unsubscribe link in every mail, no tracking, any Django email backend
 - Use [Twitter Player Card](https://developer.twitter.com/en/docs/twitter-for-websites/cards/overview/player-card)
   for links to podcast episode detail pages
 - Tags and categories for posts which are then included in the faceted navigation UI (beta feature)

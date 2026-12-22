@@ -209,6 +209,22 @@ def test_shown_wording_is_stored_as_proof_of_consent(client, site, newsletter_se
     )
 
 
+def test_stored_form_is_the_shown_one_when_only_the_form_is_translated(
+    client, site, newsletter_settings, subscribe_url, signup, settings, tmp_path
+):
+    form = tmp_path / "cast" / "newsletter" / "fr" / "form.html"
+    form.parent.mkdir(parents=True)
+    form.write_text("<p>Je veux la lettre</p>")
+    settings.TEMPLATES = [{**settings.TEMPLATES[0], "DIRS": [tmp_path, *settings.TEMPLATES[0]["DIRS"]]}]
+    set_language(site, "fr")
+
+    page = client.get(subscribe_url).content.decode()
+    signup("reader@example.org")
+
+    assert "Je veux la lettre" in page and "Email address" not in page
+    assert NewsletterSubscriber.objects.get().signup_text == "Je veux la lettre"
+
+
 def test_voluntary_reason_is_stored_after_the_confirmation(client, newsletter_settings, subscribe_to):
     subscriber = subscribe_to("reader@example.org", status=Status.PENDING)
     url = confirm_url(subscriber)

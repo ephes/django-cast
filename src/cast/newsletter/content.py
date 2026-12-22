@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlsplit
 
 from django.contrib.auth.models import AnonymousUser
@@ -125,7 +125,8 @@ class _MailContent(HTMLParser):
         self.open_tags: list[tuple[str, str | None]] = []
         self.dropping: str | None = None
         self.dropped_depth = 0
-        self.links: list[tuple[str, int]] = []
+        # Open links as [address, where the text starts in the running line]; None once that line is finished.
+        self.links: list[list[Any]] = []
         # Plain text: finished lines, the running line, and what is around it.
         self.lines: list[str] = []
         self.line = ""
@@ -134,9 +135,12 @@ class _MailContent(HTMLParser):
 
     # HTML output
 
-    def _write(self, markup: str) -> bool:
-        """Append markup unless the mail would get too long; then nothing more is added."""
-        size = len(markup.encode())
+    def _write(self, markup: str, *, closing: str = "") -> bool:
+        """Append markup unless the mail would get too long; then nothing more is added.
+
+        ``closing`` is what follows later in any case: the closing tag and the line break of ``_tidy``.
+        """
+        size = len(f"{markup}{closing}".encode())
         if self.max_bytes is not None and self.size + size > self.max_bytes:
             self.truncated = True
         if self.truncated:
@@ -169,6 +173,8 @@ class _MailContent(HTMLParser):
         if text.strip():
             bullet = self.pending_bullet or ("  " if self.bullets else "")
             self.pending_bullet = ""
+            for link in self.links:
+                link[1] = None
             indent = self._indent()
             for number, line in enumerate(text.strip("\n").split("\n")):
                 self.lines.append(f"{indent}{bullet if not number else ' ' * len(bullet)}{line}".rstrip())
@@ -206,18 +212,20 @@ class _MailContent(HTMLParser):
         elif tag == "br":
             if self._write("<br>"):
                 self._end_line()
-        elif tag == "hr" and self._write("<hr>"):
+        elif tag == "hr" and self._write("<hr>", closing="\n"):
             self._end_line(gap=True)
             self.line = "* * *"
             self._end_line(gap=True)
 
     def _image(self, attributes: dict[str, str]) -> None:
         source, width = _largest_source(attributes)
-        # Placeholders and inlined files have no address a mail client would load.
+        alt = " ".join(attributes.get("alt", "").split())
+        # Placeholders, inlined files and images without a JPEG have no address a mail client would load.
         url = self._absolute(source) if source else ""
         if not url:
+            if alt:
+                self.handle_data(f"[{alt}]")
             return
-        alt = " ".join(attributes.get("alt", "").split())
         size = f' width="{width}"' if width else ""
         if self._write(f'<img src="{escape(url)}" alt="{escape(alt)}"{size} style="{_IMAGE_STYLE}">'):
             self.line += f"[{alt or _('Image')}]"
@@ -229,7 +237,7 @@ class _MailContent(HTMLParser):
             "audio": _("Listen to the audio on the website"),
         }.get(tag, _("Open the embedded content on the website"))
         self._end_line(gap=True)
-        if self._write(f'<p><a href="{escape(self.base_url)}">{escape(label)}</a></p>'):
+        if self._write(f'<p><a href="{escape(self.base_url)}">{escape(label)}</a></p>', closing="\n"):
             self.line = f"{label} ({self.base_url})"
             self._end_line(gap=True)
 
@@ -246,7 +254,7 @@ class _MailContent(HTMLParser):
         markup = ""
         if tag == "a":
             url = self._absolute(attributes["href"]) if attributes.get("href") else ""
-            self.links.append((url, len(self.line)))
+            self.links.append([url, len(self.line)])
             if url:
                 markup = f'<a href="{escape(url)}">'
             else:
@@ -261,7 +269,7 @@ class _MailContent(HTMLParser):
             if in_gallery and tag == "li":
                 style = _GALLERY_ITEM_STYLE
             markup = f"<{name}{kept}" + (f' style="{style}">' if style else ">")
-        if markup and not self._write(markup):
+        if markup and not self._write(markup, closing=f"</{name}>\n"):
             return
         self.open_tags.append((tag, name))
         if tag in {"ul", "ol"}:
@@ -300,12 +308,16 @@ class _MailContent(HTMLParser):
         elif tag == "li":
             self.pending_bullet = ""
         if name is not None:
-            # Closing tags always fit: they belong to the limit's reserve for the template.
+            # The opening tag already counted this one.
             self.html.append(f"</{name}>")
         return tag
 
     def _close_link(self) -> None:
         url, start = self.links.pop()
+        if start is None:
+            # The link goes around whole blocks, whose text is already written.
+            self.line += f" ({url})" if url else ""
+            return
         label = self.line[start:].strip()
         if url and label and url not in (label, f"mailto:{label}", f"tel:{label}"):
             self.line += f" ({url})"

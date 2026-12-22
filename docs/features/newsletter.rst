@@ -199,8 +199,10 @@ theme, and then reduced to what mail clients can show. Custom blocks therefore
 appear in the mail as they do in feeds. In detail:
 
 * **Links** are absolute.
-* **Images** are single JPEG files (no ``<picture>``) of at most 1200 pixels,
-  shown at most 600 pixels wide; gallery thumbnails link to the large image. Many mail
+* **Images** are single JPEG files (no ``<picture>``), shown at most 600 pixels
+  wide. The mail uses the largest rendition of up to 1200 pixels, or the one of the page
+  if the image has no smaller one. If ``CAST_IMAGE_FORMATS`` has no JPEG,
+  only the alt text appears; gallery thumbnails link to the large image. Many mail
   clients load images only on request. The mail stays readable without them,
   because the alt text takes their place, so give your images alt texts. The
   images are loaded from your media storage, so its URLs must not expire.

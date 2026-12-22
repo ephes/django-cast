@@ -35,8 +35,8 @@ def test_wrappers_classes_and_page_header_are_dropped():
         '<img hidden src="/x.jpg">',
         '<video hidden src="/x.mp4"></video>',
         "<svg><path/><svg></svg>text</svg>",
-        '<img src="data:image/gif;base64,R0lGOD" alt="placeholder">',
-        '<img alt="no source">',
+        '<img src="data:image/gif;base64,R0lGOD" alt="">',
+        "<img>",
         "<!-- comment -->",
     ],
 )
@@ -99,6 +99,26 @@ def test_gallery_thumbnails_stand_side_by_side_and_are_listed_in_the_text():
     assert result.text == (
         "- [one] (https://example.org/one-full.jpg)\n  Caption one\n"
         "- [two] (https://example.org/two-full.jpg)\n  Caption two"
+    )
+
+
+def test_image_without_a_usable_file_leaves_its_alt_text():
+    result = convert(
+        '<a href="/full"><picture><source srcset="/a.avif"><img src="" srcset="" alt="A cat"></picture></a>'
+    )
+
+    assert result.html == '<a href="https://example.org/full">[A cat]</a>'
+    assert result.text == "[A cat] (https://example.org/full)"
+
+
+def test_link_around_blocks_keeps_its_address_in_the_text():
+    result = convert(
+        '<p>See</p><a href="/x/"><h2>Card</h2><p>Text</p>rest</a><a name="y"><p>Anchor</p></a>'
+        '<a href="/z/"><p>Last</p></a>'
+    )
+
+    assert result.text == (
+        "See\n\nCard\n\nText\n\nrest (https://example.org/x/)\n\nAnchor\n\nLast\n\n(https://example.org/z/)"
     )
 
 
@@ -165,6 +185,14 @@ def test_long_content_is_cut_in_both_versions(rest):
     assert len(result.html) < 120
     assert "Last" not in result.html and "Last" not in result.text
     assert result.text.startswith("First\n\n- Second")
+
+
+@pytest.mark.parametrize("markup", ["<p>x</p>", "<div><ul><li><b>x</b></li></ul></div>", "<hr>", "<video></video>"])
+def test_limit_covers_the_finished_html(markup):
+    result = convert(markup * 1000, max_bytes=2000)
+
+    assert result.truncated
+    assert 1700 < len(result.html.encode()) <= 2000
 
 
 @pytest.mark.django_db
