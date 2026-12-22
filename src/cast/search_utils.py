@@ -26,7 +26,9 @@ else:
 
 def normalize_modelsearch_query(raw_value: str) -> str:
     value = raw_value.replace("\x00", "")
-    value = re.sub(r"[\s\-]+", " ", value).strip()
+    # modelsearch does not escape a double quote for SQLite FTS5, so an unpaired one is a
+    # syntax error there. It has no phrase meaning in these plain-text searches.
+    value = re.sub(r'[\s\-"]+', " ", value).strip()
     # Truncation can leave a trailing collapsed space.
     return value[:MODELSEARCH_QUERY_MAX_LENGTH].rstrip()
 

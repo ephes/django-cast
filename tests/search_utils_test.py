@@ -12,6 +12,8 @@ from cast.search_utils import normalize_modelsearch_query, safe_fulltext_queryse
         ("a" * 499 + " b", "a" * 499),
         ("a" * 501, "a" * 500),
         ("ümlaut テスト", "ümlaut テスト"),
+        ('5" Rohr', "5 Rohr"),
+        ('"', ""),
     ],
 )
 def test_normalize_modelsearch_query(raw_value, expected):
@@ -59,3 +61,11 @@ def test_safe_modelsearch_results_returns_base_queryset_for_empty_normalized_inp
 
     assert results is queryset
     assert list(results) == [media]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("wrapper", ['"{}', '{}"', '"{}"'])
+def test_double_quotes_do_not_break_the_search(post, wrapper):
+    results = safe_fulltext_queryset(post.blog.unfiltered_published_posts, wrapper.format(post.title))
+
+    assert list(results) == [post]

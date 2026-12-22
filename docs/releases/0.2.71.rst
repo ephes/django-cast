@@ -211,6 +211,9 @@ Fixes
   ``CAST_FILTERSET_FACETS``, as the settings reference shows, no longer breaks
   the blog index and the facet counts API with a ``KeyError``.
 
+- A search with a single double quote, such as ``5" pipe``, no longer ends in an
+  HTTP 500 on SQLite.
+
 - A search without results keeps the active date, tag and category filters in
   the filter form. The form dropped a filter as soon as no post matched, so the
   next search ran without it. The filter is listed with a count of 0; the facet

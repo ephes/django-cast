@@ -63,7 +63,8 @@ Facet Behavior
 ==============
 
 - Search input is normalized before it reaches modelsearch. Null bytes are
-  stripped, repeated whitespace/hyphen runs are collapsed, leading/trailing
+  stripped, runs of whitespace, hyphens and double quotes become one space
+  (quotes do not start a phrase search), leading/trailing
   whitespace is removed, and very long values are capped. Malformed or
   punctuation-only public searches return no results instead of raising a
   server error.
