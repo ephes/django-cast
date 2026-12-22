@@ -102,3 +102,27 @@ def test_embedded_titles_are_normalized_before_chapter_sync(audio, m4a_audio, mo
         (time(0, 0, 2), "First"),
         (time(0, 0, 3), "Second  chapter"),
     ]
+
+
+@pytest.mark.django_db
+def test_embedded_chapters_with_the_same_start_keep_the_audible_one(audio, m4a_audio, mocker, caplog):
+    form = AudioForm({}, files={"m4a": m4a_audio}, instance=audio)
+    assert form.is_valid()
+    audio.m4a = "cast_audio/previous.m4a"
+    mocker.patch.object(
+        audio,
+        "get_chaptermark_data_from_file",
+        return_value=[
+            {"start": "0", "title": "Intro"},
+            {"start": "1.0", "title": "Zero length"},
+            {"start": "1.000", "title": "Topic"},
+        ],
+    )
+
+    form.save_chaptermarks(audio)
+
+    assert list(audio.chaptermarks.order_by("start").values_list("start", "title")) == [
+        (time(), "Intro"),
+        (time(0, 0, 1), "Topic"),
+    ]
+    assert "shares its start time 00:00:01" in caplog.text

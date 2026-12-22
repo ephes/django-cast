@@ -199,6 +199,10 @@ Fixes
   earlier are updated by the next ``PATCH``, save or publication; apply the
   glossary to their transcripts once in the transcript editor if it is missing.
 
+- An audio file with two embedded chapters at the same start time can be
+  uploaded. The upload failed with an HTTP 500; now the last of these chapters
+  is kept and the log notes the others.
+
 - The editor API answers values that are too long with ``400
   validation_error`` and the name of the field instead of an HTTP 500. This also
   covers other model validation errors.

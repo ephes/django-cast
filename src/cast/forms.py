@@ -287,11 +287,17 @@ class AudioForm(BaseCollectionMemberForm):
             except (subprocess.TimeoutExpired, subprocess.CalledProcessError, OSError, ValueError, KeyError):
                 logger.warning("Skipping audio chapter extraction after probe failure", exc_info=True)
                 return []
+            by_start: dict[time, ChapterMark] = {}
             for data in chaptermark_data:
                 form = FFProbeChapterMarkForm(data)
                 if not form.is_valid():
                     raise ValidationError(form.errors.as_json(), code="invalid")
-                chaptermarks.append(form.save(commit=False))
+                chaptermark = form.save(commit=False)
+                if chaptermark.start in by_start:
+                    # The earlier chapter has no length, so the later one is the audible one.
+                    logger.warning("Skipping an audio file chapter that shares its start time %s", chaptermark.start)
+                by_start[chaptermark.start] = chaptermark
+            chaptermarks.extend(by_start.values())
         return chaptermarks
 
     def save_chaptermarks(self, audio: Audio) -> None:

@@ -1622,6 +1622,7 @@ accept finite nonnegative offsets representable from ``00:00:00`` through
 or nonfinite offsets are validation errors. Embedded chapter titles are trimmed
 and whitespace-only titles are skipped before validating the extracted chapters.
 Spaces within a title are preserved. Audio uploads log and skip invalid extracted
-chapter sets without replacing existing marks. Text chapter input accepts at most 1000 nonempty lines
+chapter sets without replacing existing marks. If several embedded chapters share
+a start, only the last one is imported and the log notes the others. Text chapter input accepts at most 1000 nonempty lines
 and 262144 characters, checked before constructing chapter forms. Duplicate
-starts are rejected in input order with linear membership work.
+starts in text input are rejected in input order with linear membership work.
