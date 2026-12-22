@@ -635,6 +635,20 @@ def test_facet_counts_detail_mode_modal_round_trips_early_year(api_client, blog,
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("time_zone", ["Europe/Berlin", "America/New_York"])
+@pytest.mark.parametrize("value", ["0001-01", "0001-02", "9999-12"])
+def test_date_facets_at_the_ends_of_the_calendar(blog, post, settings, time_zone, value):
+    """The bounds of these years cannot be converted to UTC in every time zone."""
+    settings.TIME_ZONE = time_zone
+    month = datetime.strptime(value, "%Y-%m")
+    Post.objects.filter(pk=post.pk).update(visible_date=timezone.make_aware(month.replace(day=15)))
+
+    assert create_blog_filterset(blog, QueryDict(f"date_facets={value}")).qs.count() == 1
+    assert modal_facet_counts.get_modal_facet_counts(blog, {"date_facets": value})["result_count"] == 1
+    assert create_blog_filterset(blog, QueryDict("date_facets=2026-01")).qs.count() == 0
+
+
+@pytest.mark.django_db
 def test_facet_counts_and_filter_form_round_trip_early_year(api_client, blog, post):
     Post.objects.filter(pk=post.pk).update(visible_date=timezone.make_aware(datetime(1, 2, 15)))
     url = reverse("cast:api:facet-counts-detail", kwargs={"pk": blog.pk})

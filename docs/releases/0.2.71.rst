@@ -472,6 +472,8 @@ Fixes
   to four digits on every platform, as the modal facets already did. Where
   ``strftime`` leaves the year unpadded, a post dated before the year 1000 got
   a facet that its own link could not select.
+- A date facet in year 1 or 9999, which anyone can put into the URL, no longer
+  causes a server error on SQLite when the site's time zone is not UTC.
 
 Internal
 ~~~~~~~~

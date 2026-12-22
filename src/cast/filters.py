@@ -1,6 +1,6 @@
 import re
 from collections.abc import Iterable, Mapping
-from datetime import datetime
+from datetime import MAXYEAR, MINYEAR, datetime
 from typing import Any, cast
 
 import django_filters
@@ -10,7 +10,8 @@ from django.core.files.uploadedfile import UploadedFile
 from django.db import models
 from django.db.models import Expression
 from django.db.models.fields import BLANK_CHOICE_DASH
-from django.db.models.functions import TruncMonth
+from django.db.models.functions import ExtractYear, TruncMonth
+from django.db.models.lookups import Exact
 from django.forms import Widget
 from django.forms.renderers import BaseRenderer
 from django.forms.utils import flatatt
@@ -133,7 +134,12 @@ Choices = list[tuple[str, str]]
 def posts_in_month(queryset: models.QuerySet, value: str) -> models.QuerySet:
     """Keep the posts of one ``YYYY-MM`` date facet."""
     year_month = parse_date_facets(value)
-    return queryset.filter(visible_date__year=year_month.year, visible_date__month=year_month.month)
+    in_month = queryset.filter(visible_date__month=year_month.month)
+    if MINYEAR < year_month.year < MAXYEAR:
+        return in_month.filter(visible_date__year=year_month.year)
+    # The year lookup compares with the first and last moment of the year, which
+    # leave Python's date range when SQLite converts them to another time zone.
+    return in_month.filter(Exact(ExtractYear("visible_date"), year_month.year))
 
 
 def count_posts_by_month(queryset: models.QuerySet) -> DateFacetCounts:
