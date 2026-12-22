@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import traceback
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable
 from dataclasses import dataclass
 from html.parser import HTMLParser
@@ -38,8 +39,13 @@ def _log_conversion_failure(message: str, exc: Exception, *, path: str = "value"
     )
 
 
-class _InlineEmbedError(Exception):
-    """An inline embed bypassed the structured media boundary."""
+class _InlineMediaError(Exception):
+    """Inline media bypassed the structured media boundary."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 
 RichTextLeaf: TypeAlias = blocks.RichTextBlock | blocks.RawHTMLBlock
@@ -65,28 +71,115 @@ class _RichTextInput(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "embed":
-            raise _InlineEmbedError
+            raise _InlineMediaError("inline_embed", "Use structured media blocks instead of inline embeds.")
+        if tag == "img":
+            # The converter would drop it without a trace.
+            raise _InlineMediaError("inline_image", "Use structured image blocks instead of inline images.")
         key = dict(attrs).get("data-block-key")
         if key is not None:
             self.block_keys.add(key)
 
 
-def stored_rich_text_needs_placeholder(source: str) -> bool:
-    """Return whether stored rich text has inline ``<embed>`` markup or cannot be inspected.
+# Block boundaries; paragraphs, line breaks and wrappers may turn into each other.
+_BOUNDARY_TAGS = frozenset(
+    {"p", "div", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "blockquote"}
+)
+_TAG_ALIASES = {"strong": "b", "em": "i"}
+_UNMARKED_TAGS = frozenset({"p", "div", "span", "br"})
+# An adjacent ordered list restarts the numbering, so each one counts as an element.
+_TEXT_TAGS = _BOUNDARY_TAGS - {"hr", "ol"} | {"span", "a", "b", "i", "code", "s", "sup", "sub"}
+_VOID_TAGS = frozenset(
+    {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+)
+_KEPT_ATTRIBUTES = ("id", "name", "start", "reversed", "value", "type")
+_Mark: TypeAlias = tuple[str | None, ...]
+_Marks: TypeAlias = frozenset[tuple[_Mark, int]]
 
-    Writes reject both cases (``inline_embed`` or ``invalid``), so reads must not
-    offer them as editable HTML; parse failures must not break the read either.
+
+class _RichTextContent(HTMLParser):
+    """List what a reader would miss, as runs of text with the same formatting and links.
+
+    Elements, anchors and list numbering are entries in the text, marked by a NUL.
+
+    Whitespace, paragraph and line breaks, wrappers, other attributes and the
+    nesting order of inline formatting are normalized away.
     """
-    parser = _RichTextInput()
-    try:
-        parser.feed(source)
-        parser.close()
-    except _InlineEmbedError:
-        return True
-    except _RICH_TEXT_INPUT_ERRORS as exc:
-        _log_conversion_failure("Stored rich text cannot be inspected", exc)
-        return True
-    return False
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.runs: list[tuple[_Marks, list[str]]] = []
+        self._open: list[tuple[str, _Mark]] = []
+        self._marks: _Marks = frozenset()
+        self._gap = ""
+
+    def _add(self, item: str) -> None:
+        text = self._gap + item if self.runs else item
+        self._gap = ""
+        if self.runs and self.runs[-1][0] == self._marks:
+            self.runs[-1][1].append(text)
+        else:
+            self.runs.append((self._marks, [text]))
+
+    def _update_marks(self) -> None:
+        self._marks = frozenset(Counter(mark for _, mark in self._open if mark).items())
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        name = _TAG_ALIASES.get(tag, tag)
+        mark: _Mark = () if name in _UNMARKED_TAGS else (name,)
+        if tag == "a":
+            if "linktype" in attributes:
+                mark = (name, attributes["linktype"], attributes.pop("id", None))
+            else:
+                mark = (name, attributes.get("href"))
+        if tag in _BOUNDARY_TAGS:
+            self._gap = "\n"
+        for attribute in _KEPT_ATTRIBUTES:
+            if attribute in attributes:
+                self._add(f"\0{attribute}={attributes[attribute]}")
+        if name not in _TEXT_TAGS:
+            self._add(f"\0<{name}>")
+        if tag == "hr":
+            self._gap = "\n"
+        if tag not in _VOID_TAGS:
+            self._open.append((tag, mark))
+            self._update_marks()
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in _BOUNDARY_TAGS:
+            self._gap = "\n"
+        for index in range(len(self._open) - 1, -1, -1):
+            if self._open[index][0] == tag:
+                del self._open[index:]
+                self._update_marks()
+                break
+
+    def handle_data(self, data: str) -> None:
+        for part in re.findall(r"\s+|\S+", data):
+            if part.isspace():
+                self._gap = self._gap or " "
+            else:
+                self._add(part)
+
+
+def _rich_text_content(source: str) -> list[tuple[_Marks, str]]:
+    parser = _RichTextContent()
+    parser.feed(source)
+    parser.close()
+    return [(marks, "".join(texts)) for marks, texts in parser.runs]
+
+
+def write_preserves_rich_text(block: blocks.RichTextBlock, value: RichText) -> bool:
+    """Return whether writing stored rich text back would keep its content.
+
+    Reads must not offer other text as editable HTML: writes reject it or drop,
+    for example, players, tables, anchors or the quote around a paragraph.
+    """
+    result = sanitize_rich_text(block, value, path="value", errors=ErrorCollector())
+    if result is None:
+        return False
+    source = value.source or ""
+    return result.source == source or _rich_text_content(result.source) == _rich_text_content(source)
 
 
 def _rich_text_features(block: blocks.RichTextBlock) -> list[str]:
@@ -133,8 +226,8 @@ def sanitize_rich_text(
             if item["key"] not in incoming.block_keys:
                 item["key"] = None
         html = converter.to_database_format(json.dumps(contentstate))
-    except _InlineEmbedError:
-        errors.add(path, "inline_embed", "Use structured media blocks instead of inline embeds.")
+    except _InlineMediaError as exc:
+        errors.add(path, exc.code, exc.message)
         return None
     except _RICH_TEXT_INPUT_ERRORS as exc:
         # The parser assumes editor-generated HTML and can raise assertions,

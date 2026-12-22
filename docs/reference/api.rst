@@ -547,22 +547,32 @@ document links retain Wagtail's internal reference format. Inline image and
 oEmbed features are excluded from API rich text, even if enabled in the admin;
 use the structured image/gallery/audio/video blocks with their permission and
 media checks. A submitted ``<embed>`` tag returns a field-specific validation
-error with code ``inline_embed`` rather than silently removing inline media. This also applies to
-resubmitting the stored HTML of existing admin-authored paragraphs. GET returns
-such paragraphs as ``unsupported`` placeholders with ``stored_type``
-``"paragraph"`` (see below); send the placeholder back to keep the paragraph
-unchanged while editing its neighbors, or move the inline media to structured
-blocks in the Wagtail admin. Rich-text conversion does not fetch remote embed
-providers.
+error with code ``inline_embed``, a submitted ``<img>`` tag one with code
+``inline_image``, rather than silently removing inline media. This also applies to
+resubmitting the stored HTML of existing paragraphs. Rich-text conversion does
+not fetch remote embed providers.
+
+Stored paragraphs can hold more than a write accepts, for example text from an
+import or from an admin editor with other features. GET compares each stored
+paragraph with what a write would make of it. If the write would reject it, or
+lose or move text, links, formatting, lists, quotes, anchors (``id``, ``name``), list
+numbering (``start``, ``reversed``, ``value``, ``type``) or elements such as ``<img>``, ``<iframe>``, ``<table>`` and
+``<pre>``, GET returns the paragraph as an ``unsupported`` placeholder with
+``stored_type`` ``"paragraph"`` (see below); an empty paragraph is one too. Send the placeholder back to keep
+the paragraph unchanged while editing its neighbors, or edit it in the Wagtail
+admin. The same holds for custom blocks with such rich text. Whitespace, empty
+or wrapping elements, the difference between paragraph and line breaks, and
+other attributes such as ``class``, ``style`` or ``target`` do not count: such
+paragraphs stay editable and a write normalizes them.
 
 Page/document links whose targets have been deleted retain their reference IDs
 on write, following Wagtail's broken-link behavior; a missing target does not
 make an otherwise valid rich-text write fail.
 
-Formatting outside the resolved feature list is reduced to ordinary text.
-For example, sites using Wagtail's defaults must enable ``blockquote`` and
-``code`` in their rich-text editor options if API writes should preserve those
-formats. Review the feature list before resubmitting existing content.
+Formatting outside the resolved feature list is reduced to ordinary text in
+submitted HTML. For example, sites using Wagtail's defaults must enable
+``blockquote`` and ``code`` in their rich-text editor options if API writes should
+accept those formats. Stored paragraphs that use them are placeholders until then.
 
 .. warning::
 
@@ -731,13 +741,8 @@ Stored body blocks that this API version cannot safely edit are returned as
 stored value can no longer be converted safely, and supported block types whose
 stored value cannot be represented as an editable authoring block, such as
 deleted or inaccessible media references, empty or malformed galleries,
-malformed code blocks, or ``paragraph`` blocks whose stored HTML contains
-inline image or oEmbed markup (``<embed>``), or HTML that the read-side
-HTML parser rejects (for example a numeric character reference with more digits
-than Python's integer conversion limit).
-Other stored paragraphs are returned as HTML even when write-time conversion
-would reject them (code ``invalid``); correct those in the Wagtail admin, or
-omit the section from PATCH. To preserve one of these blocks while replacing a
+malformed code blocks, or ``paragraph`` blocks whose stored HTML a write would
+reject or cut down (see above). To preserve one of these blocks while replacing a
 section, send the placeholder back with the same ``stored_type`` and
 ``position``. The placeholder may move to a different index in the submitted
 section; ``position`` identifies the original stored block to preserve.
@@ -754,7 +759,7 @@ placeholder names a stored paragraph that GET returns as editable HTML
 or mistaken positions), and with code ``duplicate`` when two placeholders name the same
 position. A placeholder whose ``stored_type`` differs from the stored block
 returns ``invalid`` at ``value.stored_type``. New inline media in a
-``paragraph`` value is still rejected with ``inline_embed``.
+``paragraph`` value is still rejected with ``inline_embed`` or ``inline_image``.
 
 .. _editor_api_markdown:
 
