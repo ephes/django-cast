@@ -155,7 +155,7 @@ Additional metadata for podcast feeds:
   that is made when the artwork is saved, is named after its content and is
   recorded in the ``feed_transparent_image`` field. A replaced original thus
   gets a new URL even on a storage that keeps the file name, and apps and CDNs
-  do not go on showing the old cover. Migration ``cast.0101`` makes the copy for
+  do not go on showing the old cover. Migration ``cast.0102`` makes the copy for
   existing artwork; ``media_stale`` treats it like the JPEG.
 - **iTunes Subtitle**: From the blog's subtitle field
 - **iTunes Categories**: Leave blank or enter a JSON object such as

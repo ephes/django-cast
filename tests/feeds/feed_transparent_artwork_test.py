@@ -11,6 +11,7 @@ from django.apps import apps as django_apps
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.urls import reverse
+from django.utils import timezone
 from PIL import Image as PILImage
 
 from cast.management.commands.media_stale import Command as MediaStaleCommand
@@ -155,7 +156,7 @@ def test_media_stale_counts_the_transparent_image_as_referenced():
 
 
 def test_migration_stores_the_copy_of_existing_artwork(media_root):
-    migration = importlib.import_module("cast.migrations.0101_itunesartwork_feed_transparent_image")
+    migration = importlib.import_module("cast.migrations.0102_store_transparent_feed_images")
     transparent, opaque = _artwork(_logo()), _artwork(_logo(alpha=255))
     missing, without_jpeg = _artwork(_logo(), name="missing.webp"), _artwork(_logo(), name="no-jpeg.webp")
     (media_root / missing.original.name).unlink()
@@ -167,6 +168,39 @@ def test_migration_stores_the_copy_of_existing_artwork(media_root):
     names = dict(ItunesArtWork.objects.values_list("pk", "feed_transparent_image"))
     assert (media_root / names.pop(transparent.pk)).read_bytes() == _logo()
     assert names == {opaque.pk: "", missing.pk: "", without_jpeg.pk: ""}
+
+
+def test_migration_keeps_artwork_that_is_saved_during_the_copy(monkeypatch):
+    migration = importlib.import_module("cast.migrations.0102_store_transparent_feed_images")
+    replaced, saved_by_old_code, copied_before = (_artwork(_logo(), name=f"{name}.webp") for name in "abc")
+    ItunesArtWork.objects.exclude(pk=copied_before.pk).update(feed_transparent_image="")
+    store = itunes_module.store_transparent_feed_image
+
+    def replace():
+        artwork = ItunesArtWork.objects.get(pk=replaced.pk)
+        artwork.original = SimpleUploadedFile(name="new.webp", content=_logo(alpha=100))
+        artwork.save()
+
+    def save_without_the_new_column():
+        ItunesArtWork.objects.filter(pk=saved_by_old_code.pk).update(modified=timezone.now())
+
+    meanwhile = {replaced.original.name: replace, saved_by_old_code.original.name: save_without_the_new_column}
+
+    def slow_store(original, storage):
+        if save := meanwhile.pop(original.name, None):
+            save()
+        return store(original, storage)
+
+    monkeypatch.setattr(itunes_module, "store_transparent_feed_image", slow_store)
+
+    migration.store_transparent_images(django_apps, SimpleNamespace(connection=connection))
+
+    assert not meanwhile
+    names = dict(ItunesArtWork.objects.values_list("pk", "feed_transparent_image"))
+    assert names[replaced.pk].startswith("cast_images/itunes_artwork/feed/new-")
+    assert names[saved_by_old_code.pk] == ""
+    assert names[copied_before.pk] == copied_before.feed_transparent_image.name
+    assert not migration.Migration.atomic  # or a slow storage would hold row locks and a snapshot
 
 
 @pytest.mark.parametrize("repository", ["default", "django"])

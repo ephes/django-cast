@@ -61,10 +61,12 @@ Upgrade actions
   install the earlier release, which does not know them. That also deletes what
   ``cast.0100`` stored: the newsletter's content setting, the consent texts and
   the subscribers' reasons for signing up. Back up the database first if you use
-  the newsletter. ``cast.0101`` adds
-  ``ItunesArtWork.feed_transparent_image`` and stores a copy of existing
-  transparent podcast artwork for the feeds. Like ``cast.0097`` it reads from
-  and writes to the media storage. Feeds that are already cached offer the copy
+  the newsletter. If an earlier release replaced artwork without that step, save
+  the artwork once more after upgrading again, because the migrations do not
+  repeat its feed images. ``cast.0101`` adds
+  ``ItunesArtWork.feed_transparent_image``, and ``cast.0102`` stores a copy of
+  existing transparent podcast artwork for the feeds. Like ``cast.0097`` it reads
+  from and writes to the media storage. Feeds that are already cached offer the copy
   once their cache entry has expired.
 - Speaker names whose decision was taken back before this release stay in the
   published transcript, because the stored files do not tell them apart from
