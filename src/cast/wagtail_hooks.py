@@ -26,7 +26,6 @@ from wagtail.admin.action_menu import ActionMenuItem
 from wagtail.admin.menu import MenuItem
 from wagtail.admin.panels import FieldPanel
 from wagtail.models import Page
-from wagtail.permission_policies.collections import CollectionOwnershipPermissionPolicy, CollectionPermissionPolicy
 from wagtail.rich_text.pages import PageLinkHandler
 from wagtail.snippets.models import register_snippet
 from wagtail.snippets.permissions import user_can_access_snippets
@@ -38,15 +37,14 @@ from wagtail.snippets.views.snippets import (
 
 from .admin_urls import audio, contributors, newsletter, transcript, video, voxhelm
 from .image_operations import TransformColorspaceToSrgbOperation
+from .media_permissions import audio_permission_policy, transcript_permission_policy, video_permission_policy
 from .models import (
     Audio,
     Contributor,
     Episode,
     NewsletterSubscriber,
     Post,
-    Transcript,
     TranscriptGlossaryTerm,
-    Video,
     get_podcast_transcript_language,
 )
 from .newsletter.mail import enabled_newsletter_site_for
@@ -107,8 +105,7 @@ class VideoMenuItem(MenuItem):
     """Admin sidebar menu item for Video management, visible to users with video permissions."""
 
     def is_shown(self, request: HttpRequest) -> bool:
-        permission_policy = CollectionOwnershipPermissionPolicy(Video, auth_model=Video, owner_field_name="user")
-        return permission_policy.user_has_any_permission(request.user, ["add", "change", "delete"])
+        return video_permission_policy.user_has_any_permission(request.user, ["add", "change", "delete"])
 
 
 @hooks.register("register_admin_menu_item")
@@ -127,8 +124,7 @@ class AudioMenuItem(MenuItem):
     """Admin sidebar menu item for Audio management, visible to users with audio permissions."""
 
     def is_shown(self, request: HttpRequest) -> bool:
-        permission_policy = CollectionOwnershipPermissionPolicy(Audio, auth_model=Audio, owner_field_name="user")
-        return permission_policy.user_has_any_permission(request.user, ["add", "change", "delete"])
+        return audio_permission_policy.user_has_any_permission(request.user, ["add", "change", "delete"])
 
 
 @hooks.register("register_admin_menu_item")
@@ -147,8 +143,7 @@ class TranscriptMenuItem(MenuItem):
     """Admin sidebar menu item for Transcript management, visible to users with transcript permissions."""
 
     def is_shown(self, request: HttpRequest) -> bool:
-        permission_policy = CollectionPermissionPolicy(Transcript)
-        return permission_policy.user_has_any_permission(request.user, ["add", "change", "delete"])
+        return transcript_permission_policy.user_has_any_permission(request.user, ["add", "change", "delete"])
 
 
 @hooks.register("register_admin_menu_item")

@@ -23,7 +23,6 @@ from django.utils.translation import gettext_lazy as _
 from wagtail.admin import widgets
 from wagtail.admin.forms.collections import BaseCollectionMemberForm
 from wagtail.admin.forms.search import SearchForm
-from wagtail.permission_policies.collections import CollectionOwnershipPermissionPolicy
 
 from . import appsettings
 from .media_derivation import (
@@ -31,7 +30,7 @@ from .media_derivation import (
     save_transcript_with_derivations,
     save_video_with_derivations,
 )
-from .media_permissions import audio_permission_policy, transcript_permission_policy
+from .media_permissions import audio_permission_policy, transcript_permission_policy, video_permission_policy
 from .media_validation import (
     validate_audio_upload,
     validate_transcript_extension,
@@ -113,7 +112,7 @@ class BaseVideoForm(VideoUploadValidationMixin, BaseCollectionMemberForm):
             "poster": forms.ClearableFileInput,
         }
 
-    permission_policy = CollectionOwnershipPermissionPolicy(Video, auth_model=Video, owner_field_name="user")
+    permission_policy = video_permission_policy
 
 
 def get_video_form() -> type[forms.ModelForm]:

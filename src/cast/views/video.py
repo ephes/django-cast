@@ -5,16 +5,14 @@ from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from modelsearch.backends.base import BaseSearchResults
-from wagtail.permission_policies.collections import CollectionOwnershipPermissionPolicy
 
 from ..forms import get_video_form
 from ..media_ingest import admin_policy
+from ..media_permissions import video_permission_policy
 from ..models import Video
 from ..search_utils import normalize_modelsearch_query, safe_modelsearch_results
 from . import AuthenticatedHttpRequest
 from .media import MediaAdminConfig, MediaAdminViews
-
-video_permission_policy = CollectionOwnershipPermissionPolicy(Video, auth_model=Video, owner_field_name="user")
 
 
 def get_video_data(video: Video) -> dict[str, Any]:

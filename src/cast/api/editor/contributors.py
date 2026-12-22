@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from ...models import Contributor, ContributorLink
 from ...models.contributors import CONTRIBUTOR_ROLE_CHOICES, CONTRIBUTOR_ROLE_GUEST
-from ..views import StandardResultsSetPagination
+from ..pagination import StandardResultsSetPagination
 from .errors import EditorPermissionDenied, EditorValidationError
 from .media import _reject_unsupported_query_params
 from .parsers import EditorJSONParser

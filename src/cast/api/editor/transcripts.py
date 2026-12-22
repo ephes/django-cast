@@ -11,6 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from wagtail.models import Site
 
+from ...media_permissions import audio_permission_policy
 from ...models import Audio, Episode, Transcript, TranscriptGeneration
 from ...transcripts.editing import episode_from_latest_revision
 from ...transcripts.generation_status import get_transcript_generation, transcript_complete
@@ -24,7 +25,6 @@ from ...voxhelm import (
     voxhelm_configured,
 )
 from .errors import EditorFlatError, EditorNotFound, EditorPermissionDenied, EditorValidationError
-from .media import audio_permission_policy
 from .views import EditorAPIView, EpisodeEditorMixin
 
 

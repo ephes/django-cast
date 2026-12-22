@@ -27,7 +27,6 @@ from modelsearch.backends.base import BaseSearchResults
 from rest_framework import generics, status
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied
-from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission, IsAdminUser, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -43,6 +42,7 @@ from ..audio_access import authorize_audio_access, page_grants_audio_access, pag
 from ..filters import PostFilterset
 from ..forms import SelectThemeForm
 from ..http_types import HtmxHttpRequest
+from ..media_permissions import audio_permission_policy, video_permission_policy
 from ..modal_facet_counts import get_modal_facet_counts
 from ..models import (
     Audio,
@@ -61,6 +61,7 @@ from ..transcripts.visibility import (
 )
 from ..views.theme import set_template_base_dir
 from .editor.scopes import HasEditorScope
+from .pagination import StandardResultsSetPagination
 from .private import PrivateAPIView
 from .serializers import (
     AudioPodloveSerializer,
@@ -93,12 +94,6 @@ def api_root(request: Request) -> Response:
     return Response(OrderedDict(root_api_urls))
 
 
-class StandardResultsSetPagination(PageNumberPagination):
-    page_size = 40
-    page_size_query_param = "pageSize"
-    max_page_size = 200
-
-
 class VideoListView(PrivateAPIView, generics.ListAPIView):
     serializer_class = VideoSerializer
     pagination_class = StandardResultsSetPagination
@@ -120,8 +115,6 @@ class VideoDetailView(PrivateAPIView, generics.RetrieveDestroyAPIView):
         return Video.objects.filter(user=user)
 
     def perform_destroy(self, instance: Video) -> None:
-        from .editor.media import video_permission_policy
-
         if not self.request.user.has_perm(
             "wagtailadmin.access_admin"
         ) or not video_permission_policy.user_has_permission_for_instance(self.request.user, "delete", instance):
@@ -150,8 +143,6 @@ class AudioDetailView(PrivateAPIView, generics.RetrieveDestroyAPIView):
         return Audio.objects.filter(user=user)
 
     def perform_destroy(self, instance: Audio) -> None:
-        from .editor.media import audio_permission_policy
-
         if not self.request.user.has_perm(
             "wagtailadmin.access_admin"
         ) or not audio_permission_policy.user_has_permission_for_instance(self.request.user, "delete", instance):

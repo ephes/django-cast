@@ -118,3 +118,27 @@ def test_publication_module_owns_wagtail_publication_boundaries():
                 violations.append(f"{path.relative_to(SRC_ROOT)}:{node.lineno}: references page_published")
 
     assert not violations, "cast.publication must own Wagtail publication boundaries:\n" + "\n".join(violations)
+
+
+def test_media_permission_policies_are_built_in_one_module():
+    owner = SRC_ROOT / "cast" / "media_permissions.py"
+    violations = [
+        f"{path.relative_to(SRC_ROOT)}:{lineno}: {resolved_name}"
+        for path in sorted((SRC_ROOT / "cast").rglob("*.py"))
+        if path != owner
+        for lineno, resolved_name in iter_resolved_imports(path)
+        if resolved_name.startswith("wagtail.permission_policies.collections.")
+    ]
+
+    assert not violations, "import the shared policies from cast.media_permissions:\n" + "\n".join(violations)
+
+
+def test_editor_api_does_not_import_the_legacy_api_views():
+    violations = [
+        f"{path.relative_to(SRC_ROOT)}:{lineno}: {resolved_name}"
+        for path in sorted((SRC_ROOT / "cast" / "api" / "editor").rglob("*.py"))
+        for lineno, resolved_name in iter_resolved_imports(path)
+        if resolved_name == "cast.api.views" or resolved_name.startswith("cast.api.views.")
+    ]
+
+    assert not violations, "cast.api.views imports the editor API, not the other way round:\n" + "\n".join(violations)

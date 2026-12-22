@@ -24,7 +24,6 @@ from taggit.utils import edit_string_for_tags
 from wagtail.images import get_image_model
 from wagtail.images.forms import get_image_form
 from wagtail.models import Collection
-from wagtail.permission_policies.collections import CollectionOwnershipPermissionPolicy
 
 from ... import appsettings
 from ...file_replacement import FileReplacementConflict
@@ -42,17 +41,15 @@ from ...media_ingest import (
     ingest_upload,
     upload_lock,
 )
-from ...media_permissions import get_image_permission_policy
+from ...media_permissions import audio_permission_policy, get_image_permission_policy, video_permission_policy
 from ...models import Audio, Video
-from ..views import StandardResultsSetPagination
+from ..pagination import StandardResultsSetPagination
 from .errors import EditorFlatError, EditorNotFound, EditorPermissionDenied, EditorValidationError
 from .parsers import EditorJSONParser
 from .views import EditorAPIView
 
 logger = logging.getLogger(__name__)
 
-audio_permission_policy = CollectionOwnershipPermissionPolicy(Audio, auth_model=Audio, owner_field_name="user")
-video_permission_policy = CollectionOwnershipPermissionPolicy(Video, auth_model=Video, owner_field_name="user")
 
 EDITOR_MEDIA_PROBE_SECONDS = appsettings.CAST_SETTING_REGISTRY["CAST_EDITOR_MEDIA_PROBE_SECONDS"].default
 EDITOR_MEDIA_UPLOAD_LOCK_SECONDS = appsettings.CAST_SETTING_REGISTRY["CAST_EDITOR_MEDIA_UPLOAD_LOCK_SECONDS"].default

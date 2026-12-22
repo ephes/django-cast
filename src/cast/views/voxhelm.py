@@ -14,8 +14,8 @@ from django.views.decorators.http import require_GET, require_http_methods
 from wagtail.admin import messages
 from wagtail.contrib.settings.views import EditView as SettingsEditView
 from wagtail.models import Site
-from wagtail.permission_policies.collections import CollectionOwnershipPermissionPolicy
 
+from ..media_permissions import audio_permission_policy
 from ..models import Audio, Episode
 from ..models.transcript_generation import TranscriptGeneration
 from ..models.voxhelm_settings import VoxhelmSettingsConflict, VoxhelmSettingsForm
@@ -31,8 +31,6 @@ from ..voxhelm import (
     resolve_bool_setting,
     voxhelm_configured,
 )
-
-audio_permission_policy = CollectionOwnershipPermissionPolicy(Audio, auth_model=Audio, owner_field_name="user")
 
 
 class VoxhelmSettingsEditView(SettingsEditView):
