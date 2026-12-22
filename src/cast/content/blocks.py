@@ -297,6 +297,8 @@ class GalleryConverter:
             return None
         existing_value = (ctx.existing_block or {}).get("value")
         existing_ids = unique_identities(_gallery_items(existing_value))
+        # The API does not expose the layout, so a stored one must survive the write.
+        layout = existing_value.get("layout") if isinstance(existing_value, dict) else None
         used_ids: set[str] = set()
         items = []
         valid = True
@@ -335,7 +337,7 @@ class GalleryConverter:
             items.append({"id": identity, "type": "item", "value": {"image": image_id, "caption": caption}})
         if not valid:
             return None
-        return {"layout": "default", "gallery": items}
+        return {"layout": layout or "default", "gallery": items}
 
     def to_author(self, value: Any, *, ctx: ConversionContext) -> Any | Unsupported:
         items = _gallery_items(value)

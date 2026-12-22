@@ -116,3 +116,18 @@ def test_gallery_read_omits_ambiguous_parent_and_item_ids():
             "value": [{"id": 1}] * 3 + [{"id": 1, "existing_item_id": "unique-item"}],
         },
     ]
+
+
+@pytest.mark.parametrize(
+    "stored_value, expected_layout",
+    [({"layout": "htmx"}, "htmx"), ({"layout": "default"}, "default"), ({}, "default"), (None, "default")],
+)
+def test_gallery_write_keeps_the_stored_layout(mocker, stored_value, expected_layout):
+    mocker.patch.object(MediaResolution, "prefetch")
+    mocker.patch.object(MediaResolution, "resolve", return_value=object())
+    stored = {"id": "gallery-a", "type": "gallery", "value": stored_value}
+    ctx = ConversionContext(section="overview", user=None, existing_section=[stored])
+    gallery = {"type": "gallery", "value": [{"id": 1}]}
+    [existing, new] = author_blocks_to_section([{**gallery, "existing_block_id": "gallery-a"}, gallery], ctx=ctx)
+    assert existing["value"]["layout"] == expected_layout
+    assert new["value"]["layout"] == "default"

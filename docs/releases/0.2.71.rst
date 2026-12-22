@@ -197,6 +197,11 @@ Fixes
   contributor form that names the episodes, instead of an HTTP 500 that lost
   the other changes.
 
+- Writing a section through the editor API keeps the layout of its existing
+  galleries. It was reset to ``default``, so galleries with the HTMX layout
+  changed on every write. Galleries that were already reset need to be switched
+  back by hand.
+
 - Previews, publication, ``sync_renditions`` and image blocks rendered outside
   the prefetched data open each original at most once while they create its
   missing renditions. Wagtail opens the original again for every rendition, so
