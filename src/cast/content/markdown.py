@@ -13,7 +13,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from bs4 import BeautifulSoup  # a hard dependency of Wagtail
+
 from .errors import ErrorCollector
+from .richtext import fit_editor_structure
 
 MARKDOWN_EXTRA = "django-cast[markdown]"
 DEFAULT_CODE_LANGUAGE = "text"
@@ -48,7 +51,8 @@ def markdown_to_author_blocks(source: str, *, path: str, errors: ErrorCollector)
     Consecutive top-level prose becomes one ``paragraph`` block. Top-level fenced
     and indented code blocks become ``code`` blocks; the fence info string's
     first word is the language, ``text`` when absent. Nested code and inline
-    images are rejected with source locations.
+    images are rejected with source locations. Quotes and list items get the form
+    that the rich-text conversion keeps.
     """
     parser = _markdown_parser()
     if parser is None:
@@ -79,7 +83,9 @@ def markdown_to_author_blocks(source: str, *, path: str, errors: ErrorCollector)
     def flush_prose() -> None:
         html = parser.renderer.render(prose, parser.options, env).strip()
         if html:
-            blocks.append({"type": "paragraph", "value": html})
+            soup = BeautifulSoup(html, "html.parser")
+            fit_editor_structure(soup)
+            blocks.append({"type": "paragraph", "value": str(soup)})
         prose.clear()
 
     for token in tokens:

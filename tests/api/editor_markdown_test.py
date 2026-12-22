@@ -58,6 +58,32 @@ def test_create_converts_markdown_into_canonical_blocks(api_client, admin_user, 
     assert [block.block_type for block in page.body[0].value] == ["paragraph", "code"]
 
 
+def test_markdown_quote_survives_sending_back_what_was_read(api_client, admin_user, target, settings):
+    kind, parent, model = target
+    features = ["bold", "italic", "ul", "blockquote"]
+    settings.WAGTAILADMIN_RICH_TEXT_EDITORS = {
+        "default": {"WIDGET": "wagtail.admin.rich_text.DraftailRichTextArea", "OPTIONS": {"features": features}}
+    }
+    api_client.force_authenticate(user=admin_user)
+
+    created = create(api_client, kind, parent, overview_markdown="> Words of others\n\n- one\n\n- two")
+    assert created.status_code == 201, created.content
+    data = created.json()
+    html = "<blockquote>Words of others</blockquote><ul><li>one</li><li>two</li></ul>"
+    assert [block["value"] for block in data["overview"]] == [html]
+
+    response = api_client.patch(
+        detail_url(kind, data["id"]),
+        {"base_revision_id": data["latest_revision_id"], "overview": data["overview"]},
+        format="json",
+    )
+
+    assert response.status_code == 200, response.content
+    assert response.json()["overview"] == data["overview"]
+    page = model.objects.get(id=data["id"]).get_latest_revision_as_object()
+    assert [block["value"] for block in page.body.raw_data[0]["value"]] == [html]
+
+
 def test_markdown_and_block_list_may_be_mixed_across_sections(api_client, admin_user, blog):
     api_client.force_authenticate(user=admin_user)
 

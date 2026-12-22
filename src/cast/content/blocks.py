@@ -8,7 +8,8 @@ from typing import Any, Protocol
 from uuid import uuid4
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from wagtail.blocks import Block
+from wagtail.blocks import Block, RichTextBlock
+from wagtail.rich_text import RichText
 
 from cast.blocks import gallery_item_parts
 from cast.post_body_blocks import configured_content_blocks, default_content_blocks
@@ -16,7 +17,7 @@ from cast.post_body_blocks import configured_content_blocks, default_content_blo
 from .errors import ErrorCollector, flatten_django_validation_error
 from .identities import unique_identities, valid_identity
 from .media_refs import MediaResolution, get_choosable_audio, get_choosable_image, get_choosable_video
-from .richtext import sanitize_block_value, stored_rich_text_needs_placeholder
+from .richtext import RichTextLeaf, map_rich_text_leaves, sanitize_block_value, write_preserves_rich_text
 
 CUSTOM_AUTHOR_MAX_DEPTH = 32
 CUSTOM_AUTHOR_MAX_NODES = 10000
@@ -102,8 +103,14 @@ def _unwrap_list_item_values(value: Any, *, unwrap: bool = True) -> Any:
     return visit(value, 0)
 
 
+def _require_preserved_rich_text(block: RichTextLeaf, value: Any, path: str) -> Any:
+    if isinstance(block, RichTextBlock) and not write_preserves_rich_text(block, value):
+        raise ValueError(f"Rich text at {path} would lose content on write.")
+    return value
+
+
 def _custom_author_value(block: Block, value: Any) -> Any:
-    python_value = block.to_python(value)
+    python_value = map_rich_text_leaves(block, block.to_python(value), path="value", fn=_require_preserved_rich_text)
     cleaned = block.clean(python_value)
     if type(block).get_api_representation is not Block.get_api_representation:
         return _unwrap_list_item_values(block.get_api_representation(cleaned), unwrap=False)
@@ -140,11 +147,15 @@ class GenericBlockConverter:
             return UNSUPPORTED
 
 
+def _paragraph_block() -> RichTextBlock:
+    return dict(default_content_blocks())["paragraph"]
+
+
 @dataclass(frozen=True)
 class ParagraphConverter:
     name: str = "paragraph"
     editable: bool = True
-    block: Block = field(default_factory=lambda: dict(default_content_blocks())["paragraph"])
+    block: Block = field(default_factory=_paragraph_block)
 
     def to_stream(self, value: Any, *, ctx: ConversionContext, path: str, errors: ErrorCollector) -> Any | None:
         if not isinstance(value, str):
@@ -162,8 +173,8 @@ class ParagraphConverter:
         return self.block.get_prep_value(cleaned)
 
     def to_author(self, value: Any, *, ctx: ConversionContext) -> Any | Unsupported:
-        # Writes reject inline embeds, so expose such stored paragraphs as
-        # placeholders that clients can send back to keep them unchanged.
+        # Expose paragraphs that a write would reject or cut down as placeholders
+        # that clients can send back to keep them unchanged.
         if is_placeholder_paragraph(value):
             return UNSUPPORTED
         return value
@@ -171,7 +182,10 @@ class ParagraphConverter:
 
 def is_placeholder_paragraph(value: Any) -> bool:
     """Return whether a stored paragraph is read as an ``unsupported`` placeholder."""
-    return isinstance(value, str) and stored_rich_text_needs_placeholder(value)
+    # A write also rejects an empty paragraph as missing.
+    return isinstance(value, str) and (
+        not value.strip() or not write_preserves_rich_text(_paragraph_block(), RichText(value))
+    )
 
 
 @dataclass(frozen=True)

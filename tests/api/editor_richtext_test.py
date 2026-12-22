@@ -25,7 +25,6 @@ from tests.factories import PostFactory
 UNSAFE_HTML = [
     '<p>Safe</p><script>alert("cast-xss")</script>',
     '<p onclick="alert(1)">Safe</p>',
-    '<img src="x" onerror="alert(1)"><p>Safe</p>',
     '<svg onload="alert(1)"><a xlink:href="javascript:alert(1)">Safe</a></svg>',
     '<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe><p>Safe</p>',
     '<p style="background:url(javascript:alert(1))">Safe</p>',
@@ -42,7 +41,6 @@ MALFORMED_HTML = [
     '<p><a linktype="page" id="1&quot; onclick=&quot;alert(1)">Safe</a></p>',
     '<p><a linktype="page" id="abc">Safe</a></p>',
     '<p><a linktype="page">Safe</a></p>',
-    "<math><mtext><img src=x onerror=alert(1)></mtext></math><p>Safe</p>",
     "<p><strong><em>Safe</strong> text</em></p>",
     "<li>Outside a list</li>",
 ]
@@ -65,6 +63,19 @@ def test_malformed_rich_text_is_a_field_error(html):
     with pytest.raises(EditorValidationError) as excinfo:
         author_blocks_to_section([{"type": "paragraph", "value": html}], user=None, path_prefix="detail")
     assert excinfo.value.error_map == {"detail.0.value": [{"code": "invalid", "message": "Invalid rich text."}]}
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        '<img src="x" onerror="alert(1)"><p>Safe</p>',
+        "<math><mtext><img src=x onerror=alert(1)></mtext></math><p>Safe</p>",
+    ],
+)
+def test_inline_images_with_active_markup_are_a_field_error(html):
+    with pytest.raises(EditorValidationError) as excinfo:
+        author_blocks_to_section([{"type": "paragraph", "value": html}], user=None, path_prefix="detail")
+    assert excinfo.value.error_map["detail.0.value"][0]["code"] == "inline_image"
 
 
 @pytest.mark.parametrize(
