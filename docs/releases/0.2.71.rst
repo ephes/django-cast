@@ -537,8 +537,9 @@ Internal
 - ``record_speaker_mapping_decisions`` in ``cast.transcripts.services`` stores
   an editor's speaker names, beside the sync that marks them stale; the form
   only validates the input.
-- The filter form, the facet counts API and the modal facets filter and count
-  posts through the same functions in ``cast.filters``. ``SlugFacetFilter`` is
-  the common base of ``CategoryFacetFilter`` and ``TagFacetFilter``. All three
-  count distinct posts, as the modal facets did, so a tag assigned twice to a
-  post counts once.
+- The filter form, the facet counts API, the modal facets and the search
+  suggestions check, filter and count facets through the same functions in
+  ``cast.filters``. ``SlugFacetFilter`` is the common base of
+  ``CategoryFacetFilter`` and ``TagFacetFilter``. All counts are of distinct
+  posts, as in the modal facets before, so a tag assigned twice to a post counts
+  once.

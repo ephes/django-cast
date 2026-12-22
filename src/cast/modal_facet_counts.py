@@ -4,22 +4,19 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Literal, TypedDict, cast
 
-from django.core import validators
-from django.core.exceptions import ValidationError
 from django.db import connections, models, transaction
 from rest_framework.exceptions import APIException
 
 from cast import appsettings
 from cast.blog_index import live_posts_below_blog, public_posts
 from cast.filters import (
-    CategoryFacetFilter,
+    SLUG_FACETS,
     FacetCounts,
-    SlugFacetFilter,
-    TagFacetFilter,
     count_posts_by_month,
     date_facet_slug,
-    parse_date_facets,
     posts_in_month,
+    valid_date_facet,
+    valid_slug_facet,
 )
 from cast.models import Blog
 from cast.search_utils import ModelSearchQuerySet, safe_modelsearch_results
@@ -28,10 +25,6 @@ logger = logging.getLogger(__name__)
 
 ModalFacetName = Literal["date_facets", "tag_facets", "category_facets"]
 MODAL_FACET_NAMES: tuple[ModalFacetName, ...] = ("date_facets", "tag_facets", "category_facets")
-SLUG_FACETS: dict[ModalFacetName, type[SlugFacetFilter]] = {
-    "tag_facets": TagFacetFilter,
-    "category_facets": CategoryFacetFilter,
-}
 
 
 class ModalFacetOption(TypedDict):
@@ -161,9 +154,9 @@ def _get_configured_modal_groups() -> list[ModalFacetName]:
 
 def _normalize_selection(params: Mapping[str, str]) -> ModalFacetSelection:
     search = _get_param(params, "search")
-    date_facets = _normalize_date_facet(_get_param(params, "date_facets"))
-    tag_facets = _normalize_slug_facet(_get_param(params, "tag_facets"))
-    category_facets = _normalize_slug_facet(_get_param(params, "category_facets"))
+    date_facets = valid_date_facet(_get_param(params, "date_facets"))
+    tag_facets = valid_slug_facet(_get_param(params, "tag_facets"))
+    category_facets = valid_slug_facet(_get_param(params, "category_facets"))
     ordering = _get_param(params, "o")
     return ModalFacetSelection(
         search=search,
@@ -179,26 +172,6 @@ def _get_param(params: Mapping[str, str], name: str) -> str:
     if value is None:
         return ""
     return str(value)
-
-
-def _normalize_date_facet(value: str) -> str:
-    if not value:
-        return ""
-    try:
-        year_month = parse_date_facets(value)
-    except ValueError:
-        return ""
-    return date_facet_slug(year_month)
-
-
-def _normalize_slug_facet(value: str) -> str:
-    if not value:
-        return ""
-    try:
-        validators.validate_slug(value)
-    except ValidationError:
-        return ""
-    return value
 
 
 def _resolve_search_queryset(queryset: models.QuerySet, search: str) -> models.QuerySet:

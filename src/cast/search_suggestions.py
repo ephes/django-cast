@@ -3,10 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, TypedDict, cast
 
-from django.core import validators
-from django.core.exceptions import ValidationError
-
-from cast.filters import parse_date_facets
+from cast.filters import SLUG_FACETS, posts_in_month, valid_date_facet, valid_slug_facet
 from cast.search_utils import normalize_modelsearch_query
 
 if TYPE_CHECKING:
@@ -43,37 +40,12 @@ class SearchSuggestionsResponse(TypedDict):
     suggestions: list[SearchSuggestion]
 
 
-def _normalized_slug(value: str) -> str:
-    if not value:
-        return ""
-    try:
-        validators.validate_slug(value)
-    except ValidationError:
-        return ""
-    return value
-
-
 def _apply_facets(queryset: Any, params: Mapping[str, str]) -> Any:
-    date_facet = str(params.get("date_facets", ""))
-    if date_facet:
-        try:
-            year_month = parse_date_facets(date_facet)
-        except ValueError:
-            pass
-        else:
-            queryset = queryset.filter(
-                visible_date__year=year_month.year,
-                visible_date__month=year_month.month,
-            )
-
-    tag_facet = _normalized_slug(str(params.get("tag_facets", "")))
-    if tag_facet:
-        queryset = queryset.filter(tags__slug__in=[tag_facet])
-
-    category_facet = _normalized_slug(str(params.get("category_facets", "")))
-    if category_facet:
-        queryset = queryset.filter(categories__slug__in=[category_facet])
-
+    if month := valid_date_facet(str(params.get("date_facets", ""))):
+        queryset = posts_in_month(queryset, month)
+    for name, facet in SLUG_FACETS.items():
+        if slug := valid_slug_facet(str(params.get(name, ""))):
+            queryset = facet.filter_posts(queryset, slug)
     return queryset
 
 

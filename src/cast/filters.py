@@ -1,7 +1,7 @@
 import re
 from collections.abc import Iterable, Mapping
 from datetime import MAXYEAR, MINYEAR, datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import django_filters
 from django.core import validators
@@ -126,6 +126,23 @@ def date_facet_slug(month: datetime) -> str:
     return f"{month.year:04d}-{month.month:02d}"
 
 
+def valid_date_facet(value: str) -> str:
+    """Return a date facet from a request in canonical form, or an empty string if it is none."""
+    try:
+        return date_facet_slug(parse_date_facets(value))
+    except ValueError:
+        return ""
+
+
+def valid_slug_facet(value: str) -> str:
+    """Return a tag or category facet from a request, or an empty string if it is no slug."""
+    try:
+        validators.validate_slug(value)
+    except ValidationError:
+        return ""
+    return value
+
+
 DateFacetCounts = dict[datetime, int]
 FacetCounts = dict[str, tuple[str, int]]
 Choices = list[tuple[str, str]]
@@ -190,11 +207,7 @@ class AllDateChoicesField(FilterChoiceField):
         against parse_date_facets to make sure the facet is parseable
         into a date.
         """
-        try:
-            parse_date_facets(value)
-            return True
-        except ValueError:
-            return False
+        return bool(valid_date_facet(value))
 
 
 class DateFacetFilter(DateFacetChoicesMixin, django_filters.filters.ChoiceFilter):
@@ -223,13 +236,7 @@ class SlugChoicesField(FilterChoiceField):
         to filter the queryset. Return early if value is not a string,
         use the slug validator to check if the value is a valid slug.
         """
-        if not isinstance(value, str):
-            return False
-        try:
-            validators.validate_slug(value)
-            return True
-        except ValidationError:
-            return False
+        return isinstance(value, str) and bool(valid_slug_facet(value))
 
 
 class CountChoicesMixin:
@@ -328,6 +335,12 @@ class TagFacetFilter(SlugFacetFilter):
     facet_model = Tag
     post_relation = "tags"
     facet_count_key = "tags"
+
+
+SLUG_FACETS: dict[Literal["tag_facets", "category_facets"], type[SlugFacetFilter]] = {
+    "tag_facets": TagFacetFilter,
+    "category_facets": CategoryFacetFilter,
+}
 
 
 def get_active_facets(filterset: "PostFilterset", request: Any) -> list[dict[str, Any]]:

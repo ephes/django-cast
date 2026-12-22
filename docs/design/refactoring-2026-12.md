@@ -32,7 +32,7 @@ What makes changes expensive today, from reading the code and `git log` since Se
 | The editor API and the legacy API import each other, permission policies are built in seven modules (V4, V5) | `api/views.py`, `api/editor/media.py`, `forms.py`, `wagtail_hooks.py`, `views/voxhelm.py`, `views/video.py` |
 | Feed querysets exist twice (V6), next to feed code nothing calls (V7) | `feeds.py`, `models/repository/contexts.py` |
 | The fallback to a `plain` template is written three times (X5) | `views/transcript.py`, `views/gallery.py`, `views/feed.py` |
-| Facet filtering and counting exist three times (V9), and the copies had drifted on early years | `filters.py`, `modal_facet_counts.py`, `api/serializers.py` |
+| Facet filtering exists four times and counting three times (V9), and the copies had drifted on early years | `filters.py`, `modal_facet_counts.py`, `search_suggestions.py`, `api/serializers.py` |
 | A form decides the review state of speaker mappings (V12) | `forms.py`, `SpeakerContributorMappingForm.save` |
 
 ## Steps
@@ -47,7 +47,7 @@ Most valuable first: code that changes often and where a missed copy is a defect
 | 4 | One queryset per feed type, dead branches gone | done |
 | 5 | The styleguide is a package: page scraping, remote media, theme choice, seeding, context; the view only admits and renders | done |
 | 6 | Editor decisions on speaker names are stored next to the sync that makes them stale again, not in the form | done |
-| 7 | A facet has one filter and one count, used by the filter form, the facet counts API and the modal | done |
+| 7 | A facet has one filter and one count, used by the filter form, the facet counts API, the modal and the search suggestions | done |
 
 ## Left alone
 

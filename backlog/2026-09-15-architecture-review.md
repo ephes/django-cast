@@ -271,7 +271,7 @@ commits paid for twice.
   from all three. Treat "decide once on `distinct=True`" as hygiene, not an observed bug: with single-value filters
   and the `post__in` subquery, duplicates are unlikely in practice.
   Fix note (2026-12-22, fixed): `cast.filters` has one filter and one count per facet; the filter form, the facet
-  counts API and the modal use them.
+  counts API, the modal and the search suggestions (a fourth copy of the filter) use them.
 - **V10. Public transcript payload pipeline copied five times with inconsistent errors** (medium, bug) —
   `views/transcript.py:566`. `podlove_transcript_json` opens the file outside its `try`, so a missing storage file
   raises `FileNotFoundError` → 500 while `podcastindex_transcript_json` 404s the identical case and

@@ -18,9 +18,10 @@ from cast.api.views import (
     FilteredPagesAPIViewSet,
 )
 from cast.blog_index import create_blog_filterset
-from cast.filters import DateFacetFilter, PostFilterset, date_facet_slug
+from cast.filters import DateFacetFilter, PostFilterset, date_facet_slug, valid_date_facet, valid_slug_facet
 from cast.models import Post, PostCategory
 from cast.models.pages import PostTag
+from cast.search_suggestions import get_search_suggestions
 from tests.factories import PostFactory, UserFactory
 
 SCANNER_SEARCH_PAYLOAD = "-9399862) UNION ALL SELECT CONCAT('a','b'),NULL,NULL -- -"
@@ -645,6 +646,10 @@ def test_date_facets_at_the_ends_of_the_calendar(blog, post, settings, time_zone
 
     assert create_blog_filterset(blog, QueryDict(f"date_facets={value}")).qs.count() == 1
     assert modal_facet_counts.get_modal_facet_counts(blog, {"date_facets": value})["result_count"] == 1
+    suggestions = get_search_suggestions(
+        blog=blog, params={"search": post.title[:4], "date_facets": value}, current_site=None
+    )
+    assert len(suggestions["suggestions"]) == 1
     assert create_blog_filterset(blog, QueryDict("date_facets=2026-01")).qs.count() == 0
 
 
@@ -673,7 +678,7 @@ def test_date_slugs_ignore_platform_year_padding(mocker):
 
     assert date_facet_slug(month) == "0001-02"
     assert DateFacetFilter.transform_facet_counts_to_choices({month: 1}) == [("0001-02", "0001-02 (1)")]
-    assert modal_facet_counts._normalize_date_facet("0001-02") == "0001-02"
+    assert valid_date_facet("0001-02") == "0001-02"
 
 
 @pytest.mark.django_db
@@ -714,10 +719,8 @@ def test_facet_counts_detail_mode_modal_with_invalid_slug_facets(api_client, blo
         ("", ""),
     ],
 )
-def test_normalize_date_facet(value, expected):
-    from cast.modal_facet_counts import _normalize_date_facet
-
-    assert _normalize_date_facet(value) == expected
+def test_valid_date_facet(value, expected):
+    assert valid_date_facet(value) == expected
 
 
 @pytest.mark.parametrize(
@@ -729,10 +732,8 @@ def test_normalize_date_facet(value, expected):
         ("", ""),
     ],
 )
-def test_normalize_slug_facet(value, expected):
-    from cast.modal_facet_counts import _normalize_slug_facet
-
-    assert _normalize_slug_facet(value) == expected
+def test_valid_slug_facet(value, expected):
+    assert valid_slug_facet(value) == expected
 
 
 @pytest.mark.django_db
