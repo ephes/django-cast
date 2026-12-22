@@ -34,7 +34,7 @@ from cast.site_lookup import get_site_specific_unrestricted_page_or_404
 from .models import Audio, Blog, Episode, EpisodeContributor, ItunesArtWork, Podcast, Post
 from .models.audio import format_chapter_start
 from .models.index_pages import INVALID_XML_TEXT
-from .models.repository import FeedContext, feed_posts
+from .models.repository import FeedContext, feed_posts, reload_feed_page
 from .models.theme import get_default_template_base_dir
 
 _feed_stylesheets: list | None = [Stylesheet("/static/cast/feed-style.xsl", "text/xsl")]
@@ -108,10 +108,7 @@ class RepositoryMixin(Feed):
             return FeedContext.create_from_cachable_data(data=cachable_data)
         else:
             # create repository from django models
-            try:
-                blog.refresh_from_db(using=blog._state.db)
-            except blog.DoesNotExist as exc:
-                raise Http404("The selected feed page no longer exists.") from exc
+            reload_feed_page(blog, using=blog._state.db)
             return FeedContext.create_from_django_models(
                 request=request,
                 blog=blog,

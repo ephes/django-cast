@@ -15,6 +15,7 @@ from .contexts import (
     PostDetailContext,
     feed_posts,
     limit_blog_feed_posts,
+    reload_feed_page,
 )
 from .serialization import (
     deserialize_audio,
@@ -110,6 +111,7 @@ __all__ = [
     "feed_posts",
     "get_facet_choices",
     "limit_blog_feed_posts",
+    "reload_feed_page",
     "rendition_to_dict",
     "serialize_audio",
     "serialize_blog",

@@ -276,6 +276,12 @@ def test_podcast_rss_can_omit_optional_channel_metadata(podcast):
     assert channel.find("language") is None
 
 
+@pytest.fixture(params=["default", "django"])
+def repository_mode(request, monkeypatch):
+    monkeypatch.setattr(appsettings, "CAST_REPOSITORY", request.param)
+    return request.param
+
+
 @pytest.fixture()
 def use_django_repository():
     previous = appsettings.CAST_REPOSITORY
@@ -284,7 +290,7 @@ def use_django_repository():
     appsettings.CAST_REPOSITORY = previous
 
 
-def test_model_feed_returns_404_when_selected_blog_disappears(client, blog, monkeypatch, use_django_repository):
+def test_feed_returns_404_when_selected_blog_disappears(client, blog, monkeypatch, repository_mode):
     url = reverse("cast:latest_entries_feed", kwargs={"slug": blog.slug})
     assert client.get(url).status_code == 200
     rotate_feed_cache_generation()
@@ -301,7 +307,8 @@ def test_model_feed_returns_404_when_selected_blog_disappears(client, blog, monk
     disappeared = client.get(url)
     initially_absent = client.get(url)
     assert disappeared.status_code == initially_absent.status_code == 404
-    assert refresh_aliases == [blog._state.db]
+    # The default mode leaves the choice to the database router.
+    assert refresh_aliases == [blog._state.db if repository_mode == "django" else None]
 
 
 class TestGeneratedFeeds:

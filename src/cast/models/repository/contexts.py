@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any, Optional, TypeVar, cast
 
 from django.contrib.auth import get_user_model
 from django.db.models import QuerySet
-from django.http import HttpRequest
+from django.http import Http404, HttpRequest
 from wagtail.images.models import Image
 from wagtail.models import Site
 
@@ -220,6 +220,14 @@ def limit_blog_feed_posts(post_queryset: QuerySet["Post"]) -> QuerySet["Post"]:
     return post_queryset.filter(pk__in=newest_ids)
 
 
+def reload_feed_page(blog: "Blog", *, using: str | None = None) -> None:
+    """Reload a possibly outdated feed page, which may have been deleted since the request looked it up."""
+    try:
+        blog.refresh_from_db(using=using)
+    except blog.DoesNotExist as exc:
+        raise Http404("The selected feed page no longer exists.") from exc
+
+
 def feed_posts(blog: "Blog", *, is_podcast: bool) -> QuerySet[Any]:
     """Return what the feeds of ``blog`` list, newest first: its posts, or its episodes with audio."""
     if not is_podcast:
@@ -330,7 +338,7 @@ class FeedContext:
         blog: "Blog",
         is_podcast: bool = False,
     ) -> "CachableBlogData":
-        blog.refresh_from_db()  # sometimes the blog object is stale / maybe because of serialization? FIXME
+        reload_feed_page(blog)
         post_queryset = feed_posts(blog, is_podcast=is_podcast)
         data = data_for_blog_cachable(request=request, blog=blog, post_queryset=post_queryset, is_paginated=False)
         data["blog_url"] = blog.get_url(request=request)
