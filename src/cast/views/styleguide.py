@@ -41,7 +41,6 @@ from cast.devdata import (
     add_audio_to_body,
     add_gallery_to_body,
     add_image_to_body,
-    add_video_to_body,
     create_audio,
     create_gallery,
     create_image,
@@ -104,7 +103,6 @@ class StyleguideMedia:
 @dataclass(frozen=True)
 class StyleguideRemoteMedia:
     gallery_images: list[Image] | None
-    gallery_blocks: list[str] | None
     cover_image: Image | None
     audio: Audio | None
     transcript_data: dict[str, Any] | None
@@ -167,7 +165,6 @@ class StyleguideData:
         blog_repository: BlogIndexContext,
         media: StyleguideMedia,
         galleries: list[Gallery],
-        gallery_blocks: list[str] | None,
         posts: list[Post],
         podcast: Podcast,
         episode: Episode,
@@ -180,7 +177,6 @@ class StyleguideData:
         self.blog_repository = blog_repository
         self.media = media
         self.galleries = galleries
-        self.gallery_blocks = gallery_blocks
         self.posts = posts
         self.podcast = podcast
         self.episode = episode
@@ -195,7 +191,6 @@ class StyleguideSeedData:
     blog: Blog
     media: StyleguideMedia
     galleries: list[Gallery]
-    gallery_blocks: list[str] | None
     posts: list[Post]
     podcast: Podcast
     episode: Episode
@@ -352,8 +347,7 @@ def _seed_styleguide_pages(assets: StyleguideAssets) -> StyleguideSeedData:
     site = _ensure_site()
     user, remote_media, galleries, media = assets.user, assets.remote_media, assets.galleries, assets.media
     blog = _ensure_blog(site, user)
-    include_video_in_body = False
-    posts = _ensure_posts(blog, user, media, galleries, include_video_in_body=include_video_in_body)
+    posts = _ensure_posts(blog, user, media, galleries)
     _ensure_styleguide_tags_and_categories(posts)
 
     podcast = _ensure_podcast(site, user)
@@ -363,7 +357,6 @@ def _seed_styleguide_pages(assets: StyleguideAssets) -> StyleguideSeedData:
         media,
         galleries,
         remote_media.transcript_data,
-        include_video_in_body=include_video_in_body,
     )
     _ensure_podlove_transcript(media.audio, transcript)
     if posts:
@@ -382,7 +375,6 @@ def _seed_styleguide_pages(assets: StyleguideAssets) -> StyleguideSeedData:
         blog=blog,
         media=media,
         galleries=galleries,
-        gallery_blocks=remote_media.gallery_blocks,
         posts=posts,
         podcast=podcast,
         episode=episode,
@@ -399,7 +391,6 @@ def _build_styleguide_data(request: HtmxHttpRequest, *, assets: StyleguideAssets
         blog_repository=BlogIndexContext.create_from_django_models(request, seed_data.blog),
         media=seed_data.media,
         galleries=seed_data.galleries,
-        gallery_blocks=seed_data.gallery_blocks,
         posts=seed_data.posts,
         podcast=seed_data.podcast,
         episode=seed_data.episode,
@@ -471,8 +462,6 @@ def _ensure_posts(
     user: User,
     media: StyleguideMedia,
     galleries: list[Gallery],
-    *,
-    include_video_in_body: bool,
 ) -> list[Post]:
     posts = []
     post_count = _styleguide_post_count()
@@ -485,7 +474,6 @@ def _ensure_posts(
             media=media if include_media else None,
             include_media=include_media,
             galleries=galleries,
-            include_video=include_video_in_body,
         )
         serialized_body = json.dumps(body)
         # Spread posts across different calendar months for rich date facets
@@ -572,8 +560,6 @@ def _ensure_episode(
     media: StyleguideMedia,
     galleries: list[Gallery],
     transcript_seed: dict[str, Any] | None,
-    *,
-    include_video_in_body: bool,
 ) -> tuple[Episode, dict[str, Any]]:
     transcript_seed = transcript_seed or _styleguide_transcript_data()
     if galleries and len(galleries) > 1:
@@ -589,7 +575,6 @@ def _ensure_episode(
             media=media,
             include_media=True,
             galleries=galleries_for_body or [media.gallery],
-            include_video=include_video_in_body,
         )
         episode = Episode(
             title="Styleguide Episode",
@@ -612,7 +597,6 @@ def _ensure_episode(
                 media=media,
                 include_media=True,
                 galleries=galleries_for_body or [media.gallery],
-                include_video=include_video_in_body,
             )
         )
         if _styleguide_should_refresh_body(episode, serialized_body):
@@ -735,7 +719,6 @@ def _build_styleguide_body(
     media: StyleguideMedia | None,
     include_media: bool,
     galleries: list[Gallery],
-    include_video: bool = True,
 ) -> list[dict[str, Any]]:
     body = create_python_body()
     overview = body[0]["value"]
@@ -779,9 +762,6 @@ def _build_styleguide_body(
             )
         body = add_audio_to_body(body=body, audio=media.audio)
         overview.append({"type": "paragraph", "value": "<p>Paragraph after audio for rhythm and balance.</p>"})
-        if include_video:
-            body = add_video_to_body(body=body, video=media.video)
-            overview.append({"type": "paragraph", "value": "<p>Paragraph after video to show block separation.</p>"})
 
     detail = body[1]["value"]
     detail.append({"type": "paragraph", "value": "<p>Detail section content for long-form layouts.</p>"})
@@ -1006,39 +986,6 @@ def _ensure_styleguide_gallery_blocks(
     return gallery_blocks
 
 
-class _StyleguideImageParser(HTMLParser):
-    def __init__(self, page_url: str) -> None:
-        super().__init__()
-        self.page_url = page_url
-        self.urls: list[str] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag.lower() == "a":
-            attr_map = {key: value for key, value in attrs}
-            href = attr_map.get("href")
-            if href and "cast-gallery-link" in (attr_map.get("class") or ""):
-                self._add_url(href)
-            return
-        if tag.lower() != "img":
-            return
-        attr_map = {key: value for key, value in attrs}
-        src = attr_map.get("src")
-        if src:
-            self._add_url(src)
-        srcset = attr_map.get("srcset")
-        if srcset:
-            for item in srcset.split(","):
-                candidate = item.strip().split(" ")[0]
-                if candidate:
-                    self._add_url(candidate)
-
-    def _add_url(self, url: str) -> None:
-        if url.startswith("data:"):
-            return
-        full_url = urljoin(self.page_url, url)
-        self.urls.append(full_url)
-
-
 class _StyleguideTranscriptParser(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
@@ -1225,22 +1172,6 @@ def _fetch_remote_html(url: str) -> str | None:
     return html
 
 
-def _extract_image_urls(html: str, page_url: str) -> list[str]:
-    original_urls = _extract_original_image_urls(html, page_url)
-    return original_urls
-
-
-def _extract_gallery_blocks(html: str) -> list[str]:
-    blocks: list[str] = []
-    for pattern in (
-        r"<image-gallery-bs5[^>]*>.*?</image-gallery-bs5>",
-        r"<image-gallery-bs4[^>]*>.*?</image-gallery-bs4>",
-    ):
-        matches = re.findall(pattern, html, flags=re.S | re.I)
-        blocks.extend(matches)
-    return blocks
-
-
 def _extract_video_data(html: str, page_url: str) -> tuple[str | None, str | None]:
     video_match = re.search(r"<video[^>]*>.*?</video>", html, flags=re.S | re.I)
     scope = video_match.group(0) if video_match else html
@@ -1344,22 +1275,6 @@ def _extract_original_image_urls(html: str, page_url: str) -> list[str]:
             continue
         filtered.append(full_url)
     return filtered
-
-
-def _pick_largest_width_urls(urls: list[str]) -> list[str]:
-    width_pattern = re.compile(r"\.width-(\d+)")
-    best_by_base: dict[str, tuple[int, str]] = {}
-    for url in urls:
-        match = width_pattern.search(url)
-        if match is None:
-            best_by_base.setdefault(url, (0, url))
-            continue
-        width = int(match.group(1))
-        base = width_pattern.sub(".width-", url)
-        current = best_by_base.get(base)
-        if current is None or width > current[0]:
-            best_by_base[base] = (width, url)
-    return [entry[1] for entry in best_by_base.values()]
 
 
 def _extract_audio_url(html: str) -> str | None:
@@ -1545,7 +1460,6 @@ def _get_or_create_remote_audio(url: str, user: User) -> Audio | None:
 def _empty_styleguide_remote_media() -> StyleguideRemoteMedia:
     return StyleguideRemoteMedia(
         gallery_images=None,
-        gallery_blocks=None,
         cover_image=None,
         audio=None,
         transcript_data=None,
@@ -1567,13 +1481,11 @@ def _styleguide_remote_html_pages(urls: list[str]) -> list[tuple[str, str]]:
 
 
 @_remote_fetch_scope()
-def _fetch_styleguide_remote_gallery_media(user: User) -> tuple[list[Image] | None, list[str] | None]:
+def _fetch_styleguide_remote_gallery_images(user: User) -> list[Image] | None:
     gallery_images: list[Image] = []
     image_urls: list[str] = []
-    gallery_blocks: list[str] = []
     for page_url, html in _styleguide_remote_html_pages(_styleguide_image_source_urls()):
-        image_urls.extend(_extract_image_urls(html, page_url))
-        gallery_blocks.extend(_extract_gallery_blocks(html))
+        image_urls.extend(_extract_original_image_urls(html, page_url))
 
     for url in dict.fromkeys(image_urls):
         budget = _remote_budget.get()
@@ -1585,7 +1497,7 @@ def _fetch_styleguide_remote_gallery_media(user: User) -> tuple[list[Image] | No
         if image is not None:
             gallery_images.append(image)
 
-    return gallery_images or None, gallery_blocks or None
+    return gallery_images or None
 
 
 def _fetch_styleguide_remote_video_media() -> tuple[str | None, str | None]:
@@ -1688,7 +1600,7 @@ def _fetch_styleguide_remote_media(user: User) -> StyleguideRemoteMedia:
         logger.warning("Styleguide remote media skipped inside an ambient transaction; using demo content.")
         return _empty_styleguide_remote_media()
 
-    gallery_images, gallery_blocks = _fetch_styleguide_remote_gallery_media(user)
+    gallery_images = _fetch_styleguide_remote_gallery_images(user)
     video_url, video_poster_url = _fetch_styleguide_remote_video_media()
     audio, transcript_data, cover_image, transcript_url = _fetch_styleguide_remote_podcast_media(
         user,
@@ -1703,7 +1615,6 @@ def _fetch_styleguide_remote_media(user: User) -> StyleguideRemoteMedia:
 
     return StyleguideRemoteMedia(
         gallery_images=gallery_images,
-        gallery_blocks=gallery_blocks,
         cover_image=cover_image,
         audio=audio,
         transcript_data=transcript_data,

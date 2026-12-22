@@ -59,7 +59,6 @@ def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
     transcript = {"version": 1, "transcripts": ["segment"]}
     remote_media = SimpleNamespace(
         gallery_images=["remote-image"],
-        gallery_blocks=["<gallery/>"],
         cover_image=cover_image,
         audio=audio,
         transcript_data={"version": 1},
@@ -115,7 +114,6 @@ def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
         blog=blog,
         media=media,
         galleries=galleries,
-        gallery_blocks=["<gallery/>"],
         posts=[post],
         podcast=podcast,
         episode=episode,
@@ -148,7 +146,6 @@ def test_styleguide_build_data_uses_seed_data_for_repositories(monkeypatch):
         blog=object(),
         media=object(),
         galleries=[object()],
-        gallery_blocks=["<gallery/>"],
         posts=[object()],
         podcast=object(),
         episode=object(),
@@ -179,7 +176,6 @@ def test_styleguide_build_data_uses_seed_data_for_repositories(monkeypatch):
     assert data.blog_repository is blog_repository
     assert data.media is seed.media
     assert data.galleries == seed.galleries
-    assert data.gallery_blocks == seed.gallery_blocks
     assert data.posts == seed.posts
     assert data.podcast is seed.podcast
     assert data.episode is seed.episode
@@ -215,7 +211,6 @@ def test_styleguide_ensure_episode_branches(settings, site, monkeypatch):
         media,
         galleries,
         None,
-        include_video_in_body=False,
     )
     assert episode.podcast_audio is not None
     assert transcript["transcripts"]
@@ -225,7 +220,6 @@ def test_styleguide_ensure_episode_branches(settings, site, monkeypatch):
             media=media,
             include_media=True,
             galleries=galleries,
-            include_video=False,
         )
     )
     episode.podcast_audio = None
@@ -239,7 +233,6 @@ def test_styleguide_ensure_episode_branches(settings, site, monkeypatch):
         media,
         galleries,
         transcript,
-        include_video_in_body=False,
     )
     assert episode_again.pk == episode.pk
     assert transcript_again["transcripts"]
@@ -259,7 +252,6 @@ def test_styleguide_ensure_episode_does_not_refresh_body(settings, site, monkeyp
         media,
         galleries,
         None,
-        include_video_in_body=False,
     )
     episode.body = "[]"
     episode.save()
@@ -271,7 +263,6 @@ def test_styleguide_ensure_episode_does_not_refresh_body(settings, site, monkeyp
         media,
         galleries,
         transcript,
-        include_video_in_body=False,
     )
     assert episode_again.pk == episode.pk
 
@@ -586,7 +577,7 @@ def test_ensure_posts_updates_stale_visible_date(site):
     # First call creates posts with spread dates
     galleries = [create_gallery(images=[create_image()])]
     media = styleguide_view._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
-    posts = styleguide_view._ensure_posts(blog, user, media, galleries, include_video_in_body=False)
+    posts = styleguide_view._ensure_posts(blog, user, media, galleries)
     assert len(posts) >= 2
 
     # Set the second post's visible_date to "now" so it no longer matches the expected spread month
@@ -595,7 +586,7 @@ def test_ensure_posts_updates_stale_visible_date(site):
     second_post.save()
 
     # Second call should detect the stale date and update it
-    posts_again = styleguide_view._ensure_posts(blog, user, media, galleries, include_video_in_body=False)
+    posts_again = styleguide_view._ensure_posts(blog, user, media, galleries)
     refreshed = Post.objects.get(pk=posts_again[1].pk)
     now = timezone.now()
     expected_year, expected_month = (now.year - 1, 12) if now.month == 1 else (now.year, now.month - 1)

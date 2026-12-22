@@ -125,9 +125,6 @@ def test_styleguide_fetch_remote_html_success_and_failure(monkeypatch):
 
 
 def test_styleguide_extract_helpers():
-    html = "<image-gallery-bs5>one</image-gallery-bs5><image-gallery-bs4>two</image-gallery-bs4>"
-    assert len(styleguide_view._extract_gallery_blocks(html)) == 2
-
     video_html = '<video poster="poster.jpg"><source src="/media/video.mp4"></video>'
     video_url, poster_url = styleguide_view._extract_video_data(video_html, "https://example.com/page/")
     assert video_url == "https://example.com/media/video.mp4"
@@ -165,24 +162,6 @@ def test_styleguide_extract_helpers():
     assert "https://d2.cloudfront.net/original_images/four.jpg" in urls
     assert "https://d2.cloudfront.net/original_images/five.jpg" in urls
     assert all("cloudfront.net" in url for url in urls)
-
-    picked = styleguide_view._pick_largest_width_urls(
-        [
-            "https://example.com/image.width-100.jpg",
-            "https://example.com/image.width-200.jpg",
-            "https://example.com/other.jpg",
-        ]
-    )
-    assert "https://example.com/image.width-200.jpg" in picked
-    assert "https://example.com/other.jpg" in picked
-
-    picked_smaller = styleguide_view._pick_largest_width_urls(
-        [
-            "https://example.com/image.width-200.jpg",
-            "https://example.com/image.width-100.jpg",
-        ]
-    )
-    assert "https://example.com/image.width-200.jpg" in picked_smaller
 
     audio_html = '<meta name="twitter:player:stream" content="https://example.com/audio.m4a">'
     assert styleguide_view._extract_audio_url(audio_html) == "https://example.com/audio.m4a"
@@ -222,42 +201,6 @@ def test_styleguide_extract_original_image_urls_dedup_and_filter():
 
 def test_styleguide_is_styleguide_image_url_invalid_extension():
     assert styleguide_view._is_styleguide_image_url("https://d2.cloudfront.net/original_images/invalid.gif") is False
-
-
-def test_styleguide_image_parser_collects_urls():
-    parser = styleguide_view._StyleguideImageParser("https://example.com/base/")
-    html = """
-        <a class="cast-gallery-link" href="/original_images/one.jpg">link</a>
-        <img src="https://d2.cloudfront.net/original_images/two.jpg"
-             srcset="/original_images/three.jpg 1w, https://d2.cloudfront.net/original_images/four.jpg 2w">
-    """
-    parser.feed(html)
-    assert "https://example.com/original_images/one.jpg" in parser.urls
-    assert "https://d2.cloudfront.net/original_images/two.jpg" in parser.urls
-    assert "https://example.com/original_images/three.jpg" in parser.urls
-    assert "https://d2.cloudfront.net/original_images/four.jpg" in parser.urls
-
-
-def test_styleguide_image_parser_ignores_data_and_non_img_tags():
-    parser = styleguide_view._StyleguideImageParser("https://example.com/base/")
-    html = """
-        <source srcset="/original_images/ignored.jpg 1w">
-        <img src="data:image/png;base64,AAAA">
-        <img src="/original_images/one.jpg">
-    """
-    parser.feed(html)
-    assert "https://example.com/original_images/one.jpg" in parser.urls
-    assert all(not url.startswith("data:") for url in parser.urls)
-
-
-def test_styleguide_image_parser_handles_missing_src_and_empty_srcset():
-    parser = styleguide_view._StyleguideImageParser("https://example.com/base/")
-    html = """
-        <a href="/original_images/ignored.jpg">no class</a>
-        <img srcset=" , /original_images/one.jpg 1w">
-    """
-    parser.feed(html)
-    assert parser.urls == ["https://example.com/original_images/one.jpg"]
 
 
 def test_styleguide_transcript_parser_extracts_segments():
@@ -366,31 +309,21 @@ def test_styleguide_create_styleguide_media_branches():
 
 
 @pytest.mark.django_db
-def test_styleguide_build_body_video_and_no_video():
+def test_styleguide_build_body_with_and_without_media():
     user = create_user(name="body-user", password="body-user")
     media = styleguide_view._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
 
-    body_with_video = styleguide_view._build_styleguide_body(
+    body = styleguide_view._build_styleguide_body(
         media=media,
         include_media=True,
         galleries=[media.gallery],
-        include_video=True,
     )
-    assert _find_block_types(body_with_video, "video")
-
-    body_no_video = styleguide_view._build_styleguide_body(
-        media=media,
-        include_media=True,
-        galleries=[media.gallery],
-        include_video=False,
-    )
-    assert not _find_block_types(body_no_video, "video")
+    assert _find_block_types(body, "audio")
 
     body_no_media = styleguide_view._build_styleguide_body(
         media=None,
         include_media=False,
         galleries=[media.gallery],
-        include_video=True,
     )
     assert not _find_block_types(body_no_media, "audio")
 
@@ -668,7 +601,7 @@ def test_styleguide_remote_html_pages_skips_empty_and_missing(monkeypatch):
     ) == [("https://example.com/one/", "<html>one</html>")]
 
 
-def test_styleguide_fetch_remote_gallery_media_extracts_blocks_and_honors_limit(monkeypatch, settings):
+def test_styleguide_fetch_remote_gallery_images_honors_limit(monkeypatch, settings):
     settings.CAST_STYLEGUIDE_IMAGE_SOURCE_URLS = ["https://example.com/gallery/", ""]
     settings.CAST_STYLEGUIDE_IMAGE_LIMIT = 1
     first_image = object()
@@ -676,11 +609,11 @@ def test_styleguide_fetch_remote_gallery_media_extracts_blocks_and_honors_limit(
     monkeypatch.setattr(
         styleguide_view,
         "_fetch_remote_html",
-        lambda url: "<image-gallery-bs4>gallery</image-gallery-bs4>" if url else None,
+        lambda url: "<html></html>" if url else None,
     )
     monkeypatch.setattr(
         styleguide_view,
-        "_extract_image_urls",
+        "_extract_original_image_urls",
         lambda _html, _page_url: ["https://example.com/one.jpg", "https://example.com/two.jpg"],
     )
     monkeypatch.setattr(
@@ -689,9 +622,7 @@ def test_styleguide_fetch_remote_gallery_media_extracts_blocks_and_honors_limit(
         lambda url, _user: first_image if url.endswith("one.jpg") else None,
     )
 
-    gallery_images, gallery_blocks = styleguide_view._fetch_styleguide_remote_gallery_media(user=object())
-    assert gallery_images == [first_image]
-    assert gallery_blocks == ["<image-gallery-bs4>gallery</image-gallery-bs4>"]
+    assert styleguide_view._fetch_styleguide_remote_gallery_images(user=object()) == [first_image]
 
 
 def test_styleguide_fetch_remote_video_media_uses_first_video_source(monkeypatch, settings):

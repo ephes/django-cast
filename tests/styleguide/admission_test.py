@@ -64,7 +64,7 @@ def test_failed_gallery_attempts_are_bounded(monkeypatch, settings, user):
     settings.CAST_STYLEGUIDE_IMAGE_LIMIT = 2
     monkeypatch.setattr(
         view,
-        "_extract_image_urls",
+        "_extract_original_image_urls",
         lambda *a: ["https://example.com/x.jpg"] * 2 + [f"https://example.com/{i}.jpg" for i in range(50)],
     )
     opened = []
@@ -76,7 +76,7 @@ def test_failed_gallery_attempts_are_bounded(monkeypatch, settings, user):
         raise OSError("synthetic timeout")
 
     monkeypatch.setattr(safe_fetch, "open_url", fail)
-    assert view._fetch_styleguide_remote_gallery_media(user) == (None, None)
+    assert view._fetch_styleguide_remote_gallery_images(user) is None
     assert len(opened) <= 24
     assert len(opened) == len(set(opened))
 

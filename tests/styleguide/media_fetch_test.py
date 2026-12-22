@@ -253,7 +253,6 @@ def test_styleguide_fetch_remote_media_disabled(settings):
     user = create_user(name="remote-disabled", password="remote-disabled")
     data = styleguide_view._fetch_styleguide_remote_media(user)
     assert data.gallery_images is None
-    assert data.gallery_blocks is None
     assert data.cover_image is None
     assert data.audio is None
     assert data.transcript_data is None
@@ -280,7 +279,6 @@ def test_styleguide_fetch_remote_media_enabled(monkeypatch, settings):
         "https://example.com/images/": (
             '<div data-full="https://d2.cloudfront.net/original_images/one.jpg"></div>'
             '<div data-full="https://d2.cloudfront.net/original_images/two.jpg"></div>'
-            "<image-gallery-bs4>gallery</image-gallery-bs4>"
         ),
         "https://example.com/video/": '<video poster="poster.jpg"><source src="/video.mp4"></video>',
         "https://example.com/podcast/": (
@@ -309,7 +307,6 @@ def test_styleguide_fetch_remote_media_enabled(monkeypatch, settings):
     data = styleguide_view._fetch_styleguide_remote_media(user)
     assert data.gallery_images is not None
     assert len(data.gallery_images) == 1
-    assert data.gallery_blocks == ["<image-gallery-bs4>gallery</image-gallery-bs4>"]
     assert data.audio is not None
     assert data.video_url == "https://example.com/video.mp4"
     assert data.video_poster_url == "https://example.com/video/poster.jpg"
