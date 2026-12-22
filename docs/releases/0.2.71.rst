@@ -4,6 +4,9 @@
 Upgrade actions
 ~~~~~~~~~~~~~~~
 
+- Run ``python manage.py update_index`` once, so that the audio search finds the
+  tags and subtitles of existing audio files (see the fix below).
+
 - Configure disjoint directories for local ``production`` and ``backup``
   storages. Backup and restore now refuse identical or nested roots,
   including paths that overlap through symlinks.
@@ -201,6 +204,9 @@ Fixes
   galleries. It was reset to ``default``, so galleries with the HTMX layout
   changed on every write. Galleries that were already reset need to be switched
   back by hand.
+
+- The audio search finds tags and subtitles. The tag fields were indexed under
+  names that tags do not have.
 
 - Previews, publication, ``sync_renditions`` and image blocks rendered outside
   the prefetched data open each original at most once while they create its

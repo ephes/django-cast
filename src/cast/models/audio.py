@@ -119,11 +119,11 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
 
     search_fields = CollectionMember.search_fields + [
         index.SearchField("title", partial_match=True, boost=10),
+        index.SearchField("subtitle", partial_match=True, boost=5),
         index.RelatedFields(
             "tags",
             [
-                index.SearchField("title", partial_match=True, boost=10),
-                index.SearchField("subtitle", partial_match=True, boost=5),
+                index.SearchField("name", partial_match=True, boost=10),
             ],
         ),
         index.FilterField("user"),

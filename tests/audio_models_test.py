@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from django.core.files.storage import FileSystemStorage
 from django.db import DatabaseError
+from wagtail.search.backends import get_search_backend
 
 from cast.media_derivation import save_audio_with_derivations
 from cast.models.audio import Audio, ChapterMark, sync_chapter_marks
@@ -906,3 +907,15 @@ def test_invalid_storage_size_is_not_remembered(audio, mocker, django_capture_on
     assert callbacks == []
     audio.refresh_from_db()
     assert audio.data == {}
+
+
+@pytest.mark.django_db
+def test_audio_search_finds_title_subtitle_and_tags(audio):
+    audio.title, audio.subtitle = "lighthouse", "harbour"
+    audio.save()
+    audio.tags.add("interview")
+    backend = get_search_backend()
+    backend.add(audio)
+    for query in ("lighthouse", "harbour", "interview"):
+        assert list(backend.search(query, Audio)) == [audio]
+    assert list(backend.search("unrelated", Audio)) == []
