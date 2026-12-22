@@ -602,6 +602,51 @@ def test_post_comment_authenticated_reply_fills_identity(
 
 
 @pytest.mark.django_db
+def test_stock_reply_parent_must_belong_to_the_posted_target(client, post, blog, settings, comments_enabled):
+    """A receiver that moves the comment does not move the boundary its parent is checked against."""
+    from tests.factories import PostFactory
+
+    other_post = PostFactory(parent=blog, title="Other target", slug="other-reply-target")
+    parent = get_comments_model().objects.create(
+        content_object=other_post, site_id=settings.SITE_ID, comment="parent below another post"
+    )
+
+    def move_comment(sender, comment, request, **kwargs):
+        comment.object_pk = str(other_post.pk)
+
+    signals.comment_will_be_posted.connect(move_comment, dispatch_uid="move_stock_reply_test")
+    try:
+        response = client.post(reverse("comments-post-comment"), _reply_payload(post, parent))
+    finally:
+        signals.comment_will_be_posted.disconnect(dispatch_uid="move_stock_reply_test")
+
+    assert response.status_code == 400
+    assert not get_comments_model().objects.filter(parent=parent).exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("ajax", [False, True], ids=["stock", "ajax"])
+def test_comment_of_a_user_without_full_name_carries_the_username(
+    client, post, user, settings, comments_enabled, ajax
+):
+    user.first_name = user.last_name = ""
+    user.email = "account-owner@example.com"
+    user.save(update_fields=["first_name", "last_name", "email"])
+    parent = get_comments_model().objects.create(
+        content_object=post, site_id=settings.SITE_ID, comment="visible ancestor"
+    )
+    client.force_login(user)
+    data = _reply_payload(post, parent) | {"name": "", "email": ""}
+    route = "comments-post-comment-ajax" if ajax else "comments-post-comment"
+    headers = {"x-requested-with": "XMLHttpRequest"} if ajax else {}
+
+    client.post(reverse(route), data, headers=headers)
+
+    saved = get_comments_model().objects.get(parent=parent)
+    assert (saved.user, saved.user_name, saved.user_email) == (user, user.username, user.email)
+
+
+@pytest.mark.django_db
 def test_post_comment_reply_signal_can_reject(client, post, settings, comments_enabled):
     parent = get_comments_model().objects.create(
         content_object=post, site_id=settings.SITE_ID, comment="visible ancestor"

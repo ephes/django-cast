@@ -515,3 +515,5 @@ Internal
   also when code calls them directly. ``cast.storage_errors`` tells storage outages
   from missing files. Views that fall back to a ``plain`` template when a theme
   has none share one helper.
+- The Ajax and the stock comment post view fill in author defaults, moderate,
+  lock and check target and reply parent, and save through the same functions.
