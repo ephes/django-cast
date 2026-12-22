@@ -798,6 +798,16 @@ Conversion policy:
   submitted ``paragraph`` blocks, so formatting outside the resolved feature list
   is reduced to text. With Wagtail's default features, ``#`` headings become
   paragraphs and block quotes lose their quoting; enable the features you need.
+- Quotes and list items keep their text. Wagtail's editor holds each of them as
+  one line of text, so several paragraphs in one are stored with an empty line
+  (two ``<br/>``) between them. Lists, headings, rules and quotes inside a quote
+  are stored after it, and the text that follows them becomes a new quote. Text
+  after a nested list moves before that list, as in the Wagtail editor. This
+  rewriting applies to Markdown input only: submitted HTML must not contain
+  ``<p>`` in ``<blockquote>`` or ``<li>``, or the text leaves the quote or list.
+- For Markdown and submitted HTML alike, Wagtail starts a new list after an item
+  with a nested list of the other kind. The numbers after a bullet list in a
+  numbered list start at 1 again.
 - Markdown images (``![alt](url)``) are rejected with code ``inline_image``.
   The message names the source line, or line range, of each paragraph or
   heading that contains images. Use structured ``image``/``gallery`` blocks so

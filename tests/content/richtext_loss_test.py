@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from bs4 import BeautifulSoup
 from django.core.files.base import ContentFile
 from django.test import override_settings
 from django.urls import reverse
@@ -10,7 +11,9 @@ from wagtail.documents import get_document_model
 
 from cast.content.blocks import ConversionContext
 from cast.content.convert import author_blocks_to_section, section_to_author_blocks
-from cast.content.errors import ContentValidationError
+from cast.content.errors import ContentValidationError, ErrorCollector
+from cast.content.markdown import markdown_to_author_blocks
+from cast.content.richtext import fit_editor_structure
 from cast.models import Post
 from tests.factories import PostFactory
 
@@ -188,3 +191,70 @@ def test_patching_a_neighbor_keeps_a_paragraph_with_a_picture(api_client, blog, 
         for block in Post.objects.get(pk=post.pk).get_latest_revision_as_object().body.raw_data[0]["value"]
     ]
     assert values == [picture, "<p>New</p>"]
+
+
+@pytest.mark.parametrize(
+    "markdown, html",
+    [
+        ("> Words of others\n\nOwn words", "<blockquote>Words of others</blockquote><p>Own words</p>"),
+        ("> one\n>\n> two *x*", "<blockquote>one<br/><br/>two <i>x</i></blockquote>"),
+        ("- one\n\n- two", "<ul><li>one</li><li>two</li></ul>"),
+        ("1. one\n\n   more\n\n2. two", "<ol><li>one<br/><br/>more</li><li>two</li></ol>"),
+        ("- one\n- two\n  - sub", "<ul><li>one</li><li>two<ul><li>sub</li></ul></li></ul>"),
+        ("- one\n\n  - sub\n\n- two", "<ul><li>one<ul><li>sub</li></ul></li><li>two</li></ul>"),
+        # The editor puts the text of an item before its sublist.
+        ("- one\n\n  - sub\n\n  more", "<ul><li>one<br/><br/>more<ul><li>sub</li></ul></li></ul>"),
+        # It cannot hold these inside a quote. The text around them stays quoted and in order.
+        ("> a\n>\n> - x\n>\n> b", "<blockquote>a</blockquote><ul><li>x</li></ul><blockquote>b</blockquote>"),
+        ("> ## Title\n> text", "<h2>Title</h2><blockquote>text</blockquote>"),
+        (
+            "> a\n>\n> > inner\n>\n> b",
+            "<blockquote>a</blockquote><blockquote>inner</blockquote><blockquote>b</blockquote>",
+        ),
+        ("> - x", "<ul><li>x</li></ul>"),
+        ("- one\n\n  > two", "<ul><li>one</li></ul><blockquote>two</blockquote>"),
+    ],
+)
+def test_markdown_quotes_and_lists_keep_their_form(markdown, html):
+    errors = ErrorCollector()
+    written = author_blocks_to_section(
+        markdown_to_author_blocks(markdown, path="overview_markdown", errors=errors), ctx=context(None)
+    )
+
+    assert not errors
+    assert [block["value"] for block in written] == [html]
+    # Reading and sending back changes nothing.
+    author = section_to_author_blocks(written, ctx=context(written))
+    assert author == [{"type": "paragraph", "value": html, "existing_block_id": written[0]["id"]}]
+    assert author_blocks_to_section(author, ctx=context(written)) == written
+
+
+@pytest.mark.parametrize(
+    "markdown, html",
+    [
+        ("> one\n>\n> > two\n>\n> three", "<p>one</p><p>two</p><p>three</p>"),
+        ("- one\n\n  > two\n\n  three", "<ul><li>one two<br/><br/>three</li></ul>"),
+        ("- > one\n  >\n  > > two", "<ul><li>one two</li></ul>"),
+    ],
+)
+def test_markdown_quotes_keep_their_words_apart_when_the_editor_has_no_quotes(settings, markdown, html):
+    settings.WAGTAILADMIN_RICH_TEXT_EDITORS = {}
+    author = markdown_to_author_blocks(markdown, path="overview_markdown", errors=ErrorCollector())
+    assert [block["value"] for block in author_blocks_to_section(author, ctx=context(None))] == [html]
+
+
+@pytest.mark.parametrize(
+    "html, fitted",
+    [
+        ("<li>one</li>", "<ul><li>one</li></ul>"),
+        ("<ul><li>text<p>two</p>tail</li></ul>", "<ul><li>text<br/><br/>two<br/><br/>tail</li></ul>"),
+        ("<ul><li>text<br/><p>two</p></li></ul>", "<ul><li>text<br/>two</li></ul>"),
+        ("<blockquote><hr/></blockquote>", "<hr/>"),
+        ("<blockquote></blockquote>", "<blockquote></blockquote>"),
+        ('<blockquote><img src="/a.jpg"/><hr/></blockquote>', '<blockquote><img src="/a.jpg"/></blockquote><hr/>'),
+    ],
+)
+def test_fit_editor_structure_accepts_html_of_other_sources(html, fitted):
+    soup = BeautifulSoup(html, "html.parser")
+    fit_editor_structure(soup)
+    assert str(soup) == fitted

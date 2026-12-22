@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from typing import Any, Literal, TypeAlias
 
+from bs4 import BeautifulSoup, NavigableString, Tag  # a hard dependency of Wagtail
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from wagtail import blocks
@@ -180,6 +181,53 @@ def write_preserves_rich_text(block: blocks.RichTextBlock, value: RichText) -> b
         return False
     source = value.source or ""
     return result.source == source or _rich_text_content(result.source) == _rich_text_content(source)
+
+
+# Wagtail's editor cannot hold these inside a quote, and ends the quote there.
+_QUOTE_BREAKS = ("ul", "ol", "blockquote", "hr", "h1", "h2", "h3", "h4", "h5", "h6")
+
+
+def fit_editor_structure(soup: BeautifulSoup) -> None:
+    """Rewrite new HTML in place that Wagtail's editor cannot open or would tear apart.
+
+    The editor holds a quote or list item as one line of text and moves its paragraphs
+    behind it. Paragraphs in quotes and list items, as Markdown renderers write them, are
+    therefore replaced by their text with an empty line between them. A quote is split
+    around lists, headings, rules and other quotes in it, so that the text after them
+    stays quoted and in its place. A list item outside a list is put into one.
+    """
+    for item in soup.find_all("li"):
+        if item.parent is not None and item.parent.name not in ("ul", "ol"):
+            item.wrap(soup.new_tag("ul"))
+
+    for quote in reversed(soup.find_all("blockquote")):  # inner quotes first
+        breaks = quote.find_all(_QUOTE_BREAKS, recursive=False)
+        for child in breaks:
+            before = soup.new_tag("blockquote")
+            before.extend(list(child.previous_siblings)[::-1])
+            if before.decode_contents().strip():
+                quote.insert_before(before)
+            quote.insert_before(child)
+        if breaks and not quote.decode_contents().strip():
+            quote.decompose()
+
+    for paragraph in soup.select("blockquote p, li p"):
+        for sibling in (paragraph.previous_sibling, paragraph.next_sibling):
+            if isinstance(sibling, NavigableString) and not sibling.strip():
+                sibling.extract()
+        previous, following = paragraph.previous_sibling, paragraph.next_sibling
+        # The editor joins the text of an item before and after a sublist.
+        if previous is not None and not (isinstance(previous, Tag) and previous.name == "br"):
+            paragraph.insert_before(soup.new_tag("br"), soup.new_tag("br"))
+        if following is not None and not (
+            isinstance(following, Tag) and following.name in ("ul", "ol", "blockquote", "pre", "br")
+        ):
+            paragraph.insert_after(soup.new_tag("br"), soup.new_tag("br"))
+        paragraph.unwrap()
+
+    # An editor without quotes ignores their tags in an item: keep the words apart.
+    for quote in soup.select("li blockquote"):
+        quote.insert_before("\n")
 
 
 def _rich_text_features(block: blocks.RichTextBlock) -> list[str]:
