@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 
 from cast import safe_fetch
-from cast.views import styleguide as view
+from cast.styleguide import remote_media, scraping
 
 
 class Response(io.BytesIO):
@@ -26,16 +26,18 @@ def test_remote_body_cap(monkeypatch, kind, site, declared):
     response.headers = {} if declared is None else {"Content-Length": declared}
     monkeypatch.setattr(Audio, "_get_audio_duration", staticmethod(lambda *a: timedelta(seconds=1)))
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: response)
-    monkeypatch.setattr(view, "urlopen", lambda *a, **kw: response, raising=False)
+    monkeypatch.setattr(remote_media, "urlopen", lambda *a, **kw: response, raising=False)
     if kind == "html":
-        assert view._fetch_remote_html("https://example.com/page") is None
+        assert remote_media._fetch_remote_html("https://example.com/page") is None
     elif kind == "control":
-        assert view._fetch_podlove_data("https://example.com/api") is None
+        assert remote_media._fetch_podlove_data("https://example.com/api") is None
     else:
         from cast.devdata import create_user
 
         user = create_user(name="bounded", password="unused")
-        fetch = view._get_or_create_remote_image if kind == "image" else view._get_or_create_remote_audio
+        fetch = (
+            remote_media._get_or_create_remote_image if kind == "image" else remote_media._get_or_create_remote_audio
+        )
         assert fetch("https://example.com/file", user) is None
 
 
@@ -44,8 +46,8 @@ def test_unsolicited_partial_is_refused(monkeypatch, status, headers):
     response = Response(b"ok")
     response.status, response.headers = status, headers
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: response)
-    monkeypatch.setattr(view, "urlopen", lambda *a, **kw: response, raising=False)
-    assert view._fetch_remote_html("https://example.com/page") is None
+    monkeypatch.setattr(remote_media, "urlopen", lambda *a, **kw: response, raising=False)
+    assert remote_media._fetch_remote_html("https://example.com/page") is None
 
 
 @pytest.mark.parametrize(
@@ -55,7 +57,7 @@ def test_derived_origin_refused_before_open(monkeypatch, settings, url):
     settings.CAST_STYLEGUIDE_IMAGE_SOURCE_URLS = ["https://example.com/gallery"]
     opened = []
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: opened.append(a) or Response(b"ok"))
-    assert view._fetch_remote_html(url) is None
+    assert remote_media._fetch_remote_html(url) is None
     assert not opened
 
 
@@ -63,8 +65,8 @@ def test_failed_gallery_attempts_are_bounded(monkeypatch, settings, user):
     settings.CAST_STYLEGUIDE_IMAGE_SOURCE_URLS = ["https://example.com/gallery"] * 2
     settings.CAST_STYLEGUIDE_IMAGE_LIMIT = 2
     monkeypatch.setattr(
-        view,
-        "_extract_original_image_urls",
+        scraping,
+        "extract_original_image_urls",
         lambda *a: ["https://example.com/x.jpg"] * 2 + [f"https://example.com/{i}.jpg" for i in range(50)],
     )
     opened = []
@@ -76,7 +78,7 @@ def test_failed_gallery_attempts_are_bounded(monkeypatch, settings, user):
         raise OSError("synthetic timeout")
 
     monkeypatch.setattr(safe_fetch, "open_url", fail)
-    assert view._fetch_styleguide_remote_gallery_images(user) is None
+    assert remote_media._fetch_styleguide_remote_gallery_images(user) is None
     assert len(opened) <= 24
     assert len(opened) == len(set(opened))
 
@@ -85,23 +87,23 @@ def test_remote_deadline_and_private_opt_in(monkeypatch, settings):
     settings.CAST_STYLEGUIDE_IMAGE_SOURCE_URLS = ["http://127.0.0.1/page"]
     monkeypatch.setattr(safe_fetch, "getaddrinfo", lambda *a, **kw: [(None, None, None, None, ("127.0.0.1", 80))])
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: Response(b"ok"))
-    assert view._fetch_remote_html("http://127.0.0.1/page") is None
+    assert remote_media._fetch_remote_html("http://127.0.0.1/page") is None
     settings.CAST_STYLEGUIDE_REMOTE_ALLOW_PRIVATE = True
-    assert view._fetch_remote_html("http://127.0.0.1/page") == "ok"
-    with view._remote_fetch_scope():
-        monkeypatch.setattr(view, "monotonic", lambda: float("inf"))
-        assert view._fetch_remote_html("http://127.0.0.1/page") is None
-    assert view._remote_budget.get() is None
+    assert remote_media._fetch_remote_html("http://127.0.0.1/page") == "ok"
+    with remote_media._remote_fetch_scope():
+        monkeypatch.setattr(remote_media, "monotonic", lambda: float("inf"))
+        assert remote_media._fetch_remote_html("http://127.0.0.1/page") is None
+    assert remote_media._remote_budget.get() is None
 
 
 def test_video_destination_is_admitted(monkeypatch, settings):
     settings.CAST_STYLEGUIDE_VIDEO_SOURCE_URL = "https://example.com/video"
     monkeypatch.setattr(
-        view,
+        remote_media,
         "_fetch_remote_html",
         lambda *a: '<video poster="file:///fake"><source src="https://example.com/a.mp4"></video>',
     )
-    assert view._fetch_styleguide_remote_video_media() == (None, None)
+    assert remote_media._fetch_styleguide_remote_video_media() == (None, None)
 
 
 @pytest.mark.parametrize(
@@ -120,8 +122,8 @@ def test_video_destination_is_admitted(monkeypatch, settings):
 )
 def test_podlove_invalid_control_refused(monkeypatch, payload):
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: Response(payload))
-    with pytest.raises(view._PodloveControlRefused):
-        view._fetch_podlove_data("https://example.com/control")
+    with pytest.raises(remote_media._PodloveControlRefused):
+        remote_media._fetch_podlove_data("https://example.com/control")
 
 
 @pytest.mark.parametrize("kind", ["image", "audio"])
@@ -133,9 +135,9 @@ def test_remote_file_rollback_cleans_owned_output(monkeypatch, user, tmp_path, k
     from tests.styleguide.media_fetch_test import _tiny_png_bytes
 
     model, field, fetch = (
-        (Image, "file", view._get_or_create_remote_image)
+        (Image, "file", remote_media._get_or_create_remote_image)
         if kind == "image"
-        else (Audio, "m4a", view._get_or_create_remote_audio)
+        else (Audio, "m4a", remote_media._get_or_create_remote_audio)
     )
     storage = FileSystemStorage(location=tmp_path)
     monkeypatch.setattr(model._meta.get_field(field), "storage", storage)
@@ -153,30 +155,30 @@ def test_remote_file_rollback_cleans_owned_output(monkeypatch, user, tmp_path, k
 def test_valid_podlove_control(monkeypatch):
     payload = b'{"version":1,"show":{"poster":"https://example.com/p.png"},"transcripts":[{"start":"0","end":"1","text":"Synthetic","speaker":"A","voice":"v"}]}'
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: Response(payload))
-    assert view._fetch_podlove_data("https://example.com/control")["transcripts"][0]["text"] == "Synthetic"
+    assert remote_media._fetch_podlove_data("https://example.com/control")["transcripts"][0]["text"] == "Synthetic"
 
 
 def test_invalid_control_precedes_media_storage(monkeypatch, settings):
     settings.CAST_STYLEGUIDE_PODCAST_SOURCE_URL = "https://example.com/podcast"
     monkeypatch.setattr(
-        view,
+        remote_media,
         "_fetch_remote_html",
         lambda *a: (
             '<meta name="twitter:player:stream" content="https://example.com/a.m4a"><podlove-player data-url="/api"></podlove-player>'
         ),
     )
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: Response(b'{"show":"x"}'))
-    monkeypatch.setattr(view, "_get_or_create_remote_audio", lambda *a: pytest.fail("unexpected storage"))
-    monkeypatch.setattr(view, "_get_or_create_remote_image", lambda *a: pytest.fail("unexpected storage"))
-    assert view._fetch_styleguide_remote_podcast_media(object(), None) == (None, None, None, None)
+    monkeypatch.setattr(remote_media, "_get_or_create_remote_audio", lambda *a: pytest.fail("unexpected storage"))
+    monkeypatch.setattr(remote_media, "_get_or_create_remote_image", lambda *a: pytest.fail("unexpected storage"))
+    assert remote_media._fetch_styleguide_remote_podcast_media(object(), None) == (None, None, None, None)
     explicit = "https://example.com/transcript"
-    assert view._fetch_styleguide_remote_podcast_media(object(), explicit) == (None, None, None, explicit)
+    assert remote_media._fetch_styleguide_remote_podcast_media(object(), explicit) == (None, None, None, explicit)
 
 
 def test_unavailable_control_keeps_podcast_page_media(monkeypatch, settings):
     settings.CAST_STYLEGUIDE_PODCAST_SOURCE_URL = "https://example.com/podcast"
     monkeypatch.setattr(
-        view,
+        remote_media,
         "_fetch_remote_html",
         lambda *a: (
             '<meta name="twitter:player:stream" content="https://example.com/a.m4a"><podlove-player data-url="/api"></podlove-player>'
@@ -188,8 +190,8 @@ def test_unavailable_control_keeps_podcast_page_media(monkeypatch, settings):
 
     monkeypatch.setattr(safe_fetch, "open_url", unavailable)
     audio = object()
-    monkeypatch.setattr(view, "_get_or_create_remote_audio", lambda *a: audio)
-    assert view._fetch_styleguide_remote_podcast_media(object(), None) == (
+    monkeypatch.setattr(remote_media, "_get_or_create_remote_audio", lambda *a: audio)
+    assert remote_media._fetch_styleguide_remote_podcast_media(object(), None) == (
         audio,
         None,
         None,
@@ -210,7 +212,7 @@ def test_video_fallback_reuses_gallery_page_in_one_scope(monkeypatch, settings, 
         return Response(b'<video poster="/p.jpg"><source src="/v.mp4"></video>')
 
     monkeypatch.setattr(safe_fetch, "open_url", open_url)
-    media = view._fetch_styleguide_remote_media(user)
+    media = remote_media.fetch_styleguide_remote_media(user)
     assert (media.video_url, media.video_poster_url) == ("https://example.com/v.mp4", "https://example.com/p.jpg")
     assert opened == ["https://example.com/gallery"]
 
@@ -223,8 +225,8 @@ def test_ambient_transaction_uses_demo_fallback_without_fetch(monkeypatch, setti
     settings.CAST_STYLEGUIDE_IMAGE_SOURCE_URLS = ["https://example.com/gallery"]
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: pytest.fail("unexpected fetch"))
     with transaction.atomic():
-        media = view._fetch_styleguide_remote_media(user)
-    assert media == view._empty_styleguide_remote_media()
+        media = remote_media.fetch_styleguide_remote_media(user)
+    assert media == remote_media._empty_styleguide_remote_media()
     assert "ambient transaction" in caplog.text
 
 
@@ -253,7 +255,7 @@ def test_remote_file_preserves_committed_callback_failure(monkeypatch, user, tmp
     monkeypatch.setattr(Image, "save", fail_after_commit)
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: Response(_tiny_png_bytes()))
     with pytest.raises(RuntimeError, match="committed callback"):
-        view._get_or_create_remote_image("https://example.com/p.png", user)
+        remote_media._get_or_create_remote_image("https://example.com/p.png", user)
     image = Image.objects.get(title="Styleguide source: https://example.com/p.png")
     assert storage.exists(image.file.name)
 
@@ -267,7 +269,7 @@ def test_remote_file_cleanup_failure_is_secondary(monkeypatch, user, tmp_path, c
     monkeypatch.setattr(storage, "delete", lambda *a: (_ for _ in ()).throw(OSError("cleanup")))
     image = Image(title="synthetic", width=1, height=1)
     with pytest.raises(RuntimeError, match="primary"):
-        with view._remote_file_save(image, "file", "p.png", b"synthetic"):
+        with remote_media._remote_file_save(image, "file", "p.png", b"synthetic"):
             raise RuntimeError("primary")
     assert "Could not compensate" in caplog.text
 
@@ -282,14 +284,14 @@ def test_partial_media_creates_no_row_or_file(monkeypatch, kind, status, headers
     from tests.styleguide.media_fetch_test import _tiny_png_bytes
 
     model, field, fetch = (
-        (Image, "file", view._get_or_create_remote_image)
+        (Image, "file", remote_media._get_or_create_remote_image)
         if kind == "image"
-        else (Audio, "m4a", view._get_or_create_remote_audio)
+        else (Audio, "m4a", remote_media._get_or_create_remote_audio)
     )
     response = Response(_tiny_png_bytes())
     response.status, response.headers = status, headers
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: response)
-    monkeypatch.setattr(view, "urlopen", lambda *a, **kw: response, raising=False)
+    monkeypatch.setattr(remote_media, "urlopen", lambda *a, **kw: response, raising=False)
     monkeypatch.setattr(model._meta.get_field(field), "storage", FileSystemStorage(location=tmp_path))
     monkeypatch.setattr(Audio, "_get_audio_duration", staticmethod(lambda *a: timedelta(seconds=1)))
     before = model.objects.count()
@@ -301,19 +303,21 @@ def test_partial_media_creates_no_row_or_file(monkeypatch, kind, status, headers
 @pytest.mark.parametrize("payload", [b'{"version":true}', b'{"transcripts":[{"start":"0","text":"x","end":null}]}'])
 def test_control_field_types(monkeypatch, payload):
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: Response(payload))
-    with pytest.raises(view._PodloveControlRefused):
-        view._fetch_podlove_data("https://example.com/control")
+    with pytest.raises(remote_media._PodloveControlRefused):
+        remote_media._fetch_podlove_data("https://example.com/control")
 
 
 def test_video_without_poster_and_empty_control(monkeypatch, settings):
     settings.CAST_STYLEGUIDE_VIDEO_SOURCE_URL = "https://example.com/video"
     settings.CAST_STYLEGUIDE_PODCAST_SOURCE_URL = "https://example.com/podcast"
     monkeypatch.setattr(
-        view, "_fetch_remote_html", lambda *a: '<source src="/a.mp4"><podlove-player data-url="/api"></podlove-player>'
+        remote_media,
+        "_fetch_remote_html",
+        lambda *a: '<source src="/a.mp4"><podlove-player data-url="/api"></podlove-player>',
     )
-    monkeypatch.setattr(view, "_fetch_podlove_data", lambda *a: {})
-    assert view._fetch_styleguide_remote_video_media() == ("https://example.com/a.mp4", None)
-    assert view._fetch_styleguide_remote_podcast_media(object(), None) == (
+    monkeypatch.setattr(remote_media, "_fetch_podlove_data", lambda *a: {})
+    assert remote_media._fetch_styleguide_remote_video_media() == ("https://example.com/a.mp4", None)
+    assert remote_media._fetch_styleguide_remote_podcast_media(object(), None) == (
         None,
         None,
         None,
@@ -328,7 +332,7 @@ def test_remote_file_refuses_ambient_transaction_before_storage(user, site):
 
     image = Image(title="synthetic", width=1, height=1)
     with transaction.atomic(), pytest.raises(RuntimeError, match="durable atomic block"):
-        with view._remote_file_save(image, "file", "synthetic.png", b"synthetic"):
+        with remote_media._remote_file_save(image, "file", "synthetic.png", b"synthetic"):
             pytest.fail("ambient transaction admitted")
 
 
@@ -336,7 +340,7 @@ def test_remote_file_refuses_ambient_transaction_before_storage(user, site):
 def test_control_numbers_are_finite(monkeypatch, payload, accepted):
     monkeypatch.setattr(safe_fetch, "open_url", lambda *a, **kw: Response(payload))
     if accepted:
-        assert view._fetch_podlove_data("https://example.com/control") is not None
+        assert remote_media._fetch_podlove_data("https://example.com/control") is not None
     else:
-        with pytest.raises(view._PodloveControlRefused):
-            view._fetch_podlove_data("https://example.com/control")
+        with pytest.raises(remote_media._PodloveControlRefused):
+            remote_media._fetch_podlove_data("https://example.com/control")

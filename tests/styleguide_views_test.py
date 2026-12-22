@@ -7,6 +7,7 @@ from django.http import Http404
 from django.urls import reverse
 
 from cast.models import Blog, Podcast, Post, TemplateBaseDirectory
+from cast.styleguide import preview, scraping, seed, themes
 from cast.views import styleguide as styleguide_view
 from cast.views.styleguide import STYLEGUIDE_BLOG_SLUG, STYLEGUIDE_PODCAST_SLUG
 
@@ -14,8 +15,8 @@ from cast.views.styleguide import STYLEGUIDE_BLOG_SLUG, STYLEGUIDE_PODCAST_SLUG
 def _call_styleguide_with_stubbed_content(monkeypatch, rf, path: str, *, session_theme: str | None = None):
     captured = {}
 
-    monkeypatch.setattr(styleguide_view, "_build_styleguide_data", lambda _request: object())
-    monkeypatch.setattr(styleguide_view, "_styleguide_context", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(preview, "build_styleguide_data", lambda _request: object())
+    monkeypatch.setattr(preview, "styleguide_context", lambda *_args, **_kwargs: {})
 
     def fake_render(_request, _template, context):
         captured["context"] = context
@@ -45,7 +46,7 @@ def test_styleguide_disabled_returns_404(settings, client):
 @pytest.mark.django_db
 def test_styleguide_requires_login_and_staff(settings, client, user, mocker):
     settings.CAST_ENABLE_STYLEGUIDE = True
-    seed = mocker.patch.object(styleguide_view, "_build_styleguide_data")
+    seed = mocker.patch.object(preview, "build_styleguide_data")
 
     response = client.get(reverse("cast:styleguide") + "?theme=plain")
     assert response.status_code == 302
@@ -136,7 +137,7 @@ def test_styleguide_seeds_comments_for_media_post(settings, admin_client, site, 
     comment_model = get_comment_model()
     assert comment_model.objects.for_model(media_post).count() >= 2
 
-    styleguide_user = get_user_model().objects.get(username=styleguide_view.STYLEGUIDE_USER_NAME)
+    styleguide_user = get_user_model().objects.get(username=seed.STYLEGUIDE_USER_NAME)
     assert not styleguide_user.has_usable_password()
     assert not styleguide_user.is_active
     assert not styleguide_user.groups.filter(name="Moderators").exists()
@@ -161,11 +162,11 @@ def test_styleguide_seeds_comments_for_media_post(settings, admin_client, site, 
 
 @pytest.mark.django_db
 def test_harden_styleguide_user_disables_login_and_removes_moderators():
-    user = styleguide_view.User.objects.create_user("styleguide-hardening", password="styleguide-hardening")
+    user = seed.User.objects.create_user("styleguide-hardening", password="styleguide-hardening")
     moderators, _ = Group.objects.get_or_create(name="Moderators")
     user.groups.add(moderators)
 
-    hardened_user = styleguide_view._harden_styleguide_user(user)
+    hardened_user = seed._harden_styleguide_user(user)
 
     assert hardened_user.pk == user.pk
     assert not hardened_user.has_usable_password()
@@ -176,9 +177,9 @@ def test_harden_styleguide_user_disables_login_and_removes_moderators():
 @pytest.mark.django_db
 def test_harden_styleguide_user_without_moderators_group():
     Group.objects.filter(name="Moderators").delete()
-    user = styleguide_view.User.objects.create_user("styleguide-no-group", password="styleguide-no-group")
+    user = seed.User.objects.create_user("styleguide-no-group", password="styleguide-no-group")
 
-    hardened_user = styleguide_view._harden_styleguide_user(user)
+    hardened_user = seed._harden_styleguide_user(user)
 
     assert hardened_user.pk == user.pk
     assert not hardened_user.has_usable_password()
@@ -188,11 +189,11 @@ def test_harden_styleguide_user_without_moderators_group():
 @pytest.mark.django_db
 def test_harden_styleguide_user_is_idempotent():
     moderators, _ = Group.objects.get_or_create(name="Moderators")
-    user = styleguide_view.User.objects.create_user("styleguide-idempotent", password="styleguide-idempotent")
+    user = seed.User.objects.create_user("styleguide-idempotent", password="styleguide-idempotent")
     user.groups.add(moderators)
 
-    first = styleguide_view._harden_styleguide_user(user)
-    second = styleguide_view._harden_styleguide_user(user)
+    first = seed._harden_styleguide_user(user)
+    second = seed._harden_styleguide_user(user)
 
     assert first.pk == second.pk == user.pk
     assert not second.has_usable_password()
@@ -306,7 +307,7 @@ def test_styleguide_current_site_theme_prefers_session(rf):
     request.session["template_base_dir"] = "plain"
     request.session.save()
 
-    theme = styleguide_view._current_site_theme(request, {"bootstrap4", "plain"})
+    theme = themes._current_site_theme(request, {"bootstrap4", "plain"})
     assert theme == "plain"
 
 
@@ -319,7 +320,7 @@ def test_styleguide_current_site_theme_ignores_invalid_session(rf, site):
     request.session["template_base_dir"] = "invalid"
     request.session.save()
 
-    theme = styleguide_view._current_site_theme(request, {"bootstrap4", "plain"})
+    theme = themes._current_site_theme(request, {"bootstrap4", "plain"})
     assert theme == "plain"
 
 
@@ -328,7 +329,7 @@ def test_styleguide_current_site_theme_without_session_uses_site_setting(rf, sit
     TemplateBaseDirectory.objects.update_or_create(site=site, defaults={"name": "plain"})
     request = rf.get("/styleguide/")
 
-    theme = styleguide_view._current_site_theme(request, {"bootstrap4", "plain"})
+    theme = themes._current_site_theme(request, {"bootstrap4", "plain"})
     assert theme == "plain"
 
 
@@ -336,40 +337,40 @@ def test_styleguide_find_fallback_theme_prefers_bootstrap5(monkeypatch):
     def fake_exists(theme_slug):
         return theme_slug in {"bootstrap5", "bootstrap4"}
 
-    monkeypatch.setattr(styleguide_view, "_styleguide_template_exists", fake_exists)
-    assert styleguide_view._find_fallback_theme({"bootstrap5", "bootstrap4", "plain"}) == "bootstrap5"
+    monkeypatch.setattr(themes, "_styleguide_template_exists", fake_exists)
+    assert themes._find_fallback_theme({"bootstrap5", "bootstrap4", "plain"}) == "bootstrap5"
 
 
 def test_styleguide_find_fallback_theme_prefers_defaults(monkeypatch):
     def fake_exists(theme_slug):
         return theme_slug == "bootstrap4"
 
-    monkeypatch.setattr(styleguide_view, "_styleguide_template_exists", fake_exists)
-    assert styleguide_view._find_fallback_theme({"bootstrap4", "plain"}) == "bootstrap4"
+    monkeypatch.setattr(themes, "_styleguide_template_exists", fake_exists)
+    assert themes._find_fallback_theme({"bootstrap4", "plain"}) == "bootstrap4"
 
 
 def test_styleguide_find_fallback_theme_uses_available(monkeypatch):
     def fake_exists(theme_slug):
         return theme_slug == "custom"
 
-    monkeypatch.setattr(styleguide_view, "_styleguide_template_exists", fake_exists)
-    assert styleguide_view._find_fallback_theme({"custom"}) == "custom"
+    monkeypatch.setattr(themes, "_styleguide_template_exists", fake_exists)
+    assert themes._find_fallback_theme({"custom"}) == "custom"
 
 
 def test_styleguide_find_fallback_theme_raises_without_templates(monkeypatch):
-    monkeypatch.setattr(styleguide_view, "_styleguide_template_exists", lambda _slug: False)
+    monkeypatch.setattr(themes, "_styleguide_template_exists", lambda _slug: False)
     with pytest.raises(Http404):
-        styleguide_view._find_fallback_theme({"custom"})
+        themes._find_fallback_theme({"custom"})
 
 
 def test_styleguide_warns_when_requested_theme_missing(monkeypatch, rf):
     def fake_exists(theme_slug):
         return theme_slug == "bootstrap4"
 
-    monkeypatch.setattr(styleguide_view, "_styleguide_template_exists", fake_exists)
+    monkeypatch.setattr(themes, "_styleguide_template_exists", fake_exists)
 
     request = rf.get("/styleguide/?theme=plain")
-    theme = styleguide_view._resolve_styleguide_theme(request)
+    theme = themes.resolve_styleguide_theme(request)
 
     assert theme.active == "bootstrap4"
     assert theme.warning is not None
@@ -384,10 +385,10 @@ def test_styleguide_missing_templates_without_warning(monkeypatch, rf):
             return False
         return theme_slug == "bootstrap4"
 
-    monkeypatch.setattr(styleguide_view, "_styleguide_template_exists", fake_exists)
+    monkeypatch.setattr(themes, "_styleguide_template_exists", fake_exists)
 
     request = rf.get("/styleguide/?theme=bootstrap4")
-    theme = styleguide_view._resolve_styleguide_theme(request)
+    theme = themes.resolve_styleguide_theme(request)
 
     assert theme.active == "bootstrap4"
     assert theme.warning is None
@@ -395,7 +396,7 @@ def test_styleguide_missing_templates_without_warning(monkeypatch, rf):
 
 def test_styleguide_extract_cover_image_url():
     html = '<meta property="og:image" content="/media/cover.jpg">'
-    url = styleguide_view._extract_cover_image_url(html, "https://example.com/show/episode/")
+    url = scraping.extract_cover_image_url(html, "https://example.com/show/episode/")
     assert url == "https://example.com/media/cover.jpg"
 
 
@@ -406,14 +407,14 @@ def test_styleguide_extract_transcript_data_from_section():
       <p class="transcript-text">Hello world</p>
     </section>
     """
-    data = styleguide_view._extract_transcript_data(html)
+    data = scraping.extract_transcript_data(html, max_segments=2)
     assert data is not None
     assert data["transcripts"][0]["text"] == "Hello world"
 
 
 def test_styleguide_extract_podlove_player_api_url():
     html = '<podlove-player data-url="/api/audios/podlove/82/post/140/"></podlove-player>'
-    url = styleguide_view._extract_podlove_player_api_url(html, "https://python-podcast.de/show/data-science/")
+    url = scraping.extract_podlove_player_api_url(html, "https://python-podcast.de/show/data-science/")
     assert url == "https://python-podcast.de/api/audios/podlove/82/post/140/"
 
 
@@ -433,7 +434,7 @@ def test_styleguide_resets_invalid_blog_and_podcast_themes(settings, admin_clien
         title="Styleguide Blog",
         slug=STYLEGUIDE_BLOG_SLUG,
         owner=user,
-        template_base_dir=styleguide_view._styleguide_default_theme(),
+        template_base_dir=themes.default_styleguide_theme(),
     )
     site.root_page.add_child(instance=blog)
     Blog.objects.filter(pk=blog.pk).update(template_base_dir="invalid")
@@ -444,7 +445,7 @@ def test_styleguide_resets_invalid_blog_and_podcast_themes(settings, admin_clien
         title="Styleguide Podcast",
         slug=STYLEGUIDE_PODCAST_SLUG,
         owner=user,
-        template_base_dir=styleguide_view._styleguide_default_theme(),
+        template_base_dir=themes.default_styleguide_theme(),
     )
     site.root_page.add_child(instance=podcast)
     Podcast.objects.filter(pk=podcast.pk).update(template_base_dir="invalid")
@@ -454,9 +455,9 @@ def test_styleguide_resets_invalid_blog_and_podcast_themes(settings, admin_clien
 
     blog.refresh_from_db()
     podcast.refresh_from_db()
-    assert blog.template_base_dir == styleguide_view._styleguide_default_theme()
+    assert blog.template_base_dir == themes.default_styleguide_theme()
     assert blog.live is True
-    assert podcast.template_base_dir == styleguide_view._styleguide_default_theme()
+    assert podcast.template_base_dir == themes.default_styleguide_theme()
 
 
 def test_styleguide_without_auth_middleware_redirects_to_login(settings, rf):

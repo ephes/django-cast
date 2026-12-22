@@ -7,7 +7,7 @@ from django.test import RequestFactory
 
 from cast.devdata import create_blog, create_gallery, create_image, create_podcast, create_user
 from cast.models import Post
-from cast.views import styleguide as styleguide_view
+from cast.styleguide import preview, remote_media, seed
 
 
 class DummyResponse:
@@ -57,7 +57,7 @@ def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
     audio = object()
     galleries = [object()]
     transcript = {"version": 1, "transcripts": ["segment"]}
-    remote_media = SimpleNamespace(
+    fetched_media = SimpleNamespace(
         gallery_images=["remote-image"],
         cover_image=cover_image,
         audio=audio,
@@ -68,49 +68,44 @@ def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
     media = SimpleNamespace(audio=audio, image=media_image)
     calls: dict[str, object] = {}
 
-    monkeypatch.setattr(styleguide_view, "_ensure_site", lambda: site)
-    monkeypatch.setattr(styleguide_view, "_reference_seed_writer", nullcontext)
-    monkeypatch.setattr(styleguide_view, "create_user", lambda **_kwargs: raw_user)
-    monkeypatch.setattr(styleguide_view, "_harden_styleguide_user", lambda _user: user)
-    monkeypatch.setattr(styleguide_view, "_ensure_blog", lambda _site, _user: blog)
-    monkeypatch.setattr(styleguide_view, "_fetch_styleguide_remote_media", lambda _user: remote_media)
-    monkeypatch.setattr(
-        styleguide_view, "_create_styleguide_galleries", lambda images, _user: galleries if images else []
-    )
+    monkeypatch.setattr(seed, "_ensure_site", lambda: site)
+    monkeypatch.setattr(seed, "reference_seed_writer", nullcontext)
+    monkeypatch.setattr(seed, "create_user", lambda **_kwargs: raw_user)
+    monkeypatch.setattr(seed, "_harden_styleguide_user", lambda _user: user)
+    monkeypatch.setattr(seed, "_ensure_blog", lambda _site, _user: blog)
+    monkeypatch.setattr(remote_media, "fetch_styleguide_remote_media", lambda _user: fetched_media)
+    monkeypatch.setattr(seed, "_create_styleguide_galleries", lambda images, _user: galleries if images else [])
 
     def fake_create_media(**kwargs):
         calls["create_media"] = kwargs
         return media
 
-    monkeypatch.setattr(styleguide_view, "_create_styleguide_media", fake_create_media)
-    monkeypatch.setattr(styleguide_view, "_ensure_posts", lambda *_args, **_kwargs: [post])
+    monkeypatch.setattr(seed, "_create_styleguide_media", fake_create_media)
+    monkeypatch.setattr(seed, "_ensure_posts", lambda *_args, **_kwargs: [post])
+    monkeypatch.setattr(seed, "_ensure_styleguide_tags_and_categories", lambda posts: calls.setdefault("tags", posts))
+    monkeypatch.setattr(seed, "_ensure_podcast", lambda _site, _user: podcast)
     monkeypatch.setattr(
-        styleguide_view, "_ensure_styleguide_tags_and_categories", lambda posts: calls.setdefault("tags", posts)
-    )
-    monkeypatch.setattr(styleguide_view, "_ensure_podcast", lambda _site, _user: podcast)
-    monkeypatch.setattr(
-        styleguide_view,
+        seed,
         "_ensure_episode",
         lambda *_args, **_kwargs: (episode, transcript),
     )
     monkeypatch.setattr(
-        styleguide_view,
+        seed,
         "_ensure_podlove_transcript",
         lambda _audio, _transcript: calls.setdefault("podlove", (_audio, _transcript)),
     )
     monkeypatch.setattr(
-        styleguide_view,
+        seed,
         "_ensure_styleguide_comments",
         lambda current_post, *, site, user: calls.setdefault("comments", []).append((current_post, site, user)),
     )
     monkeypatch.setattr(
-        styleguide_view,
+        seed,
         "_apply_styleguide_cover_images",
         lambda **kwargs: calls.setdefault("cover_images", kwargs),
     )
 
-    seed = styleguide_view._ensure_styleguide_seed_data()
-    assert seed == styleguide_view.StyleguideSeedData(
+    assert seed.ensure_styleguide_seed_data() == seed.StyleguideSeedData(
         blog=blog,
         media=media,
         galleries=galleries,
@@ -142,7 +137,7 @@ def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
 def test_styleguide_build_data_uses_seed_data_for_repositories(monkeypatch):
     factory = RequestFactory()
     request = factory.get("/cast/styleguide/")
-    seed = styleguide_view.StyleguideSeedData(
+    seed_data = seed.StyleguideSeedData(
         blog=object(),
         media=object(),
         galleries=[object()],
@@ -157,33 +152,33 @@ def test_styleguide_build_data_uses_seed_data_for_repositories(monkeypatch):
     podcast_repository = object()
     calls: list[tuple[object, object]] = []
 
-    monkeypatch.setattr(styleguide_view, "_ensure_styleguide_seed_data", lambda **_kwargs: seed)
+    monkeypatch.setattr(seed, "ensure_styleguide_seed_data", lambda **_kwargs: seed_data)
 
     def fake_create(current_request, current_page):
         calls.append((current_request, current_page))
-        if current_page is seed.blog:
+        if current_page is seed_data.blog:
             return blog_repository
         return podcast_repository
 
     monkeypatch.setattr(
-        styleguide_view.BlogIndexContext,
+        preview.BlogIndexContext,
         "create_from_django_models",
         staticmethod(fake_create),
     )
 
-    data = styleguide_view._build_styleguide_data(request)
-    assert data.blog is seed.blog
+    data = preview.build_styleguide_data(request)
+    assert data.blog is seed_data.blog
     assert data.blog_repository is blog_repository
-    assert data.media is seed.media
-    assert data.galleries == seed.galleries
-    assert data.posts == seed.posts
-    assert data.podcast is seed.podcast
-    assert data.episode is seed.episode
+    assert data.media is seed_data.media
+    assert data.galleries == seed_data.galleries
+    assert data.posts == seed_data.posts
+    assert data.podcast is seed_data.podcast
+    assert data.episode is seed_data.episode
     assert data.podcast_repository is podcast_repository
-    assert data.transcript == seed.transcript
-    assert data.video_url == seed.video_url
-    assert data.video_poster_url == seed.video_poster_url
-    assert calls == [(request, seed.blog), (request, seed.podcast)]
+    assert data.transcript == seed_data.transcript
+    assert data.video_url == seed_data.video_url
+    assert data.video_poster_url == seed_data.video_poster_url
+    assert calls == [(request, seed_data.blog), (request, seed_data.podcast)]
 
 
 @pytest.mark.django_db
@@ -191,8 +186,8 @@ def test_styleguide_build_data_without_posts(monkeypatch):
     factory = RequestFactory()
     request = factory.get("/cast/styleguide/")
 
-    monkeypatch.setattr(styleguide_view, "_ensure_posts", lambda *_args, **_kwargs: [])
-    data = styleguide_view._build_styleguide_data(request)
+    monkeypatch.setattr(seed, "_ensure_posts", lambda *_args, **_kwargs: [])
+    data = preview.build_styleguide_data(request)
     assert data.posts == []
 
 
@@ -202,10 +197,10 @@ def test_styleguide_ensure_episode_branches(settings, site, monkeypatch):
     user = create_user(name="episode-user", password="episode-user")
     create_blog(owner=user, site=site)
     podcast = create_podcast(owner=user, site=site)
-    media = styleguide_view._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
+    media = seed._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
 
     galleries = [create_gallery(images=[create_image()])]
-    episode, transcript = styleguide_view._ensure_episode(
+    episode, transcript = seed._ensure_episode(
         podcast,
         user,
         media,
@@ -216,7 +211,7 @@ def test_styleguide_ensure_episode_branches(settings, site, monkeypatch):
     assert transcript["transcripts"]
 
     episode.body = json.dumps(
-        styleguide_view._build_styleguide_body(
+        seed._build_styleguide_body(
             media=media,
             include_media=True,
             galleries=galleries,
@@ -225,9 +220,9 @@ def test_styleguide_ensure_episode_branches(settings, site, monkeypatch):
     episode.podcast_audio = None
     episode.save()
 
-    monkeypatch.setattr(styleguide_view, "_styleguide_should_refresh_body", lambda *_args, **_kwargs: True)
+    monkeypatch.setattr(seed, "_styleguide_should_refresh_body", lambda *_args, **_kwargs: True)
 
-    episode_again, transcript_again = styleguide_view._ensure_episode(
+    episode_again, transcript_again = seed._ensure_episode(
         podcast,
         user,
         media,
@@ -243,10 +238,10 @@ def test_styleguide_ensure_episode_does_not_refresh_body(settings, site, monkeyp
     user = create_user(name="episode-no-refresh", password="episode-no-refresh")
     create_blog(owner=user, site=site)
     podcast = create_podcast(owner=user, site=site)
-    media = styleguide_view._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
+    media = seed._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
     galleries = [create_gallery(images=[create_image()])]
 
-    episode, transcript = styleguide_view._ensure_episode(
+    episode, transcript = seed._ensure_episode(
         podcast,
         user,
         media,
@@ -256,8 +251,8 @@ def test_styleguide_ensure_episode_does_not_refresh_body(settings, site, monkeyp
     episode.body = "[]"
     episode.save()
 
-    monkeypatch.setattr(styleguide_view, "_styleguide_should_refresh_body", lambda *_args, **_kwargs: False)
-    episode_again, _transcript_again = styleguide_view._ensure_episode(
+    monkeypatch.setattr(seed, "_styleguide_should_refresh_body", lambda *_args, **_kwargs: False)
+    episode_again, _transcript_again = seed._ensure_episode(
         podcast,
         user,
         media,
@@ -304,7 +299,7 @@ def test_styleguide_comments_parent_id_branch(monkeypatch, site, comments_enable
 
     monkeypatch.setattr(django_comments, "get_model", lambda: FakeCommentModel)
 
-    styleguide_view._ensure_styleguide_comments(post, site=site, user=user)
+    seed._ensure_styleguide_comments(post, site=site, user=user)
     assert FakeCommentModel.objects.created
 
 
@@ -335,7 +330,7 @@ def test_styleguide_comments_update_flags(settings, site, comments_enabled):
         user_name=user.username,
         user_email=f"{user.username}@example.com",
         comment="Old comment",
-        submit_date=styleguide_view.timezone.now(),
+        submit_date=seed.timezone.now(),
         is_public=False,
         is_removed=True,
     )
@@ -347,13 +342,13 @@ def test_styleguide_comments_update_flags(settings, site, comments_enabled):
         user_name=user.username,
         user_email=f"{user.username}@example.com",
         comment="Old reply",
-        submit_date=styleguide_view.timezone.now(),
+        submit_date=seed.timezone.now(),
         is_public=False,
         is_removed=True,
         parent=parent,
     )
 
-    styleguide_view._ensure_styleguide_comments(post, site=site, user=user)
+    seed._ensure_styleguide_comments(post, site=site, user=user)
     parent.refresh_from_db()
     reply.refresh_from_db()
     assert parent.is_public is True
@@ -388,7 +383,7 @@ def test_styleguide_comments_without_reply(settings, site, comments_enabled):
         user_name=user.username,
         user_email=f"{user.username}@example.com",
         comment="Parent",
-        submit_date=styleguide_view.timezone.now(),
+        submit_date=seed.timezone.now(),
     )
     orphan = comment_model.objects.create(
         content_type=content_type,
@@ -398,10 +393,10 @@ def test_styleguide_comments_without_reply(settings, site, comments_enabled):
         user_name=user.username,
         user_email=f"{user.username}@example.com",
         comment="Orphan",
-        submit_date=styleguide_view.timezone.now(),
+        submit_date=seed.timezone.now(),
     )
 
-    styleguide_view._ensure_styleguide_comments(post, site=site, user=user)
+    seed._ensure_styleguide_comments(post, site=site, user=user)
     parent.refresh_from_db()
     orphan.refresh_from_db()
     assert orphan.comment == "Orphan"
@@ -454,7 +449,7 @@ def test_styleguide_comments_without_parent_field(monkeypatch, site, comments_en
 
     monkeypatch.setattr(django_comments, "get_model", lambda: FakeCommentModel)
 
-    styleguide_view._ensure_styleguide_comments(post, site=site, user=user)
+    seed._ensure_styleguide_comments(post, site=site, user=user)
     assert reply_comment.saved is True
 
 
@@ -504,7 +499,7 @@ def test_styleguide_comments_without_parent_field_single_comment(monkeypatch, si
 
     monkeypatch.setattr(django_comments, "get_model", lambda: FakeCommentModel)
 
-    styleguide_view._ensure_styleguide_comments(post, site=site, user=user)
+    seed._ensure_styleguide_comments(post, site=site, user=user)
     assert parent_comment.saved is True
 
 
@@ -545,7 +540,7 @@ def test_styleguide_comments_creates_parent_without_reply(monkeypatch, site, com
 
     monkeypatch.setattr(django_comments, "get_model", lambda: FakeCommentModel)
 
-    styleguide_view._ensure_styleguide_comments(post, site=site, user=user)
+    seed._ensure_styleguide_comments(post, site=site, user=user)
     assert FakeCommentModel.objects.created
 
 
@@ -557,7 +552,7 @@ def test_styleguide_comments_creates_parent_and_reply(site, comments_enabled):
     blog.add_child(instance=post)
     post = post.specific
 
-    styleguide_view._ensure_styleguide_comments(post, site=site, user=user)
+    seed._ensure_styleguide_comments(post, site=site, user=user)
 
     from django_comments import get_model as get_comment_model
 
@@ -576,8 +571,8 @@ def test_ensure_posts_updates_stale_visible_date(site):
 
     # First call creates posts with spread dates
     galleries = [create_gallery(images=[create_image()])]
-    media = styleguide_view._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
-    posts = styleguide_view._ensure_posts(blog, user, media, galleries)
+    media = seed._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
+    posts = seed._ensure_posts(blog, user, media, galleries)
     assert len(posts) >= 2
 
     # Set the second post's visible_date to "now" so it no longer matches the expected spread month
@@ -586,7 +581,7 @@ def test_ensure_posts_updates_stale_visible_date(site):
     second_post.save()
 
     # Second call should detect the stale date and update it
-    posts_again = styleguide_view._ensure_posts(blog, user, media, galleries)
+    posts_again = seed._ensure_posts(blog, user, media, galleries)
     refreshed = Post.objects.get(pk=posts_again[1].pk)
     now = timezone.now()
     expected_year, expected_month = (now.year - 1, 12) if now.month == 1 else (now.year, now.month - 1)
@@ -608,5 +603,5 @@ def test_styleguide_post_date_calendar_months(now, months_back, expected):
     from datetime import UTC, datetime
 
     value = datetime(*now, 12, 34, 56, 123456, tzinfo=UTC)
-    result = styleguide_view._styleguide_post_date(value, months_back)
+    result = seed._styleguide_post_date(value, months_back)
     assert result == datetime(*expected, 12, 34, 56, 123456, tzinfo=UTC)

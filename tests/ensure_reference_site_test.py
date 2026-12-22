@@ -127,7 +127,7 @@ def test_reset_refuses_ambiguous_reference_roots(site, user, collision):
 def test_failed_reset_preserves_original_reference_tree(site, monkeypatch, failure):
     from wagtail.models import Page
 
-    from cast.views import styleguide as styleguide_view
+    from cast.styleguide import seed
 
     call_command("ensure_reference_site")
     pages_before = list(Page.objects.values())
@@ -148,23 +148,23 @@ def test_failed_reset_preserves_original_reference_tree(site, monkeypatch, failu
 
         monkeypatch.setattr(Page, "delete", delete_then_fail)
     elif failure == "posts":
-        original_ensure_posts = styleguide_view._ensure_posts
+        original_ensure_posts = seed._ensure_posts
 
         def create_then_fail(*args, **kwargs):
             original_ensure_posts(*args, **kwargs)
             assert not Page.objects.filter(pk=reference_id).exists()
             fail()
 
-        monkeypatch.setattr(styleguide_view, "_ensure_posts", create_then_fail)
+        monkeypatch.setattr(seed, "_ensure_posts", create_then_fail)
     elif failure == "context":
-        monkeypatch.setattr("cast.management.commands.ensure_reference_site._styleguide_context", fail)
+        monkeypatch.setattr("cast.management.commands.ensure_reference_site.styleguide_context", fail)
     else:
 
         def media_failure(*args, **kwargs):
             assert Page.objects.filter(pk=reference_id).exists()
             fail()
 
-        monkeypatch.setattr(styleguide_view, "_create_styleguide_media", media_failure)
+        monkeypatch.setattr(seed, "_create_styleguide_media", media_failure)
     with pytest.raises(RuntimeError, match="synthetic rebuild"):
         call_command("ensure_reference_site", reset=True)
     assert list(Page.objects.values()) == pages_before
@@ -174,12 +174,12 @@ def test_failed_reset_preserves_original_reference_tree(site, monkeypatch, failu
 @pytest.mark.parametrize("fail_build", [False, True])
 def test_command_flags_are_local_to_each_call(site, settings, monkeypatch, fail_build):
     from cast.management.commands import ensure_reference_site as command
-    from cast.views import styleguide as styleguide_view
+    from cast.styleguide import remote_media
 
     settings.CAST_STYLEGUIDE_REMOTE_MEDIA = False
     settings.CAST_STYLEGUIDE_GENERATE_RENDITIONS = False
     seen = []
-    original_context = command._styleguide_context
+    original_context = command.styleguide_context
 
     def context(*args, **kwargs):
         assert settings.CAST_STYLEGUIDE_GENERATE_RENDITIONS is False
@@ -188,11 +188,11 @@ def test_command_flags_are_local_to_each_call(site, settings, monkeypatch, fail_
             raise RuntimeError("synthetic option failure")
         return original_context(*args, **kwargs)
 
-    monkeypatch.setattr(command, "_styleguide_context", context)
+    monkeypatch.setattr(command, "styleguide_context", context)
     monkeypatch.setattr(
-        styleguide_view,
-        "_fetch_styleguide_remote_media",
-        lambda user: styleguide_view._empty_styleguide_remote_media(),
+        remote_media,
+        "fetch_styleguide_remote_media",
+        lambda user: remote_media._empty_styleguide_remote_media(),
     )
     if fail_build:
         with pytest.raises(RuntimeError, match="synthetic option"):
@@ -237,7 +237,7 @@ def test_media_preparation_runs_outside_the_page_transaction(site, monkeypatch, 
     """Remote downloads must not hold page row locks or SQLite's write lock."""
     from django.db import connection
 
-    from cast.views import styleguide as styleguide_view
+    from cast.styleguide import remote_media
 
     call_command("ensure_reference_site")
     test_depth = len(connection.atomic_blocks)
@@ -245,8 +245,8 @@ def test_media_preparation_runs_outside_the_page_transaction(site, monkeypatch, 
 
     def fetch(user):
         depths.append(len(connection.atomic_blocks))
-        return styleguide_view._empty_styleguide_remote_media()
+        return remote_media._empty_styleguide_remote_media()
 
-    monkeypatch.setattr(styleguide_view, "_fetch_styleguide_remote_media", fetch)
+    monkeypatch.setattr(remote_media, "fetch_styleguide_remote_media", fetch)
     call_command("ensure_reference_site", reset=reset)
     assert depths == [test_depth]

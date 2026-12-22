@@ -10,7 +10,7 @@ from cast import safe_fetch
 from cast.devdata import create_audio, create_image, create_user
 from cast.management.commands import styleguide_prefetch
 from cast.models import Audio
-from cast.views import styleguide as styleguide_view
+from cast.styleguide import preview, remote_media
 from cast.views.styleguide import StyleguideRemoteVideo
 
 
@@ -58,14 +58,14 @@ def test_styleguide_fetch_remote_transcript_media_updates_transcript_and_cover(m
         '<section class="transcript-segment"><time>00:01</time><p class="transcript-text">Hi</p></section>'
     )
 
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", lambda _url: transcript_html)
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", lambda _url: transcript_html)
     monkeypatch.setattr(
-        styleguide_view,
+        remote_media,
         "_get_or_create_remote_image",
         lambda _url, _user: cover_image,
     )
 
-    transcript_data, result_cover = styleguide_view._fetch_styleguide_remote_transcript_media(
+    transcript_data, result_cover = remote_media._fetch_styleguide_remote_transcript_media(
         object(),
         transcript_url="https://example.com/transcript/",
         transcript_data={"version": 1, "transcripts": []},
@@ -87,13 +87,13 @@ def test_styleguide_get_or_create_remote_image_and_audio(monkeypatch):
         return DummyResponse(png_bytes)
 
     monkeypatch.setattr(safe_fetch, "open_url", fake_urlopen)
-    image = styleguide_view._get_or_create_remote_image("https://example.com/image.png", user)
+    image = remote_media._get_or_create_remote_image("https://example.com/image.png", user)
     assert image is not None
-    existing = styleguide_view._get_or_create_remote_image("https://example.com/image.png", user)
+    existing = remote_media._get_or_create_remote_image("https://example.com/image.png", user)
     assert existing.pk == image.pk
 
     monkeypatch.setattr(Audio, "_get_audio_duration", staticmethod(lambda _url: timedelta(seconds=1)))
-    audio = styleguide_view._get_or_create_remote_audio("https://example.com/audio.m4a", user)
+    audio = remote_media._get_or_create_remote_audio("https://example.com/audio.m4a", user)
     assert audio is not None
 
 
@@ -105,14 +105,14 @@ def test_styleguide_get_or_create_remote_image_errors(monkeypatch):
         raise OSError("boom")
 
     monkeypatch.setattr(safe_fetch, "open_url", fake_urlopen_error)
-    assert styleguide_view._get_or_create_remote_image("https://example.com/image.png", user) is None
+    assert remote_media._get_or_create_remote_image("https://example.com/image.png", user) is None
 
     def fake_urlopen_bad(_request, timeout=0, **kwargs):
         return DummyResponse(b"not-an-image")
 
     monkeypatch.setattr(safe_fetch, "open_url", fake_urlopen_bad)
-    monkeypatch.setattr(styleguide_view.PilImage, "open", lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError()))
-    assert styleguide_view._get_or_create_remote_image("https://example.com/bad.png", user) is None
+    monkeypatch.setattr(remote_media.PilImage, "open", lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError()))
+    assert remote_media._get_or_create_remote_image("https://example.com/bad.png", user) is None
 
 
 @pytest.mark.django_db
@@ -124,16 +124,16 @@ def test_styleguide_get_or_create_remote_audio_existing_and_error(monkeypatch):
 
     monkeypatch.setattr(safe_fetch, "open_url", fake_urlopen)
     monkeypatch.setattr(Audio, "_get_audio_duration", staticmethod(lambda _url: timedelta(seconds=1)))
-    audio = styleguide_view._get_or_create_remote_audio("https://example.com/audio.m4a", user)
+    audio = remote_media._get_or_create_remote_audio("https://example.com/audio.m4a", user)
     assert audio is not None
-    existing = styleguide_view._get_or_create_remote_audio("https://example.com/audio.m4a", user)
+    existing = remote_media._get_or_create_remote_audio("https://example.com/audio.m4a", user)
     assert existing.pk == audio.pk
 
     def fake_urlopen_error(_request, timeout=0, **kwargs):
         raise OSError("boom")
 
     monkeypatch.setattr(safe_fetch, "open_url", fake_urlopen_error)
-    assert styleguide_view._get_or_create_remote_audio("https://example.com/missing.m4a", user) is None
+    assert remote_media._get_or_create_remote_audio("https://example.com/missing.m4a", user) is None
 
 
 @pytest.mark.django_db
@@ -146,7 +146,7 @@ def test_styleguide_get_or_create_remote_audio_legacy_title_migration(monkeypatc
     audio.m4a.save("audio.m4a", ContentFile(b"audio-bytes"), save=True)
     audio.save()
 
-    result = styleguide_view._get_or_create_remote_audio(url, user)
+    result = remote_media._get_or_create_remote_audio(url, user)
     assert result is not None
     assert result.pk == audio.pk
     assert result.title == "Podcast Episode (audio)"
@@ -162,7 +162,7 @@ def test_styleguide_backfill_skips_non_url_titles(monkeypatch):
     audio.m4a.save("safe.m4a", ContentFile(b"audio-bytes"), save=True)
     audio.save()
 
-    styleguide_view._backfill_legacy_styleguide_audio_titles(user)
+    remote_media._backfill_legacy_styleguide_audio_titles(user)
     audio.refresh_from_db()
     assert audio.title == "Styleguide source: not a url"  # unchanged
     assert "styleguide_source_url" not in audio.data
@@ -178,7 +178,7 @@ def test_styleguide_get_or_create_remote_audio_updates_stale_title(monkeypatch):
     audio.m4a.save("audio.m4a", ContentFile(b"audio-bytes"), save=True)
     audio.save()
 
-    result = styleguide_view._get_or_create_remote_audio(url, user)
+    result = remote_media._get_or_create_remote_audio(url, user)
     assert result is not None
     assert result.pk == audio.pk
     assert result.title == "Podcast Episode (audio)"
@@ -195,7 +195,7 @@ def test_styleguide_get_or_create_remote_audio_adopts_transitional_row(monkeypat
     audio.m4a.save("audio.m4a", ContentFile(b"audio-bytes"), save=True)
     audio.save()
 
-    result = styleguide_view._get_or_create_remote_audio(url, user)
+    result = remote_media._get_or_create_remote_audio(url, user)
     assert result is not None
     assert result.pk == audio.pk  # same row, not a duplicate
     assert result.data["styleguide_source_url"] == url
@@ -217,7 +217,7 @@ def test_styleguide_get_or_create_remote_audio_does_not_adopt_other_users_row(mo
         return DummyResponse(b"new-audio-bytes")
 
     monkeypatch.setattr(safe_fetch, "open_url", fake_urlopen)
-    result = styleguide_view._get_or_create_remote_audio(url, styleguide_user)
+    result = remote_media._get_or_create_remote_audio(url, styleguide_user)
     assert result is not None
     assert result.pk != other_audio.pk  # must be a new row
     assert result.user == styleguide_user
@@ -238,8 +238,8 @@ def test_styleguide_get_or_create_remote_audio_same_filename_different_urls(monk
     monkeypatch.setattr(safe_fetch, "open_url", fake_urlopen)
     url_a = "https://example.com/path-one/audio.m4a"
     url_b = "https://another.example.org/path-two/audio.m4a"
-    audio_a = styleguide_view._get_or_create_remote_audio(url_a, user)
-    audio_b = styleguide_view._get_or_create_remote_audio(url_b, user)
+    audio_a = remote_media._get_or_create_remote_audio(url_a, user)
+    audio_b = remote_media._get_or_create_remote_audio(url_b, user)
     assert audio_a is not None
     assert audio_b is not None
     assert audio_a.pk != audio_b.pk
@@ -251,7 +251,7 @@ def test_styleguide_get_or_create_remote_audio_same_filename_different_urls(monk
 def test_styleguide_fetch_remote_media_disabled(settings):
     settings.CAST_STYLEGUIDE_REMOTE_MEDIA = False
     user = create_user(name="remote-disabled", password="remote-disabled")
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.gallery_images is None
     assert data.cover_image is None
     assert data.audio is None
@@ -288,28 +288,31 @@ def test_styleguide_fetch_remote_media_enabled(monkeypatch, settings):
         ),
         "https://example.com/podcast/transcript/": (
             '<section class="transcript-segment"><time>00:00</time><p class="transcript-text">Hello</p></section>'
+            '<section class="transcript-segment"><time>00:05</time><p class="transcript-text">Bye</p></section>'
         ),
     }
+    settings.CAST_STYLEGUIDE_TRANSCRIPT_MAX_SEGMENTS = 1
 
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", lambda url: html_by_url.get(url))
-    monkeypatch.setattr(styleguide_view, "_get_or_create_remote_image", lambda _url, _user: create_image())
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", lambda url: html_by_url.get(url))
+    monkeypatch.setattr(remote_media, "_get_or_create_remote_image", lambda _url, _user: create_image())
     monkeypatch.setattr(
-        styleguide_view,
+        remote_media,
         "_get_or_create_remote_audio",
         lambda _url, _user: create_audio(user=_user, unique_filenames=True),
     )
     monkeypatch.setattr(
-        styleguide_view,
+        remote_media,
         "_fetch_podlove_data",
         lambda _url: {"version": 1, "show": {"poster": "https://example.com/poster.jpg"}, "transcripts": [1, 2]},
     )
 
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.gallery_images is not None
     assert len(data.gallery_images) == 1
     assert data.audio is not None
     assert data.video_url == "https://example.com/video.mp4"
     assert data.video_poster_url == "https://example.com/video/poster.jpg"
+    assert [segment["text"] for segment in data.transcript_data["transcripts"]] == ["Hello"]
     assert data.transcript_data is not None
     assert data.cover_image is not None
 
@@ -335,10 +338,10 @@ def test_styleguide_fetch_remote_media_sets_transcript_url(monkeypatch, settings
         ),
     }
 
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", lambda url: html_by_url.get(url))
-    monkeypatch.setattr(styleguide_view, "_get_or_create_remote_image", lambda _url, _user: create_image())
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", lambda url: html_by_url.get(url))
+    monkeypatch.setattr(remote_media, "_get_or_create_remote_image", lambda _url, _user: create_image())
 
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.transcript_data is not None
 
 
@@ -357,11 +360,11 @@ def test_styleguide_fetch_remote_media_uses_podcast_cover(monkeypatch, settings)
         "https://example.com/podcast/transcript/": None,
     }
 
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", lambda url: html_by_url.get(url))
-    monkeypatch.setattr(styleguide_view, "_get_or_create_remote_image", lambda _url, _user: create_image())
-    monkeypatch.setattr(styleguide_view, "_fetch_podlove_data", lambda _url: None)
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", lambda url: html_by_url.get(url))
+    monkeypatch.setattr(remote_media, "_get_or_create_remote_image", lambda _url, _user: create_image())
+    monkeypatch.setattr(remote_media, "_fetch_podlove_data", lambda _url: None)
 
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.cover_image is not None
 
 
@@ -379,10 +382,10 @@ def test_styleguide_fetch_remote_media_skips_missing_images(monkeypatch, setting
         "https://example.com/images/": "https://d2.cloudfront.net/original_images/one.jpg",
     }
 
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", lambda url: html_by_url.get(url))
-    monkeypatch.setattr(styleguide_view, "_get_or_create_remote_image", lambda _url, _user: None)
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", lambda url: html_by_url.get(url))
+    monkeypatch.setattr(remote_media, "_get_or_create_remote_image", lambda _url, _user: None)
 
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.gallery_images is None
 
 
@@ -399,8 +402,8 @@ def test_styleguide_fetch_remote_media_missing_sources(monkeypatch, settings):
     def fake_fetch(url):
         return None
 
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", fake_fetch)
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", fake_fetch)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.video_url is None
     assert data.audio is None
     assert data.transcript_data is None
@@ -416,10 +419,10 @@ def test_styleguide_fetch_remote_media_skips_empty_video_source(monkeypatch, set
 
     user = create_user(name="remote-empty-video-source", password="remote-empty-video-source")
 
-    monkeypatch.setattr(styleguide_view, "_styleguide_image_source_urls", lambda: [""])
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", lambda _url: None)
+    monkeypatch.setattr(remote_media, "_styleguide_image_source_urls", lambda: [""])
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", lambda _url: None)
 
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.video_url is None
 
 
@@ -440,10 +443,10 @@ def test_styleguide_fetch_remote_media_podlove_without_poster(monkeypatch, setti
         "https://example.com/podcast/transcript/": None,
     }
 
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", lambda url: html_by_url.get(url))
-    monkeypatch.setattr(styleguide_view, "_fetch_podlove_data", lambda _url: {"version": 1, "show": {}})
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", lambda url: html_by_url.get(url))
+    monkeypatch.setattr(remote_media, "_fetch_podlove_data", lambda _url: {"version": 1, "show": {}})
 
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.cover_image is None
     assert data.transcript_data is None
 
@@ -465,10 +468,10 @@ def test_styleguide_fetch_remote_media_podlove_fetch_failure(monkeypatch, settin
         "https://example.com/podcast/transcript/": None,
     }
 
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", lambda url: html_by_url.get(url))
-    monkeypatch.setattr(styleguide_view, "_fetch_podlove_data", lambda _url: None)
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", lambda url: html_by_url.get(url))
+    monkeypatch.setattr(remote_media, "_fetch_podlove_data", lambda _url: None)
 
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.audio is None
 
 
@@ -485,9 +488,9 @@ def test_styleguide_fetch_remote_media_transcript_without_cover(monkeypatch, set
     transcript_html = (
         '<section class="transcript-segment"><time>00:01</time><p class="transcript-text">Hi</p></section>'
     )
-    monkeypatch.setattr(styleguide_view, "_fetch_remote_html", lambda _url: transcript_html)
+    monkeypatch.setattr(remote_media, "_fetch_remote_html", lambda _url: transcript_html)
 
-    data = styleguide_view._fetch_styleguide_remote_media(user)
+    data = remote_media.fetch_styleguide_remote_media(user)
     assert data.transcript_data is not None
     assert data.cover_image is None
 
@@ -498,12 +501,12 @@ def test_styleguide_context_uses_remote_video_and_pagination_object_list(setting
     factory = RequestFactory()
     request = factory.get("/cast/styleguide/")
 
-    data = styleguide_view._build_styleguide_data(request)
+    data = preview.build_styleguide_data(request)
     data.video_url = "https://example.com/video.mp4"
     data.video_poster_url = "https://example.com/poster.jpg"
     data.blog_repository.pagination_context = {"object_list": data.posts[:1]}
 
-    context = styleguide_view._styleguide_context(data, request, "plain")
+    context = preview.styleguide_context(data, request, "plain")
     assert isinstance(context["styleguide_video"], StyleguideRemoteVideo)
     assert context["styleguide_media_post"].pk == data.posts[0].pk
 
@@ -513,10 +516,8 @@ def test_styleguide_context_uses_remote_video_and_pagination_object_list(setting
 def test_prefetch_rendition_policy_is_local_to_its_render(admin_client, settings, mocker, configured):
     settings.CAST_ENABLE_STYLEGUIDE = True
     settings.CAST_STYLEGUIDE_GENERATE_RENDITIONS = configured
-    inventory = mocker.patch.object(
-        styleguide_view, "get_obsolete_and_missing_rendition_strings", return_value=([], [])
-    )
-    build_data = styleguide_prefetch._build_styleguide_data
+    inventory = mocker.patch.object(preview, "get_obsolete_and_missing_rendition_strings", return_value=([], []))
+    build_data = styleguide_prefetch.build_styleguide_data
 
     def build_after_web_render(request):
         inventory.reset_mock()
@@ -527,7 +528,7 @@ def test_prefetch_rendition_policy_is_local_to_its_render(admin_client, settings
         inventory.reset_mock()
         return build_data(request)
 
-    mocker.patch.object(styleguide_prefetch, "_build_styleguide_data", side_effect=build_after_web_render)
+    mocker.patch.object(styleguide_prefetch, "build_styleguide_data", side_effect=build_after_web_render)
     call_command("styleguide_prefetch", theme="plain", with_renditions=True)
     assert inventory.called
 
@@ -541,21 +542,21 @@ def test_styleguide_context_generates_and_refreshes_media_post_renditions(settin
     factory = RequestFactory()
     request = factory.get("/cast/styleguide/")
 
-    data = styleguide_view._build_styleguide_data(request)
+    data = preview.build_styleguide_data(request)
     called = {}
     refreshed = {123: ["sentinel"]}
 
     def fake_create(posts):
         called["posts"] = list(posts)
 
-    monkeypatch.setattr(styleguide_view, "create_missing_renditions_for_posts", fake_create)
+    monkeypatch.setattr(preview, "create_missing_renditions_for_posts", fake_create)
     monkeypatch.setattr(
-        styleguide_view.Post,
+        preview.Post,
         "get_all_renditions_from_queryset",
         staticmethod(lambda _posts: refreshed),
     )
 
-    context = styleguide_view._styleguide_context(data, request, "plain")
+    context = preview.styleguide_context(data, request, "plain")
     assert called["posts"] == [context["styleguide_media_post"]]
     assert data.blog_repository.renditions_for_posts[123] == ["sentinel"]
 
@@ -566,7 +567,7 @@ def test_styleguide_context_skips_empty_renditions_refresh(settings, monkeypatch
     factory = RequestFactory()
     request = factory.get("/cast/styleguide/")
 
-    data = styleguide_view._build_styleguide_data(request)
+    data = preview.build_styleguide_data(request)
     called = {}
 
     class TrackingDict(dict):
@@ -576,12 +577,12 @@ def test_styleguide_context_skips_empty_renditions_refresh(settings, monkeypatch
 
     data.blog_repository.renditions_for_posts = TrackingDict(data.blog_repository.renditions_for_posts)
 
-    monkeypatch.setattr(styleguide_view, "create_missing_renditions_for_posts", lambda _posts: None)
+    monkeypatch.setattr(preview, "create_missing_renditions_for_posts", lambda _posts: None)
     monkeypatch.setattr(
-        styleguide_view.Post,
+        preview.Post,
         "get_all_renditions_from_queryset",
         staticmethod(lambda _posts: {}),
     )
 
-    styleguide_view._styleguide_context(data, request, "plain")
+    preview.styleguide_context(data, request, "plain")
     assert "update" not in called

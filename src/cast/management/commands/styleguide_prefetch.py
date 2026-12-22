@@ -6,11 +6,8 @@ from django.test import RequestFactory
 
 from cast.http_types import HtmxHttpRequest
 from cast.models import get_template_base_dir_choices
-from cast.views.styleguide import (
-    _build_styleguide_data,
-    _styleguide_context,
-    _styleguide_default_theme,
-)
+from cast.styleguide.preview import build_styleguide_data, styleguide_context
+from cast.styleguide.themes import default_styleguide_theme
 
 
 class Command(BaseCommand):
@@ -32,15 +29,15 @@ class Command(BaseCommand):
         theme = options.get("theme")
         available = {slug for slug, _name in get_template_base_dir_choices()}
         if theme is None:
-            theme = _styleguide_default_theme()
+            theme = default_styleguide_theme()
         elif theme not in available:
             raise CommandError(f"Theme '{theme}' is not available")
 
         factory = RequestFactory()
         request = cast(HtmxHttpRequest, factory.get("/cast/styleguide/", HTTP_HOST="localhost:8000"))
 
-        styleguide_data = _build_styleguide_data(request)
-        _styleguide_context(
+        styleguide_data = build_styleguide_data(request)
+        styleguide_context(
             styleguide_data, request, theme, ensure_renditions=True if options.get("with_renditions") else None
         )
 

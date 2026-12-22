@@ -19,16 +19,15 @@ from wagtail.models import Page, Site
 
 from cast.http_types import HtmxHttpRequest
 from cast.models import Blog, Podcast, Post, get_template_base_dir_choices
-from cast.views.styleguide import (
+from cast.styleguide.preview import build_styleguide_data, styleguide_context
+from cast.styleguide.seed import (
     STYLEGUIDE_BLOG_SLUG,
     STYLEGUIDE_PODCAST_SLUG,
     STYLEGUIDE_USER_NAME,
-    _build_styleguide_data,
-    _prepare_styleguide_assets,
-    _reference_seed_writer,
-    _styleguide_context,
-    _styleguide_default_theme,
+    prepare_styleguide_assets,
+    reference_seed_writer,
 )
+from cast.styleguide.themes import default_styleguide_theme
 
 
 class Command(BaseCommand):
@@ -60,7 +59,7 @@ class Command(BaseCommand):
         theme = options.get("theme")
         available = {slug for slug, _name in get_template_base_dir_choices()}
         if theme is None:
-            theme = _styleguide_default_theme()
+            theme = default_styleguide_theme()
         elif theme not in available:
             raise CommandError(f"Theme '{theme}' is not available. Available: {', '.join(sorted(available))}")
 
@@ -77,12 +76,12 @@ class Command(BaseCommand):
                 self._reference_roots(lock=False)
             # Remote fetches and storage writes run before the page transaction, so
             # no row locks (or SQLite's write lock) are held during downloads.
-            assets = _prepare_styleguide_assets()
-            with _reference_seed_writer():
+            assets = prepare_styleguide_assets()
+            with reference_seed_writer():
                 if options.get("reset"):
                     self._reset_reference_site(self._reference_roots())
-                styleguide_data = _build_styleguide_data(request, assets=assets)
-                _styleguide_context(
+                styleguide_data = build_styleguide_data(request, assets=assets)
+                styleguide_context(
                     styleguide_data, request, theme, ensure_renditions=True if options.get("with_renditions") else None
                 )
 

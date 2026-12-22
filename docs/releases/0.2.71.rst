@@ -521,3 +521,10 @@ Internal
   lock and check target and reply parent, and save through the same functions.
 - Both repository modes build their feed posts in ``feed_posts`` of
   ``cast.models.repository``, instead of one copy of the query each.
+- The styleguide lives in the ``cast.styleguide`` package (``scraping``,
+  ``remote_media``, ``themes``, ``seed``, ``preview``); ``cast.views.styleguide``
+  only checks access and renders. The ``styleguide_prefetch`` and
+  ``ensure_reference_site`` commands no longer import private view functions.
+  Public names stay importable from ``cast.views.styleguide``. Removed: the
+  scraped gallery markup, which no template received, and a video block that
+  the seeded pages never contained.

@@ -44,12 +44,12 @@ def _stub_styleguide_prefetch(mocker, *, default_theme="plain", available_themes
     )
     styleguide_data = object()
     build_styleguide_data = mocker.patch(
-        "cast.management.commands.styleguide_prefetch._build_styleguide_data",
+        "cast.management.commands.styleguide_prefetch.build_styleguide_data",
         return_value=styleguide_data,
     )
-    render_styleguide_context = mocker.patch("cast.management.commands.styleguide_prefetch._styleguide_context")
+    render_styleguide_context = mocker.patch("cast.management.commands.styleguide_prefetch.styleguide_context")
     default_theme_mock = mocker.patch(
-        "cast.management.commands.styleguide_prefetch._styleguide_default_theme",
+        "cast.management.commands.styleguide_prefetch.default_styleguide_theme",
         return_value=default_theme,
     )
     return styleguide_data, build_styleguide_data, render_styleguide_context, default_theme_mock
