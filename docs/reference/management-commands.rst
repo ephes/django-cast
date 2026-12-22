@@ -237,6 +237,37 @@ are skipped before row validation and reported by entry number and field.
 The command prints a summary in the form
 ``<podcast>: created=<n> updated=<n> unchanged=<n> skipped=<n>``.
 
+.. _assign_transcript_speakers_command:
+
+assign_transcript_speakers
+--------------------------
+
+Assign the speaker names in stored transcripts to the episode contributors they
+belong to. Transcripts show the new name after a contributor is renamed only when
+the name is assigned. Applying speakers does that since 0.2.71, so run this
+command once for older transcripts, and before renaming anyone. Running it again
+is safe.
+
+.. code-block:: bash
+
+    python manage.py assign_transcript_speakers --dry-run
+    python manage.py assign_transcript_speakers
+
+The command changes mapping rows in the database, never the transcript files, and
+the public output stays the same until a contributor is renamed. Its output has
+counts of speaker labels and transcript ids, but no names:
+
+- ``assigned``: belongs to exactly one visible contributor of the audio's episodes;
+- ``current``: already approved;
+- ``ambiguous``: several contributors have the name, nothing is assigned;
+- ``kept``: an older decision for somebody else needs a review;
+- ``unmatched``: no visible contributor has the name, for example ``Speaker 1`` or
+  the former name of someone who was already renamed. Name these voices on the
+  transcript page.
+
+A transcript with a missing or unreadable file is left alone and reported as
+failed, and the command exits with an error after the others are done.
+
 apply_transcript_glossary
 -------------------------
 

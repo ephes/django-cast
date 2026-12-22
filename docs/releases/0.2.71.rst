@@ -58,6 +58,11 @@ Upgrade actions
   other names. *Passages to check* does not show the published name. If you took
   decisions back, open the transcript's *Preview*, which does, and click a wrong
   name there to choose ``No name`` or the right speaker.
+- Run ``python manage.py assign_transcript_speakers`` once, first with
+  ``--dry-run``, and before you rename a contributor. It ties the speaker names in
+  existing transcripts to the contributors, so that they follow a rename (see the
+  fix below). Names of contributors who were already renamed match nobody; name
+  those voices on the transcript page.
 - Voice samples whose audio file was replaced before this release keep their
   approval, because django-cast did not record which file they were cut from.
   Check approved time ranges of audio that got a new cut, and set those that no
@@ -196,6 +201,15 @@ Security and hardening
 
 Fixes
 ~~~~~
+
+- Transcripts of old episodes show the new name after a contributor is renamed.
+  The name disappeared from every applied passage, because it was stored as text
+  that matched nobody any more. Applying speakers now assigns a name to the
+  contributor when exactly one visible contributor of the episode has it, and
+  ``manage.py assign_transcript_speakers`` does the same for existing transcripts.
+  Names that were taken back or are not public stay hidden. A renamed contributor
+  is also no longer taken for the guest without a voice sample when suggestions
+  are applied again (:doc:`/media/audio-and-transcripts`).
 
 - Replacing the file of an audio sets approved voice samples that are a time
   range of it back to pending. The range stayed approved but pointed at other

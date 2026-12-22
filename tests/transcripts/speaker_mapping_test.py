@@ -247,8 +247,10 @@ class TestTranscriptSpeakerMapping:
         storage.delete(podlove_name)
         transcript.sync_speaker_mappings()
         mapping.refresh_from_db()
+        # The artifacts as received did not change, so the approval returns with the label.
         assert not mapping.active
-        assert mapping.review_state == TranscriptSpeakerMapping.ReviewState.STALE
+        assert mapping.review_state == TranscriptSpeakerMapping.ReviewState.APPROVED
+        assert not mapping.is_current_for_fingerprint(fingerprint)
 
     def test_speaker_mapping_sync_handles_unchanged_and_already_inactive_rows(self, audio, mocker):
         transcript = create_transcript(audio=audio, podlove={"transcripts": [{"speaker": "Speaker 1"}]})

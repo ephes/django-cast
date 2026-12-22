@@ -536,6 +536,18 @@ artifact.
 An artifact replacement saved with synchronization also rolls back its
 database changes. Replace the malformed artifact before reviewing speakers.
 
+Applied speakers are stored in the files by name. When such a name belongs to
+exactly one contributor of the audio's episodes, and that contributor is visible,
+synchronization approves the mapping from the name to the contributor. After the
+contributor is renamed, old episodes and their transcripts therefore show the
+new name. A name that several contributors share stays unassigned, and a mapping
+to somebody else is kept. Assigning does not publish anything by itself: a name
+that was taken back is gone from the files, and a hidden contributor or one the
+episode no longer credits stays hidden, also after a rename. The assignment is
+kept while no passage has the name, until new files arrive. Transcripts from
+earlier releases need ``manage.py assign_transcript_speakers`` once
+(:ref:`assign_transcript_speakers_command`), before the contributor is renamed.
+
 Generated transcript text is stored with the shared audio file and can appear
 on already published episodes as soon as generation completes. Public speaker
 metadata is stricter: player JSON, public transcript JSON, PodcastIndex JSON,
@@ -719,8 +731,10 @@ label after the guest automatically when the assignment is unambiguous:
 
 - the audio belongs to exactly one episode, and exactly one of its assigned
   contributors is missing from the sidecar's ``known_speakers`` list (the
-  contributors references were sent for, compared by display name), and that
-  contributor is visible;
+  contributors references were sent for, compared by display name, or by the
+  name assigned to them before a rename), and that contributor is visible. A name
+  in the list that belongs to none or to several of the contributors rules this
+  out, because it can be a former name;
 - every speaker references were sent for is tied to a label of their own, and
   either exactly one raw diarization label is tied to no known speaker, or one
   such label holds at least 80 % of the speech on all of them.
