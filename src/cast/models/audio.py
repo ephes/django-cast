@@ -74,7 +74,8 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
         ENABLED = "enabled", _("Enabled")
         DISABLED = "disabled", _("Disabled")
 
-    user = models.ForeignKey(get_user_model(), on_delete=models.CASCADE)
+    # Null once the account is deleted: the media stays and nobody owns it.
+    user = models.ForeignKey(get_user_model(), on_delete=models.SET_NULL, null=True, blank=True)
     duration = models.DurationField(null=True, blank=True)
     title = models.CharField(max_length=255, null=True, blank=True)
     subtitle = models.CharField(max_length=512, null=True, blank=True)

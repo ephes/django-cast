@@ -47,6 +47,10 @@ Upgrade actions
   reads each original from and writes the JPEG to the media storage, so run it
   where the storage is configured (see the fix below). Migration ``cast.0098``
   updates the help text for the podcast and episode explicit fields.
+  ``cast.0099`` lets audio and video exist without a user (see the fix below).
+  Site code that reads ``audio.user`` or ``video.user`` has to expect ``None``.
+  Earlier releases run with the migrated schema, so going back does not need the
+  migration reversed; reversing it fails once a row has no user.
 - Speaker names whose decision was taken back before this release stay in the
   published transcript, because the stored files do not tell them apart from
   other names. *Passages to check* does not show the published name. If you took
@@ -191,6 +195,12 @@ Fixes
   WebVTT files, the transcript page and the player. The name stayed public while
   the review listed the passage as undecided. A passage with a confident
   suggestion gets the suggested name, as before.
+
+- Deleting a user account keeps the audio and video files it uploaded, with
+  their transcripts and chapters. They were deleted with the account, so published
+  episodes lost their audio and left the podcast feed. The media then has no
+  owner: it can be edited with the "change" permission for its collection, not
+  with "add", which only covers own uploads.
 
 - Back or a browser restart no longer shows the blog index without header,
   navigation and styles after paging. The list page and its htmx fragment share

@@ -1,14 +1,14 @@
 Media Handling
 ==============
 
-Django Cast provides comprehensive media management for images, audio and video. All media is user-owned and integrates seamlessly with Wagtail's admin interface and Django's storage backends.
+Django Cast provides comprehensive media management for images, audio and video. Media keeps the user who uploaded it and integrates seamlessly with Wagtail's admin interface and Django's storage backends.
 
 Overview
 --------
 
 Media handling features:
 
-- **User ownership**: All media is associated with the uploading user
+- **User ownership**: Media is associated with the uploading user while the account exists
 - **Multiple formats**: Support for various image, audio, and video formats
 - **Automatic processing**: Image renditions, audio duration, video posters
 - **Storage flexibility**: Works with local storage, S3, or any Django storage backend
@@ -389,15 +389,16 @@ User Ownership
 Access Control
 ~~~~~~~~~~~~~~
 
-All media is filtered by user:
+Collection permissions decide who may see and edit media in the admin and the
+editor API. For audio and video:
 
-.. code-block:: python
+- "choose" for a collection allows selecting its media, "change" allows editing
+  and deleting all of it.
+- "add" allows uploading, and editing and deleting only the user's own uploads.
 
-    # In views
-    images = Image.objects.filter(user=request.user)
-
-    # In admin
-    # Automatically filtered by logged-in user
+Deleting a user account keeps its audio and video. ``Audio.user`` and
+``Video.user`` are then ``None``. Nobody owns such media, so "add" does not cover
+it; editing it takes "change" or a superuser.
 
 Search Integration
 ~~~~~~~~~~~~~~~~~~

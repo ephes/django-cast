@@ -263,7 +263,7 @@ Comprehensive audio file management with multiple format support.
 .. code-block:: python
 
     class Audio(models.Model):
-        user = ForeignKey(User)
+        user = ForeignKey(User, null=True, on_delete=SET_NULL)  # None once the account is deleted
         duration = DurationField()
         title = CharField(max_length=255)
         subtitle = CharField(max_length=255)
@@ -324,7 +324,7 @@ Video file management with explicit poster generation that built-in upload workf
 .. code-block:: python
 
     class Video(models.Model):
-        user = ForeignKey(User)
+        user = ForeignKey(User, null=True, on_delete=SET_NULL)  # None once the account is deleted
         title = CharField(max_length=255)
         original = FileField(upload_to='cast_video')
         poster = ImageField(upload_to='cast_video_poster')

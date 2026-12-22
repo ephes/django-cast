@@ -82,7 +82,8 @@ class Video(CollectionMember, index.Indexed, TimeStampedModel):
     Videos belong to Wagtail collections and are user-owned.
     """
 
-    user = models.ForeignKey(get_user_model(), on_delete=models.CASCADE)
+    # Null once the account is deleted: the media stays and nobody owns it.
+    user = models.ForeignKey(get_user_model(), on_delete=models.SET_NULL, null=True, blank=True)
     title = models.CharField(default="", max_length=255)
     original = models.FileField(upload_to="cast_videos/")
     poster = models.ImageField(upload_to="cast_videos/poster/", null=True, blank=True)

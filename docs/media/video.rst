@@ -16,7 +16,7 @@ Video Model
 Videos are represented by the ``Video`` model. Each video has the following
 fields:
 
-* ``user`` -- The user who uploaded the video (foreign key).
+* ``user`` -- The user who uploaded the video (foreign key), ``None`` once the account is deleted.
 * ``title`` -- A short title for the video (up to 255 characters).
 * ``original`` -- The uploaded video file (stored under ``cast_videos/``).
 * ``poster`` -- An auto-generated or manually uploaded poster image
