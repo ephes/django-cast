@@ -4,6 +4,7 @@ import json
 import logging
 from io import BytesIO
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from django.core.files.base import ContentFile
@@ -122,7 +123,7 @@ def test_the_configured_backend_gets_the_task(post_with_images, large_image, edi
     settings.CAST_RENDITION_TASK_BACKEND = "cast_transcripts"
     using = mocker.spy(rendition_tasks.create_replaced_image_renditions.__class__, "using")
     edit(large_image, file=SimpleUploadedFile("new.jpg", picture("JPEG", "blue")))
-    assert using.call_args.kwargs == {"backend": "cast_transcripts"}
+    assert [call.kwargs for call in using.call_args_list] == [{"backend": "cast_transcripts"}, {"priority": -10}]
     assert large_image.renditions.exists()
 
 
@@ -134,12 +135,19 @@ def test_a_queue_failure_keeps_the_saved_image(post_with_images, large_image, ed
     assert f"image {large_image.pk}" in caplog.text
 
 
-@pytest.mark.parametrize("moment", ["create_missing_renditions_for_images", "create_rendition_with_receipt"])
+def test_a_failed_lookup_keeps_the_saved_image(post_with_images, large_image, edit, monkeypatch, caplog):
+    monkeypatch.setattr(rendition_tasks, "get_missing_renditions_for_used_image", Mock(side_effect=OSError))
+    edit(large_image, file=SimpleUploadedFile("new.jpg", picture("JPEG", "blue")))
+    assert large_image.title == "edited"
+    assert f"replaced image {large_image.pk}" in caplog.text
+
+
+@pytest.mark.parametrize("moment", ["create_missing_renditions_for_images", "_generate_rendition"])
 def test_task_drops_renditions_of_an_original_replaced_meanwhile(post_with_images, large_image, monkeypatch, moment):
     large_image.renditions.all().delete()
     newer = Image.objects.create(title="newer", file=ContentFile(picture("PNG"), name="newer.png"))
     created = []
-    create = image_renditions.create_rendition_with_receipt
+    create = image_renditions._generate_rendition
     module = rendition_tasks if moment == "create_missing_renditions_for_images" else image_renditions
     replaced = getattr(module, moment)
 
@@ -151,8 +159,8 @@ def test_task_drops_renditions_of_an_original_replaced_meanwhile(post_with_image
         Image.objects.filter(pk=large_image.pk).update(file=newer.file.name, file_hash=newer.file_hash)
         return replaced(*args, **kwargs)
 
-    monkeypatch.setattr(image_renditions, "create_rendition_with_receipt", record)
-    if moment == "create_rendition_with_receipt":
+    monkeypatch.setattr(image_renditions, "_generate_rendition", record)
+    if moment == "_generate_rendition":
         replaced = record
     monkeypatch.setattr(module, moment, replace_first)
     create_replaced_image_renditions.func(large_image.pk, "default")
@@ -162,16 +170,20 @@ def test_task_drops_renditions_of_an_original_replaced_meanwhile(post_with_image
     assert not any(rendition.file.storage.exists(rendition.file.name) for rendition in created)
 
 
-def test_a_slot_with_higher_density_renditions_keeps_them():
+@pytest.mark.parametrize("fill_missing_formats", [False, True])
+def test_a_slot_with_higher_density_renditions_keeps_and_links_them(fill_missing_formats):
     # The slot became smaller, so only the former 1x and 2x widths are stored.
     stored = {"width-1110|format-jpeg": SimpleNamespace(url="/stored.jpg", width=1110)}
     image = Image(title="png", file="original.png", width=3000, height=2000)
     slot = Rectangle(Width(555), Height(370))
     filters = RenditionFilters.from_wagtail_image(image, slots=[slot], image_formats=["jpeg", "avif"])
 
-    images = get_srcset_images_for_slots(image, "regular", stored, rendition_filters=filters)
+    images = get_srcset_images_for_slots(
+        image, "regular", stored, rendition_filters=filters, fill_missing_formats=fill_missing_formats
+    )
 
     assert images[slot].srcset == {"jpeg": "/stored.jpg 1110w", "avif": ""}
+    assert images[slot].src == {"jpeg": "/stored.jpg"}
 
 
 def test_task_ignores_a_deleted_image(db):

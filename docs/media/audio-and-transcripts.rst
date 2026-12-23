@@ -470,6 +470,12 @@ import time do not pull in the database backend before app loading has finished:
 Use a stable, distinct ``--worker-id`` for each deployed site. See
 :doc:`../operations/deployment` for deployment examples.
 
+A transcription takes minutes to hours, but does not occupy the worker. The task
+looks at the Voxhelm job once, queues itself again 30 seconds later while the job
+runs, and gives up after ``CAST_VOXHELM_POLL_TIMEOUT``. If the worker is
+restarted meanwhile, the next queued look goes on. A backend that cannot defer
+tasks, such as the immediate one, waits for the job in a single task.
+
 .. code-block:: bash
 
     # Preview the selection, then submit

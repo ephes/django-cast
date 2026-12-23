@@ -7,6 +7,8 @@ Upgrade actions
 - Run ``python manage.py update_index`` once, so that the audio search finds the
   tags and subtitles of existing audio files (see the fix below).
 
+- If ``CAST_RENDITION_TASK_BACKEND`` names a database backend, make sure that its
+  ``db_worker`` runs: it now creates the renditions of published posts, too.
 - Delete ``CAST_REPOSITORY`` from your settings. Blog lists and feeds are always
   built from the Django models now; the system check ``cast.W003`` reports a
   leftover setting, which has no effect. For sites that never set it, only two
@@ -262,6 +264,22 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Publishing a post with many photos no longer blocks the site. The renditions of its
+  images are created after the publication is committed, no longer inside its
+  transaction, on the backend named by ``CAST_RENDITION_TASK_BACKEND``. With a
+  database worker the editor gets an answer at once; with the default, an immediate
+  backend, only the editor waits. On SQLite, nobody could write a comment
+  meanwhile. Until the renditions exist, pages show the originals, and a page
+  queues lost renditions again (:ref:`published_images`). An image that cannot be read no longer
+  prevents the publication.
+- A running transcription no longer occupies the ``cast_transcripts`` worker. The task
+  looks at the job every 30 seconds instead of waiting for it, so mails and images
+  queued behind it are not held up, and a restarted worker goes on with the transcript.
+- Audio and video uploads are sent to the storage before the database transaction starts.
+  On SQLite, a slow transfer no longer blocks comments, and it no longer counts
+  against ``CAST_MEDIA_PROBE_SECONDS`` and ``CAST_EDITOR_MEDIA_PROBE_SECONDS``. With
+  ``ATOMIC_REQUESTS``, the transaction still starts with the request, and replacing
+  the file of an audio through the editor API still locks it for the transfer.
 - Images in blog lists and feeds carry their description as alternative text, as on the
   page of the post. Before, their ``alt`` was empty or held only the title of the image,
   because lists and feeds lost the description. For the same reason, a theme of

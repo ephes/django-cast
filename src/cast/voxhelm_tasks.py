@@ -1,23 +1,34 @@
 from __future__ import annotations
 
+from datetime import timedelta
+
 from django.db import transaction
 from django.utils import timezone
 from django_tasks import task
 
 from .models import Episode, TranscriptGeneration
-from .voxhelm import VoxhelmTranscriptService
+from .voxhelm import TERMINAL_JOB_STATES, VoxhelmError, VoxhelmTranscriptService
 from .voxhelm.service import StaleTranscriptAttempt
+
+CHECK_AGAIN_AFTER = timedelta(seconds=30)
 
 
 @task(backend="cast_transcripts")
 def complete_transcript_generation(
     generation_id: int, episode_id: int | None = None, *, attempt_id: str | None = None, using: str = "default"
 ) -> None:
-    """Complete only the immutable attempt handed off by the committed producer."""
+    """Complete only the immutable attempt handed off by the committed producer.
+
+    A transcription takes minutes to hours. On a backend that can defer tasks,
+    each run looks at the job once, so that the worker stays free for mails and
+    images. It queues the next run before anything else: a worker that dies in
+    between loses nothing, and the run after the last one finds nothing to do.
+    """
     # Old queued tasks cannot prove ownership. A stale generation can be retried.
     if attempt_id is None:
         return
     current = TranscriptGeneration.objects.using(using).filter(pk=generation_id, attempt_id=attempt_id)
+    checks_again = complete_transcript_generation.get_backend().supports_defer
     with transaction.atomic(using=using):
         if not current.filter(status=TranscriptGeneration.Status.QUEUED).update(
             status=TranscriptGeneration.Status.RUNNING,
@@ -25,15 +36,26 @@ def complete_transcript_generation(
             started_at=timezone.now(),
             completed_at=None,
             updated_at=timezone.now(),
-        ):
+        ) and not (checks_again and current.filter(status=TranscriptGeneration.Status.RUNNING).exists()):
             return
         generation = current.select_related("audio", "site").get()
     try:
+        if checks_again:
+            complete_transcript_generation.using(run_after=timezone.now() + CHECK_AGAIN_AFTER).enqueue(
+                generation_id, episode_id, attempt_id=attempt_id, using=using
+            )
         service = VoxhelmTranscriptService(request_or_site=generation.site)
+        job = service.client.look_at_job(generation.voxhelm_job_id) if checks_again else None
+        if job is not None and str(job.get("state", "")) not in TERMINAL_JOB_STATES:
+            started_at = generation.started_at or timezone.now()
+            if timezone.now() - started_at >= timedelta(seconds=service.client.job_timeout_seconds):
+                raise VoxhelmError(f"Timed out waiting for Voxhelm job {generation.voxhelm_job_id}.")
+            return
         service.complete_audio_job(
             generation.audio,
             job_id=generation.voxhelm_job_id,
             source_url=generation.source_url,
+            initial_job_payload=job,
             episode=Episode.objects.using(using).filter(pk=episode_id).first(),
             generation_id=generation_id,
             attempt_id=attempt_id,

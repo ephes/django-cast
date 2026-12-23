@@ -249,6 +249,14 @@ class VoxhelmClient:
         except FutureTimeoutError as exc:
             raise VoxhelmConnectionError("Voxhelm polling exchange exceeded its elapsed deadline.") from exc
 
+    def look_at_job(self, job_id: str) -> dict[str, Any]:
+        """Return the current job payload, or nothing while the service cannot be reached."""
+        try:
+            return self._poll_with_timeout(job_id, self.request_timeout_seconds)
+        except VoxhelmConnectionError as exc:
+            logger.warning("Polling Voxhelm job %s failed, retrying: %s", job_id, exc)
+            return {}
+
     def wait_for_job(self, job_id: str) -> dict[str, Any]:
         deadline = monotonic() + self.job_timeout_seconds
         while True:

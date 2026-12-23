@@ -122,4 +122,8 @@ def prepare_published_post_media(sender: Any, instance: Any, **kwargs: Any) -> N
     from cast.models.pages import Post
 
     if isinstance(instance, Post) and instance.live:
-        prepare_post_media(instance)
+        from cast.rendition_tasks import queue_post_renditions
+
+        prepare_post_media(instance, create_renditions=False)
+        # Publishing holds a transaction, and scaling images takes seconds.
+        queue_post_renditions(instance)

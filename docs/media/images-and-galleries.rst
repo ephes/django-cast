@@ -210,8 +210,8 @@ for a uniform caption-aware representation.
 Programmatic Post Updates
 -------------------------
 
-Publication prepares built-in media relationships and image renditions
-automatically. Wagtail previews instead resolve media from the preview body
+Publication updates the built-in media relationships and queues the image
+renditions (:ref:`published_images`). Wagtail previews instead resolve media from the preview body
 into a request-local lookup, including unsaved admin changes. They may create
 missing image renditions but do not synchronize stored media links or create
 Gallery records. Preview chooser identities must be positive integers within the
@@ -240,12 +240,11 @@ media explicitly after persistence:
     post.save()
     prepare_post_media(post)
 
-Publication preparation is synchronous because repository rendering needs the
-derived relationships and renditions immediately. Preview rendering prepares
-only missing renditions synchronously, without changing those relationships.
+``prepare_post_media`` creates the renditions before it returns. A preview does
+the same for the renditions it lacks, without changing the media relationships.
 
-Both open an image's original in storage at most once per run, however many
-renditions are missing, and close it before moving on to the next image. With
+Either way, an image's original is opened in storage at most once per run, however
+many renditions are missing, and closed before moving on to the next image. With
 backends that buffer an opened file, such as the S3 backend of django-storages,
 that is a single download. Custom code that creates several renditions of one
 image can do the same with ``cast.renditions.shared_original``:
@@ -258,6 +257,37 @@ image can do the same with ``cast.renditions.shared_original``:
         for spec in ("width-400", "width-800"):
             image.get_rendition(spec)
 
+.. _published_images:
+
+Renditions of a Published Post
+------------------------------
+
+Creating the renditions of a photo takes seconds, so publishing a post does not
+do it inside its database transaction. Once the publication is committed,
+django-cast queues one task per image with missing renditions on the backend named
+by :ref:`cast_rendition_task_backend`:
+
+- With the default, an immediate backend, publishing still waits until all
+  renditions exist, but readers and commenters no longer wait for the
+  transaction.
+- With a database worker, publishing answers at once and the worker creates the
+  renditions. Mails queued on the same worker go first.
+
+Until the renditions of an image exist, pages and feeds show its original. That
+is only slower to load. The task writes the image row together with the renditions, so
+that a page cache with database triggers notices them. A GIF or another format django-cast has no renditions
+for cannot be shown that way; its renditions are created during the publication.
+
+If an original cannot be read, the post is published anyway, the failed task is
+logged and the other images are not affected. A task can also get lost, for
+example when the worker is killed. When a page finds an image without any
+renditions for its place, it therefore queues them again, at most once an hour per image and
+only on a backend that does not run tasks inside the request. ``sync_renditions``
+creates everything that is missing at once.
+
+A newsletter with whole posts creates the missing renditions of its post before the
+first mail, because a mail keeps its image addresses.
+
 .. _replaced_images:
 
 Replacing an Image File
@@ -265,8 +295,7 @@ Replacing an Image File
 
 When an editor replaces the file of an image in the Wagtail admin, Wagtail
 deletes the image's renditions. If a post uses the image, by itself or in a
-gallery, saving then queues a task that creates the renditions of the new file
-on the backend named by :ref:`cast_rendition_task_backend`. The post needs no new
+gallery, saving then queues the same task for the new file. The post needs no new
 publication. Until the renditions exist, it shows the new original; a GIF or
 another format django-cast has no renditions for appears once the task has run.
 If the file is replaced again while the task runs, the task discards its

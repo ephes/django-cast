@@ -264,8 +264,10 @@ Upload and fetch safety
 All audio, video, and transcript upload transports call
 ``cast.media_ingest.ingest_upload``. Audio and video transports acquire the
 shared per-user ``upload_lock`` once, before form binding, and select either an
-editor or admin probe budget. The service randomizes stored basenames, saves
-inside a transaction, removes newly written files after failure, and deletes
+editor or admin probe budget. The service randomizes stored basenames, sends
+audio and video files to the storage, and only then saves inside a transaction, so
+that a slow transfer neither holds SQLite's write lock nor uses up the probe
+budget. It removes newly written files after failure, and deletes
 replaced files only after commit. Audio and video form saves continue into
 ``cast.media_derivation`` for duration, chapter, and poster processing inside
 that ingest boundary. Future upload transports must use the same service
@@ -403,7 +405,7 @@ Code Organization
     ├── image_metadata.py           # Image form: GPS removal, refresh of replaced images
     ├── image_operations.py         # Custom Wagtail rendition operations
     ├── renditions.py               # Responsive image slots and widths
-    ├── rendition_tasks.py          # django-tasks task for replaced images (path is stable)
+    ├── rendition_tasks.py          # django-tasks task for renditions (path is stable)
     ├── gallery_tokens.py           # Signed gallery image lists
     ├── private_storage.py          # Private media storage
     ├── storage_errors.py           # Tells storage outages from missing files

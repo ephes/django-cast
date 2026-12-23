@@ -90,7 +90,7 @@ def test_scheduled_publication_prepares_media_when_post_goes_live(monkeypatch, b
     from tests.factories import PostFactory
 
     calls = []
-    monkeypatch.setattr("cast.post_media.prepare_post_media", calls.append)
+    monkeypatch.setattr("cast.rendition_tasks.queue_post_renditions", calls.append)
     due = timezone.now() - timedelta(minutes=1)
     post = PostFactory(
         owner=blog.owner,
@@ -113,7 +113,7 @@ def test_scheduled_publication_prepares_media_when_post_goes_live(monkeypatch, b
 @pytest.mark.django_db()
 def test_scheduling_live_post_update_does_not_prepare_media_early(monkeypatch, post_with_image):
     calls = []
-    monkeypatch.setattr("cast.post_media.prepare_post_media", calls.append)
+    monkeypatch.setattr("cast.rendition_tasks.queue_post_renditions", calls.append)
     post_with_image.go_live_at = timezone.now() + timedelta(days=1)
 
     post_with_image.save_revision().publish()

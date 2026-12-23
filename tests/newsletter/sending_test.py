@@ -4,8 +4,10 @@ import pytest
 from django.core import mail
 from django.db import connection
 from django.utils import timezone
+from wagtail.images.models import Image
 from wagtail.models import Page, PageViewRestriction
 
+from cast import rendition_tasks
 from cast.models import NewsletterDelivery, NewsletterIssue, NewsletterSettings, NewsletterSubscriber
 from cast.newsletter import sending
 from cast.newsletter.mail import MailNotDelivered, NewsletterError
@@ -500,6 +502,47 @@ def test_issue_of_a_post_that_went_offline_is_not_sent(newsletter_settings, post
     assert (issue.status, issue.error_message) == (Status.FAILED, "Only published posts can be sent as a newsletter.")
     with pytest.raises(NewsletterError, match="Only published posts"):
         retry_issue(issue)
+
+
+@pytest.mark.parametrize("content, fails", [("full", False), ("full", True), ("teaser", False)])
+def test_images_get_their_renditions_before_the_mail_is_written(
+    newsletter_settings, post_with_image, image, subscribe_to, queue, monkeypatch, content, fails
+):
+    subscribe_to("alice@example.org")
+    newsletter_settings.content = content
+    newsletter_settings.save()
+    image.renditions.all().delete()
+    if fails:
+        # One unreadable original affects neither the other images nor the mail.
+        broken = Image.objects.create(title="broken", file=image.file.name)
+        generate = Image.generate_rendition_file
+
+        def generate_rendition_file(self, *args, **kwargs):
+            if self.pk == broken.pk:
+                raise OSError
+            return generate(self, *args, **kwargs)
+
+        monkeypatch.setattr(Image, "generate_rendition_file", generate_rendition_file)
+        post_with_image.images.add(broken)
+        find_missing = rendition_tasks.get_obsolete_and_missing_rendition_strings
+
+        def find_broken_first(*args, **kwargs):
+            obsolete, missing = find_missing(*args, **kwargs)
+            return obsolete, {pk: missing[pk] for pk in (broken.pk, image.pk)}
+
+        monkeypatch.setattr(rendition_tasks, "get_obsolete_and_missing_rendition_strings", find_broken_first)
+    had_renditions = []
+    build = sending.build_issue_mailing
+
+    def build_mailing(*args):
+        had_renditions.append(image.renditions.exists())
+        return build(*args)
+
+    monkeypatch.setattr(sending, "build_issue_mailing", build_mailing)
+    queue(post_with_image)
+
+    assert had_renditions == [content == "full"]
+    assert recipients() == ["alice@example.org"]
 
 
 def test_missing_issue_is_ignored():

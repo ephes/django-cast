@@ -305,10 +305,11 @@ renditions in these formats. An animated GIF appears as a still image.
 CAST_RENDITION_TASK_BACKEND
 ===========================
 
-Name of the ``settings.TASKS`` backend that creates the renditions of an image
-after its file was replaced in the Wagtail admin
-(:ref:`replaced_images`). Defaults to ``"default"``. On an immediate backend,
-saving the replaced image waits for its renditions. A site that already runs a
+Name of the ``settings.TASKS`` backend that creates the renditions of the images
+of a published post (:ref:`published_images`) and of an image whose file was
+replaced in the Wagtail admin (:ref:`replaced_images`). Defaults to
+``"default"``. On an immediate backend, publishing the post or saving the
+image waits for the renditions. A site that already runs a
 ``db_worker`` can reuse it, for example with
 ``CAST_RENDITION_TASK_BACKEND = "cast_transcripts"``. ``python manage.py check``
 reports ``cast.E015`` when the name is not configured.

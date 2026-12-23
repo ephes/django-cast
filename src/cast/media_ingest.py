@@ -162,8 +162,21 @@ def _rename_uncommitted_files(instance: Any, field_names: tuple[str, ...]) -> No
             field.name = fresh_file_name(field.name)
 
 
+def _store_uncommitted_files(instance: Any, field_names: tuple[str, ...], stored: list[Any]) -> None:
+    """Send new files to the storage and collect them in ``stored``."""
+    for field_name in field_names:
+        field = getattr(instance, field_name)
+        if field and not field._committed:
+            stored.append(field)
+            field.save(field.name, field.file, save=False)
+
+
 def ingest_upload(form: Any, *, policy: IngestPolicy, using: str | None = None) -> Any:
     """Persist a validated create form under the shared ingest policy.
+
+    Audio and video files go to the storage first: a transfer can take minutes,
+    SQLite lets nobody else write while a transaction is open, and the probe
+    budget is meant for probing. The form has validated them already.
 
     Probing intentionally stays inside the transaction so the row, form-owned
     relations, and synchronous derivations either commit together or roll back.
@@ -174,6 +187,7 @@ def ingest_upload(form: Any, *, policy: IngestPolicy, using: str | None = None) 
     probe_budget = nullcontext() if policy.probe_seconds is None else media_probe_budget(policy.probe_seconds)
     is_replacement = instance.pk is not None
     replacement_guard: FileFieldReplacementGuard | None = None
+    sent_ahead: list[Any] = []
     committed = False
 
     def mark_committed() -> None:
@@ -181,6 +195,8 @@ def ingest_upload(form: Any, *, policy: IngestPolicy, using: str | None = None) 
         committed = True
 
     try:
+        if policy.probe_seconds is not None:
+            _store_uncommitted_files(instance, policy.file_fields, sent_ahead)
         with probe_budget, transaction.atomic(using=using):
             # Register before form-owned callbacks: interruptions after a successful
             # commit must not remove files now referenced by the committed row.
@@ -200,7 +216,9 @@ def ingest_upload(form: Any, *, policy: IngestPolicy, using: str | None = None) 
                 replacement_guard.rollback()
                 cleanup_succeeded = True
             elif is_replacement:
-                # Tracking failed before form.save(), so no new file was written.
+                # Tracking failed before form.save(), so only the files sent ahead are new.
+                for field in sent_ahead:
+                    _delete_field_file(field)
                 cleanup_succeeded = True
             else:
                 cleanup_succeeded = cleanup_new_media_object(instance, policy.file_fields)

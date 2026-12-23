@@ -44,6 +44,14 @@ logger = logging.getLogger(__name__)
 _T = TypeVar("_T")
 
 
+def _with_stored_src(slot_image: ImageForSlot) -> ImageForSlot:
+    """Link a stored candidate if only some widths are stored, such as those another slot shares."""
+    for image_format, srcset in slot_image.srcset.items():
+        if srcset:
+            slot_image.src.setdefault(image_format, srcset.split(" ", 1)[0])
+    return slot_image
+
+
 def get_srcset_images_for_slots(
     image: AbstractImage,
     image_type: ImageType,
@@ -58,16 +66,20 @@ def get_srcset_images_for_slots(
     fitting filter or no stored rendition. With ``fill_missing_formats`` they also fill
     single formats a fitting slot has no stored rendition for (used by the gallery modal).
 
-    When nothing is stored at all, such as right after the image file was replaced, the
-    original stands in for every format, also for one that is not its own: browsers go by
-    the content of an image, not by the ``type`` of its ``<source>``.
+    When nothing is stored at all, such as right after a publication or after the image file
+    was replaced, the original stands in for every format, also for one that is not its own:
+    browsers go by the content of an image, not by the ``type`` of its ``<source>``. If a
+    slot has none of its own renditions, they are queued again in case their task was lost.
     """
+    from .rendition_tasks import queue_lost_renditions
+
     images_for_slots = {}
     if rendition_filters is None:
         rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type=image_type)
     rendition_filters.set_filter_to_url_via_wagtail_renditions(renditions)
     fallback_specs = rendition_filters.format_fallback_specs
     original_url = None
+    renditions_lost = False
     for slot in rendition_filters.slots:
         try:
             slot_image = rendition_filters.get_image_for_slot(slot)
@@ -76,12 +88,13 @@ def get_srcset_images_for_slots(
             slot_image = ImageForSlot(Rectangle(fitting_width, slot.height), {}, {})
         else:
             if any(slot_image.srcset.values()) and not fill_missing_formats:
-                images_for_slots[slot] = slot_image
+                images_for_slots[slot] = _with_stored_src(slot_image)
                 continue
 
         nothing_stored = not any(slot_image.srcset.values()) and not any(
             spec in renditions for spec in fallback_specs.values()
         )
+        renditions_lost = renditions_lost or rendition_filters.lacks_own_renditions(slot)
         for image_format in dict.fromkeys(rendition_filters.image_formats):
             if image_format in slot_image.src:
                 continue
@@ -99,7 +112,9 @@ def get_srcset_images_for_slots(
             slot_image.src[image_format] = url
             if not slot_image.srcset.get(image_format):
                 slot_image.srcset[image_format] = f"{url} {width}w"
-        images_for_slots[slot] = slot_image
+        images_for_slots[slot] = _with_stored_src(slot_image)
+    if renditions_lost:
+        queue_lost_renditions(image)
     return images_for_slots
 
 

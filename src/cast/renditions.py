@@ -396,6 +396,15 @@ class RenditionFilters:
             srcset[image_format] = ", ".join(srcset_parts)
         return srcset
 
+    def lacks_own_renditions(self, slot: Rectangle) -> bool:
+        """Tell whether a slot needs renditions and has none of them; format fallbacks do not count."""
+        slot_filters = [rendition_filter for filters in self.filters[slot].values() for rendition_filter in filters]
+        allowed = slot in self.srgb_counterpart_fallback_slots
+        return bool(slot_filters) and not any(
+            self.get_url_for_filter(rendition_filter, allow_srgb_counterpart=allowed)
+            for rendition_filter in slot_filters
+        )
+
     def get_image_for_slot(self, slot: Rectangle) -> ImageForSlot:
         src = self.get_src_for_slot(slot)
         srcset = self.get_srcset_for_slot(slot)

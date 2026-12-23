@@ -80,6 +80,10 @@ class FakeField:
     def __init__(self, name: str = "clip.mp3", *, committed: bool = False) -> None:
         self.name = name
         self._committed = committed
+        self.file = None
+
+    def save(self, name: str, content: object, *, save: bool) -> None:
+        self._committed = True
 
     def __bool__(self) -> bool:
         return bool(self.name)
@@ -174,7 +178,8 @@ def test_ingest_upload_preserves_unknown_errors_and_reports_cleanup_failure(mock
 
 
 @pytest.mark.django_db
-def test_ingest_upload_does_not_clean_stored_files_when_tracking_fails(mocker):
+@pytest.mark.parametrize("probe_seconds", [None, 3])
+def test_ingest_upload_removes_only_new_files_when_tracking_fails(mocker, probe_seconds):
     form = FakeForm()
     form.instance.pk = 1
     error = RuntimeError("snapshot failed")
@@ -183,9 +188,11 @@ def test_ingest_upload_does_not_clean_stored_files_when_tracking_fails(mocker):
     cleanup = mocker.patch("cast.media_ingest.cleanup_new_media_object")
 
     with pytest.raises(RuntimeError, match="snapshot failed"):
-        media_ingest.ingest_upload(form, policy=media_ingest.IngestPolicy(None, ("upload",)))
+        media_ingest.ingest_upload(form, policy=media_ingest.IngestPolicy(probe_seconds, ("upload", "committed")))
 
     cleanup.assert_not_called()
+    assert form.instance.committed.name == "stored.mp3"
+    assert bool(form.instance.upload) is (probe_seconds is None), "a file sent ahead is removed again"
 
 
 def test_release_never_deletes_a_lock_acquired_after_comparison(mocker):
@@ -291,3 +298,42 @@ def test_cleanup_helper_reraises_interruption_from_row_delete(mocker):
     mocker.patch("cast.media_ingest._delete_field_file")
     with pytest.raises(KeyboardInterrupt):
         media_ingest.cleanup_new_media_object(obj, ("upload",))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("replace", [False, True])
+def test_audio_is_transferred_without_an_open_transaction(
+    admin_user, m4a_audio, monkeypatch, replace, django_capture_on_commit_callbacks
+):
+    from django.core.files.storage import storages
+    from django.db import connection
+
+    from cast.forms import AudioForm
+    from cast.models import Audio
+
+    storage = storages["default"]
+    save = type(storage).save
+    in_transaction = []
+    outside = len(connection.savepoint_ids)
+
+    def record(self, *args, **kwargs):
+        # The test itself runs in a transaction, so a nested one is a savepoint.
+        in_transaction.append(len(connection.savepoint_ids) > outside)
+        return save(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(storage), "save", record)
+    audio = Audio(user=admin_user)
+    names = []
+    for _ in range(1 + replace):
+        m4a_audio.seek(0)
+        form = AudioForm({"title": "audio"}, {"m4a": m4a_audio}, instance=audio, user=admin_user)
+        assert form.is_valid(), form.errors
+        policy = media_ingest.admin_policy(media_ingest.AUDIO_FILE_FIELDS)
+        with django_capture_on_commit_callbacks(execute=True):
+            audio = media_ingest.ingest_upload(form, policy=policy)
+        names.append(audio.m4a.name)
+
+    assert in_transaction == [False] * (1 + replace)
+    stored = Audio.objects.get(pk=audio.pk)
+    assert stored.m4a.name == names[-1]
+    assert [storage.exists(name) for name in names] == [False] * replace + [True]

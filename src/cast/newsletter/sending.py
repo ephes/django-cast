@@ -336,11 +336,16 @@ def _finish(issue: NewsletterIssue, *, error: str = "") -> None:
 
 def send_issue(issue_id: int) -> None:
     """Send one issue; safe to run repeatedly and concurrently."""
+    from cast.rendition_tasks import create_post_renditions_now
+
     issue = NewsletterIssue.objects.select_related("post", "blog").filter(pk=issue_id).first()
     if issue is None or issue.status == NewsletterIssue.Status.SENT:
         return
     try:
         newsletter_site = _audience_site(issue)
+        if newsletter_site.settings.content == NewsletterSettings.Content.FULL:
+            # Do not wait for the queued tasks: a mail keeps its image addresses.
+            create_post_renditions_now(issue.post)
         mailing = build_issue_mailing(newsletter_site, issue.post)
         if not _start(issue, newsletter_site.blog):
             return

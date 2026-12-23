@@ -13,6 +13,7 @@ from django.db import IntegrityError, connections, router, transaction
 from django.db.models import FileField, Q
 from wagtail.images.models import AbstractRendition, Filter, Image, Rendition
 
+from ..file_replacement import claim_row_write
 from ..renditions import ImageType, RenditionFilters, get_srgb_counterpart_filter_spec, shared_original
 
 logger = logging.getLogger(__name__)
@@ -250,32 +251,66 @@ def _is_rendition_key_conflict(error: IntegrityError, rendition: AbstractRenditi
     return False
 
 
-def create_rendition_with_receipt(
-    image: Image, filter: Filter, written: list[tuple[Storage, str]]
-) -> AbstractRendition:
-    """Use Wagtail's generator and reuse a usable concurrent insert winner."""
-    using = image._state.db or router.db_for_write(Image, instance=image)
-    focal_point_key = filter.get_cache_key(image)
-    matching = image.renditions.using(using).filter(filter_spec=filter.spec, focal_point_key=focal_point_key)
-    existing = matching.first()
-    if existing is not None:
-        return existing
-    rendition = image.get_rendition_model()(image=image, filter_spec=filter.spec, focal_point_key=focal_point_key)
-    receipt_start = len(written)
+def _generate_rendition(image: Image, filter: Filter, written: list[tuple[Storage, str]]) -> AbstractRendition:
+    """Scale and store one rendition. Its row is not saved yet, so this needs no transaction."""
+    rendition = image.get_rendition_model()(
+        image=image, filter_spec=filter.spec, focal_point_key=filter.get_cache_key(image)
+    )
     _save_rendition_file(image, rendition, filter, written)
+    return rendition
+
+
+def _insert_rendition(
+    image: Image, rendition: AbstractRendition, written: list[tuple[Storage, str]]
+) -> AbstractRendition:
+    """Save the row of a generated rendition, or reuse the usable one a concurrent writer inserted first."""
+    using = image._state.db or router.db_for_write(Image, instance=image)
     try:
         with transaction.atomic(using=using):
             rendition.save(using=using, force_insert=True)
     except IntegrityError as error:
         if not _is_rendition_key_conflict(error, rendition, using):
             raise
-        winner = matching.first()
+        winner = (
+            image.renditions.using(using)
+            .filter(filter_spec=rendition.filter_spec, focal_point_key=rendition.focal_point_key)
+            .first()
+        )
         if winner is None or not winner.file.name or not winner.file.storage.exists(winner.file.name):
             raise
-        discard_unreferenced_rendition_files(written[receipt_start:], using=using)
-        del written[receipt_start:]
+        own = [receipt for receipt in written if receipt[1] == rendition.file.name]
+        discard_unreferenced_rendition_files(own, using=using)
+        for receipt in own:
+            written.remove(receipt)
         return winner
     return rendition
+
+
+def create_rendition_with_receipt(
+    image: Image, filter: Filter, written: list[tuple[Storage, str]]
+) -> AbstractRendition:
+    """Use Wagtail's generator and reuse a usable concurrent insert winner."""
+    using = image._state.db or router.db_for_write(Image, instance=image)
+    existing = (
+        image.renditions.using(using)
+        .filter(filter_spec=filter.spec, focal_point_key=filter.get_cache_key(image))
+        .first()
+    )
+    if existing is not None:
+        return existing
+    return _insert_rendition(image, _generate_rendition(image, filter, written), written)
+
+
+def _generate_absent_renditions(
+    image: Image, filter_specs: Iterable[str], written: list[tuple[Storage, str]], *, using: str
+) -> list[AbstractRendition]:
+    """Generate the renditions that have no row yet, without a transaction of its own."""
+    clean_filter = getattr(image, "clean_filter_for_svg", lambda value: value)
+    # Several specs of an SVG share one cleaned filter.
+    filters = {cleaned.spec: cleaned for cleaned in (clean_filter(Filter(spec)) for spec in filter_specs)}
+    stored = set(image.renditions.using(using).filter(filter_spec__in=filters).values_list("filter_spec", flat=True))
+    with shared_original(image):
+        return [_generate_rendition(image, filters[spec], written) for spec in filters.keys() - stored]
 
 
 def create_missing_renditions_for_images(
@@ -286,6 +321,9 @@ def create_missing_renditions_for_images(
     inventoried: Image | None = None,
 ) -> None:
     """Create required renditions on the source database without shared cache collisions.
+
+    Scaling and uploading take seconds per image, so they happen before the
+    transaction: SQLite lets nobody else write while one is open.
 
     ``inventoried`` is the image instance the missing renditions were computed from.
     If its file was replaced since then, the new renditions are discarded, because
@@ -298,19 +336,20 @@ def create_missing_renditions_for_images(
         image = images.get(id=image_id)
         written: list[tuple[Storage, str]] = []
         try:
+            generated = _generate_absent_renditions(image, filter_specs, written, using=using)
             with transaction.atomic(using=using), shared_original(image):
-                present = repair_missing_rendition_files(
+                repair_missing_rendition_files(
                     image, filter_specs, written=written, strict_cache_invalidation=strict_cache_invalidation
                 )
-                for filter_string in filter_specs:
-                    if filter_string in present:
-                        continue
-                    clean_filter = getattr(image, "clean_filter_for_svg", lambda value: value)
-                    # Save explicitly on the source alias; bulk creation and the
-                    # shared cache can lose the source database identity.
-                    create_rendition_with_receipt(image, clean_filter(Filter(filter_string)), written)
+                # Save explicitly on the source alias; bulk creation and the
+                # shared cache can lose the source database identity.
+                for rendition in generated:
+                    _insert_rendition(image, rendition, written)
                 if inventoried is not None:
                     _require_current_file(inventoried, using=using)
+                    # Pages that show the image change now. Page caches that watch the
+                    # database ignore new renditions, because pages create some themselves.
+                    claim_row_write(Image, image_id, using=using)
         except RenditionCacheInvalidationError:
             raise
         except ImageReplacedError:
@@ -342,13 +381,17 @@ def discard_unreferenced_rendition_files(written: Iterable[tuple[Storage, str]],
                 logger.warning("Could not remove orphaned rendition file %s", name, exc_info=True)
 
 
-def create_missing_renditions_for_posts(posts: Iterable["Post"]) -> None:
-    """Create required renditions, grouping source instances by database."""
+def group_images_by_database(images_with_type: ImagesWithType) -> dict[str, list[tuple[ImageType, Image]]]:
     grouped: dict[str, list[tuple[ImageType, Image]]] = defaultdict(list)
-    for image_type, image in get_all_images_from_posts(iter(posts)):
+    for image_type, image in images_with_type:
         using = image._state.db or router.db_for_write(Image, instance=image)
         grouped[using].append((image_type, image))
-    for using, images in grouped.items():
+    return grouped
+
+
+def create_missing_renditions_for_posts(posts: Iterable["Post"]) -> None:
+    """Create required renditions, grouping source instances by database."""
+    for using, images in group_images_by_database(get_all_images_from_posts(iter(posts))).items():
         _, missing = get_obsolete_and_missing_rendition_strings(images, using=using)
         create_missing_renditions_for_images(missing, using=using)
 

@@ -301,6 +301,9 @@ def test_get_srcset_images_for_slots_fallback_uses_renditions(monkeypatch):
         def set_filter_to_url_via_wagtail_renditions(self, image_renditions):
             self.filter_to_url = {spec: rendition.url for spec, rendition in image_renditions.items()}
 
+        def lacks_own_renditions(self, _slot):
+            return False
+
         def get_image_for_slot(self, _slot):
             raise ValueError("no fitting image")
 
@@ -338,6 +341,9 @@ def test_get_srcset_images_for_slots_fills_missing_formats_only_on_request(monke
 
         def set_filter_to_url_via_wagtail_renditions(self, image_renditions):
             self.filter_to_url = {spec: rendition.url for spec, rendition in image_renditions.items()}
+
+        def lacks_own_renditions(self, _slot):
+            return False
 
         def get_image_for_slot(self, _slot):
             return renditions.ImageForSlot(
