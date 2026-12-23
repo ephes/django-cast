@@ -402,7 +402,7 @@ class TranscriptForm(BaseCollectionMemberForm):
             raise ValidationError(_("Podlove transcript must include a top-level 'transcripts' key."))
         if not isinstance(data["transcripts"], list):
             raise ValidationError(_("Podlove transcript 'transcripts' must be a list."))
-        validate_transcript_extension(podlove, field_name="podlove", label="Podlove transcript")
+        validate_transcript_extension(podlove, field_name="podlove", label=str(_("Podlove Transcript")))
         return podlove
 
     def clean_dote(self) -> Any:
@@ -435,7 +435,7 @@ class TranscriptForm(BaseCollectionMemberForm):
                         _("DOTe transcript %(key)s values must use the HH:MM:SS,mmm format, got %(value)s."),
                         params={"key": key, "value": repr(line[key])[:50]},
                     )
-        validate_transcript_extension(dote, field_name="dote", label="DOTe transcript")
+        validate_transcript_extension(dote, field_name="dote", label=str(_("DOTe Transcript")))
         return dote
 
     def clean_vtt(self) -> Any:
@@ -452,14 +452,14 @@ class TranscriptForm(BaseCollectionMemberForm):
                 stored_reader=False,
             )
             destination = (
-                "Podlove Transcript" if isinstance(data, dict) and "transcripts" in data else "DOTe Transcript"
+                _("Podlove Transcript") if isinstance(data, dict) and "transcripts" in data else _("DOTe Transcript")
             )
             raise ValidationError(
                 _("This is a JSON file. Upload it in the %(field)s field."), params={"field": destination}
             )
         if not header.startswith("WEBVTT"):
             raise ValidationError(_("WebVTT transcripts must start with the WEBVTT header."))
-        validate_transcript_extension(vtt, field_name="vtt", label="WebVTT transcript")
+        validate_transcript_extension(vtt, field_name="vtt", label=str(_("WebVTT Transcript")))
         return vtt
 
     def save(self, commit: bool = True) -> Transcript:

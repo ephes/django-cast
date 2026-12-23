@@ -440,14 +440,19 @@ class MediaAdminViews:
                 "is_searching": False,
                 "pagination_template": pagination_template,
             },
-            json_data={
-                "step": "chooser",
-                "error_label": _("Server Error"),
-                "error_message": _("Report this error to your webmaster with the following information:"),
-                "error_required": _("This field is required."),
-                "tag_autocomplete_url": reverse("wagtailadmin_tag_autocomplete"),
-            },
+            json_data=self._chooser_step(),
         )
+
+    @staticmethod
+    def _chooser_step() -> dict[str, Any]:
+        """What the script of the chooser window needs, on opening it and after a refused upload."""
+        return {
+            "step": "chooser",
+            "error_label": _("Server Error"),
+            "error_message": _("Report this error to your webmaster with the following information:"),
+            "error_required": _("This field is required."),
+            "tag_autocomplete_url": reverse("wagtailadmin_tag_autocomplete"),
+        }
 
     def chosen(self, request: HttpRequest, obj_id: int) -> HttpResponse:
         config = self.config
@@ -512,5 +517,5 @@ class MediaAdminViews:
             f"{config.template_dir}/chooser_chooser.html",
             None,
             context,
-            json_data={"step": "chooser"},
+            json_data=self._chooser_step(),
         )

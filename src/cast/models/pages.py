@@ -1124,7 +1124,7 @@ class Episode(Post):
 
 
 class HomePage(Page):
-    body = StreamField(homepage_content_blocks(), use_json_field=True)
+    body = StreamField(homepage_content_blocks(), verbose_name=_("body"), use_json_field=True)
     alias_for_page: models.ForeignKey = models.ForeignKey(
         Page,
         related_name="aliases_homepage",

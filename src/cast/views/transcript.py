@@ -731,7 +731,7 @@ def preview(request: HttpRequest, transcript_id: int) -> HttpResponse:
                 )
             speaker = request.POST.get("speaker", "")
             if speaker and speaker not in names:
-                raise ValidationError("Choose an episode contributor.")
+                raise ValidationError(_("Choose an episode contributor."))
             transcript.change_passage_speaker(start_ms, speaker)
         except services.TranscriptEditConflict:
             return HttpResponse("Reload the transcript; its artifacts changed while you were editing.", status=409)

@@ -50,6 +50,11 @@ msgstr "Darstellung mit HTMX"
 msgid "Gallery with Layout"
 msgstr "Galerie mit Darstellung"
 
+#: blocks.py
+#, python-format
+msgid "Code blocks are limited to %(limit)s characters."
+msgstr "Ein Codeblock darf höchstens %(limit)s Zeichen haben."
+
 #: blocks.py models/newsletter.py
 msgid "Language"
 msgstr "Sprache"
@@ -286,6 +291,10 @@ msgstr ""
 msgid "Podlove transcript 'transcripts' must be a list."
 msgstr "„transcripts“ muss im Podlove-Transkript eine Liste sein."
 
+#: forms.py models/transcript.py
+msgid "Podlove Transcript"
+msgstr "Podlove-Transkript"
+
 #: forms.py
 msgid "This is a Podlove file. Upload it in the Podlove Transcript field."
 msgstr ""
@@ -317,6 +326,10 @@ msgstr ""
 "Werte für %(key)s müssen im DOTe-Transkript die Form HH:MM:SS,mmm haben, "
 "nicht %(value)s."
 
+#: forms.py models/transcript.py
+msgid "DOTe Transcript"
+msgstr "DOTe-Transkript"
+
 #: forms.py
 #, python-format
 msgid "This is a JSON file. Upload it in the %(field)s field."
@@ -325,6 +338,10 @@ msgstr "Das ist eine JSON-Datei. Lade sie im Feld „%(field)s“ hoch."
 #: forms.py
 msgid "WebVTT transcripts must start with the WEBVTT header."
 msgstr "WebVTT-Transkripte müssen mit der Zeile WEBVTT beginnen."
+
+#: forms.py models/transcript.py
+msgid "WebVTT Transcript"
+msgstr "WebVTT-Transkript"
 
 #: forms.py
 msgid "This is a WebVTT file. Upload it in the WebVTT Transcript field."
@@ -1585,26 +1602,14 @@ msgstr ""
 "themes>/ mit allen nötigen Templates an."
 
 #: models/transcript.py
-msgid "Podlove Transcript"
-msgstr "Podlove-Transkript"
-
-#: models/transcript.py
 msgid "JSON for the web player. Upload Podlove JSON here, not DOTe or WebVTT."
 msgstr ""
 "JSON für den Player auf der Website. Hier gehört Podlove-JSON hin, nicht "
 "DOTe oder WebVTT."
 
 #: models/transcript.py
-msgid "WebVTT Transcript"
-msgstr "WebVTT-Transkript"
-
-#: models/transcript.py
 msgid "WebVTT for podcast apps. Starts with WEBVTT."
 msgstr "WebVTT für Podcast-Apps. Beginnt mit WEBVTT."
-
-#: models/transcript.py
-msgid "DOTe Transcript"
-msgstr "DOTe-Transkript"
 
 #: models/transcript.py
 msgid ""
@@ -1613,6 +1618,14 @@ msgid ""
 msgstr ""
 "DOTe-JSON für Podcast-Apps und das Transkript als Text. Enthält Zeilen mit "
 "Zeitangaben."
+
+#: models/transcript.py
+msgid "Choose either a contributor or a display name, not both."
+msgstr "Wähle entweder eine Person oder gib einen Namen ein, nicht beides."
+
+#: models/transcript.py
+msgid "Approved speaker mappings need a contributor or display name."
+msgstr "Eine bestätigte Zuordnung braucht eine Person oder einen Namen."
 
 #: models/transcript_generation.py
 msgid "Running"
@@ -1730,9 +1743,17 @@ msgid "API token"
 msgstr "API-Token"
 
 #: models/voxhelm_settings.py
+msgid "model"
+msgstr "Modell"
+
+#: models/voxhelm_settings.py
 msgid ""
 "Optional Voxhelm model preference. Leave blank to use the default \"auto\"."
 msgstr "Gewünschtes Modell von Voxhelm. Leer gilt „auto“."
+
+#: models/voxhelm_settings.py
+msgid "language"
+msgstr "Sprache"
 
 #: models/voxhelm_settings.py
 msgid "Optional language hint sent to Voxhelm jobs."
@@ -3505,9 +3526,61 @@ msgid "Transcript generation was interrupted. Generate the transcript again."
 msgstr ""
 "Die Transkripterzeugung wurde unterbrochen. Erzeuge das Transkript erneut."
 
+#: transcripts/passages.py
+msgid "This WebVTT passage has no supported timestamp."
+msgstr "Diese WebVTT-Passage hat keine lesbare Zeitangabe."
+
+#: transcripts/passages.py
+msgid "Passages have ambiguous start times. Replace the file and reload."
+msgstr ""
+"Die Anfangszeiten der Passagen sind nicht eindeutig. Ersetze die Datei und "
+"lade die Seite neu."
+
+#: transcripts/passages.py
+msgid "This passage no longer exists. Reload the transcript."
+msgstr "Diese Passage gibt es nicht mehr. Lade das Transkript neu."
+
+#: transcripts/passages.py
+msgid "Cannot update every file: check the passage timestamps."
+msgstr ""
+"Nicht alle Dateien lassen sich ändern: Prüfe die Zeitangaben der Passage."
+
+#: transcripts/passages.py
+msgid "Cannot update this WebVTT passage: check its timestamps and formatting."
+msgstr ""
+"Diese WebVTT-Passage lässt sich nicht ändern: Prüfe ihre Zeitangaben und "
+"ihre Formatierung."
+
+#: transcripts/passages.py
+msgid "Enter passage text (at most 100,000 characters)."
+msgstr "Gib den Text der Passage ein (höchstens 100.000 Zeichen)."
+
 #: transcripts/regeneration.py
 msgid "Reload and confirm replacement of the current transcript first."
 msgstr "Lade neu und bestätige zuerst das Ersetzen des aktuellen Transkripts."
+
+#: transcripts/versions.py
+msgid "Previous version exceeds the 10 MiB artifact or 30 MiB total limit."
+msgstr ""
+"Die vorherige Version ist größer als 10 MiB je Datei oder 30 MiB insgesamt."
+
+#: transcripts/versions.py
+msgid "The current transcript files could not be backed up."
+msgstr "Die jetzigen Transkriptdateien konnten nicht gesichert werden."
+
+#: transcripts/versions.py
+msgid "The previous version exceeds the 42 MiB backup limit."
+msgstr ""
+"Die vorherige Version ist größer als die 42 MiB, die eine Sicherung haben "
+"darf."
+
+#: transcripts/versions.py
+msgid "No previous version is available."
+msgstr "Es gibt keine vorherige Version."
+
+#: transcripts/versions.py
+msgid "The previous version could not be read."
+msgstr "Die vorherige Version konnte nicht gelesen werden."
 
 #: views/audio.py
 #, python-format
@@ -3771,6 +3844,10 @@ msgstr "Vorherige Transkriptfassung wiederhergestellt."
 #: views/transcript.py
 msgid "Reload the transcript and try again."
 msgstr "Lade das Transkript neu und versuche es noch einmal."
+
+#: views/transcript.py
+msgid "Choose an episode contributor."
+msgstr "Wähle eine mitwirkende Person der Episode."
 
 #: views/transcript.py
 msgid "Search transcript files"

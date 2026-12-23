@@ -74,11 +74,11 @@ def default_content_blocks() -> list[ContentBlockDefinition]:
 
 def homepage_content_blocks() -> list[ContentBlockDefinition]:
     """Return the stable built-in HomePage.body block schema."""
-    return [
-        ("paragraph", blocks.RichTextBlock()),
-        ("image", CastImageChooserBlock(template="cast/image/image.html")),
-        ("gallery", GalleryBlock(ImageChooserBlock())),
-    ]
+    paragraph, image = blocks.RichTextBlock(), CastImageChooserBlock(template="cast/image/image.html")
+    # Not as arguments: a migration would record them and rebuild the table for a label.
+    paragraph.label = paragraph.meta.label = _("Paragraph")
+    image.label = image.meta.label = _("Image")
+    return [("paragraph", paragraph), ("image", image), ("gallery", GalleryBlock(ImageChooserBlock()))]
 
 
 def _setting_value() -> Any:

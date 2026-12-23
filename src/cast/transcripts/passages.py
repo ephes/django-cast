@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError
 from django.utils.html import strip_tags
+from django.utils.translation import gettext_lazy as _
 
 from cast.file_replacement import StagedFileReplacementGroup
 
@@ -49,7 +50,7 @@ def get_passages(transcript: Transcript, *, vtt_content: str | None = None) -> l
                 rows.append(current)
             elif payload:
                 if current is None:
-                    raise ValidationError("This WebVTT passage has no supported timestamp.")
+                    raise ValidationError(_("This WebVTT passage has no supported timestamp."))
                 voice = webvtt.VOICE_OPENING_RE.search(line)
                 if voice:
                     current["speaker"] = parsing.clean_speaker_label(voice.group("label"))
@@ -58,7 +59,7 @@ def get_passages(transcript: Transcript, *, vtt_content: str | None = None) -> l
                 ).strip()
     starts = [row["start_ms"] for row in rows]
     if len(starts) != len(set(starts)):
-        raise ValidationError("Passages have ambiguous start times. Replace the file and reload.")
+        raise ValidationError(_("Passages have ambiguous start times. Replace the file and reload."))
     return sorted(rows, key=lambda row: row["start_ms"])
 
 
@@ -67,7 +68,7 @@ def change_speaker(transcript: Transcript, start_ms: int, speaker: str) -> None:
     services.validate_editor_artifacts(transcript)
     vtt_content = services.read_editor_webvtt(transcript)
     if start_ms not in {row["start_ms"] for row in get_passages(transcript, vtt_content=vtt_content)}:
-        raise ValidationError("This passage no longer exists. Reload the transcript.")
+        raise ValidationError(_("This passage no longer exists. Reload the transcript."))
     services.validate_speaker_destination_times(transcript, {start_ms}, vtt_content=vtt_content)
     expected = services.artifact_state(transcript)
     replacements = StagedFileReplacementGroup()
@@ -113,7 +114,7 @@ def validate_text_destination(transcript: Transcript, start_ms: int, text: str) 
                 ]
             )
             if starts.count(start_ms) != 1:
-                raise ValidationError("Cannot update every file: check the passage timestamps.")
+                raise ValidationError(_("Cannot update every file: check the passage timestamps."))
     if transcript.vtt:
         cues: list[list[str]] = []
         current: list[str] | None = None
@@ -128,7 +129,7 @@ def validate_text_destination(transcript: Transcript, start_ms: int, text: str) 
             else:
                 current = None
         if len(cues) != 1 or webvtt.set_cue_text(cues[0], text) is None:
-            raise ValidationError("Cannot update this WebVTT passage: check its timestamps and formatting.")
+            raise ValidationError(_("Cannot update this WebVTT passage: check its timestamps and formatting."))
 
 
 def correct_text(transcript: Transcript, start_ms: int, text: str) -> str:
@@ -141,10 +142,10 @@ def correct_text(transcript: Transcript, start_ms: int, text: str) -> str:
 
     text = " ".join(text.split())
     if not text or len(text) > 100_000:
-        raise ValidationError("Enter passage text (at most 100,000 characters).")
+        raise ValidationError(_("Enter passage text (at most 100,000 characters)."))
     rows = get_passages(transcript)
     if start_ms not in {row["start_ms"] for row in rows}:
-        raise ValidationError("This passage no longer exists. Reload the transcript.")
+        raise ValidationError(_("This passage no longer exists. Reload the transcript."))
     validate_text_destination(transcript, start_ms, text)
     data = transcript.corrections_data
     if not corrections._has_current_correction_data(data, transcript.mapping_fingerprint(), for_edit=True):

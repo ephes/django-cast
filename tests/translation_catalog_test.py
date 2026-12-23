@@ -12,7 +12,7 @@ from django.utils import translation
 
 from cast.devdata import create_transcript
 from cast.forms import AudioForm
-from cast.models import Contributor, Episode, EpisodeContributor
+from cast.models import Contributor, Episode, EpisodeContributor, HomePage
 
 LOCALE_DIR = Path(__file__).parents[1] / "src" / "cast" / "locale"
 GERMAN = LOCALE_DIR / "de" / "LC_MESSAGES"
@@ -27,9 +27,11 @@ def read_po_translations(path: Path, untranslated: set[str] | None = None) -> di
 
     def flush() -> None:
         msgid = current.get("msgid")
-        if fuzzy or not msgid:
+        if not msgid:
             return
-        if "msgid_plural" in current:
+        if fuzzy:
+            pass  # msgfmt leaves it out
+        elif "msgid_plural" in current:
             forms = {int(key[7:-1]): value for key, value in current.items() if key.startswith("msgstr[")}
             if all(forms.values()):
                 entries.update({(msgid, index): value for index, value in forms.items()})
@@ -156,11 +158,13 @@ def test_german_editor_forms_have_german_labels():
         episode_form = Episode.get_edit_handler().get_form_class()
         labels = {name: str(field.label) for name, field in episode_form.base_fields.items()}
         body = [str(block.label) for block in Episode.body.field.stream_block.child_blocks.values()]
+        start_page = [str(block.label) for block in HomePage.body.field.stream_block.child_blocks.values()]
         audio_labels = {name: str(field.label) for name, field in AudioForm.base_fields.items()}
 
     assert labels["podcast_audio"] == "Podcast-Audio"
     assert labels["visible_date"] == "Datum"
     assert labels["body"] == "Inhalt"
     assert body == ["Übersicht", "Details"]
+    assert start_page == ["Text", "Bild", "Galerie"]
     assert audio_labels["title"] == "Titel"
     assert audio_labels["chaptermarks"] == "Kapitelmarken"

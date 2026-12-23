@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
 from django.utils import timezone
+from django.utils.translation import gettext_lazy as _
 
 from cast.file_replacement import StagedFileReplacementGroup
 
@@ -53,12 +54,12 @@ def bundle(transcript: Transcript) -> bytes:
                         content.extend(chunk)
                         if len(content) > limit:
                             raise ValidationError(
-                                "Previous version exceeds the 10 MiB artifact or 30 MiB total limit."
+                                _("Previous version exceeds the 10 MiB artifact or 30 MiB total limit.")
                             )
             except FileNotFoundError:
                 continue  # Only positively missing files may be omitted from recovery.
             except OSError as error:
-                raise ValidationError("The current transcript files could not be backed up.") from error
+                raise ValidationError(_("The current transcript files could not be backed up.")) from error
             total += len(content)
             files[name] = {
                 "name": field.name.rsplit("/", 1)[-1],
@@ -76,7 +77,7 @@ def bundle(transcript: Transcript) -> bytes:
         default=str,
     ).encode()
     if len(payload) > MAX_VERSION_JSON_BYTES:
-        raise ValidationError("The previous version exceeds the 42 MiB backup limit.")
+        raise ValidationError(_("The previous version exceeds the 42 MiB backup limit."))
     return payload
 
 
@@ -188,14 +189,14 @@ def _validate_previous(data: Any) -> None:
 
 def read_previous(transcript: Transcript) -> dict[str, Any]:
     if not transcript.previous_version:
-        raise ValidationError("No previous version is available.")
+        raise ValidationError(_("No previous version is available."))
     try:
         with transcript.previous_version.open("rb") as file:
             data = parsing.load_json_artifact(file, max_bytes=MAX_VERSION_JSON_BYTES)
         _validate_previous(data)
         return data
     except (OSError, ValueError, KeyError, TypeError, ValidationError, parsing.TranscriptArtifactError) as error:
-        raise ValidationError("The previous version could not be read.") from error
+        raise ValidationError(_("The previous version could not be read.")) from error
 
 
 def restore(transcript: Transcript) -> None:

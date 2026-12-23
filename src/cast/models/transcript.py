@@ -708,9 +708,9 @@ class TranscriptSpeakerMapping(models.Model):
         has_contributor = self.contributor_id is not None
         has_display_name = bool(self.display_name)
         if has_contributor and has_display_name:
-            raise ValidationError("Choose either a contributor or a display name, not both.")
+            raise ValidationError(_("Choose either a contributor or a display name, not both."))
         if self.review_state == self.ReviewState.APPROVED and not (has_contributor or has_display_name):
-            raise ValidationError("Approved speaker mappings need a contributor or display name.")
+            raise ValidationError(_("Approved speaker mappings need a contributor or display name."))
 
     def is_current_for_fingerprint(self, fingerprint: str) -> bool:
         return (

@@ -662,7 +662,9 @@ def code_block_source_too_long(source: object) -> bool:
 
 
 def code_block_source_too_long_message() -> str:
-    return f"Code blocks are limited to {settings.CAST_CODE_BLOCK_MAX_SOURCE_LENGTH} characters."
+    return str(
+        _("Code blocks are limited to %(limit)s characters.") % {"limit": settings.CAST_CODE_BLOCK_MAX_SOURCE_LENGTH}
+    )
 
 
 def _plain_code_html(source: str) -> str:

@@ -43,12 +43,14 @@ class VoxhelmSettings(BaseSiteSetting):
         verbose_name=_("API token"),
     )
     model: models.CharField = models.CharField(
+        _("model"),
         blank=True,
         default="",
         max_length=128,
         help_text=_('Optional Voxhelm model preference. Leave blank to use the default "auto".'),
     )
     language: models.CharField = models.CharField(
+        _("language"),
         blank=True,
         default="",
         max_length=32,
