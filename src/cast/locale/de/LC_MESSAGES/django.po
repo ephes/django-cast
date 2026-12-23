@@ -1562,7 +1562,7 @@ msgstr "Startseite"
 msgid "home pages"
 msgstr "Startseiten"
 
-#: models/snippets.py
+#: models/snippets.py models/theme.py
 msgid "name"
 msgstr "Name"
 
@@ -1600,6 +1600,10 @@ msgstr ""
 "Das Aussehen dieser Website. Jeder Blog kann ein eigenes haben. Für ein "
 "eigenes Theme lege im Template-Verzeichnis den Ordner cast/<name-des-"
 "themes>/ mit allen nötigen Templates an."
+
+#: models/theme.py
+msgid "template base directory"
+msgstr "Theme der Website"
 
 #: models/transcript.py
 msgid "JSON for the web player. Upload Podlove JSON here, not DOTe or WebVTT."

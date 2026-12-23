@@ -246,6 +246,7 @@ class TemplateBaseDirectory(BaseSiteSetting):
     # registry is ready - Wagtail 8 loads models from wagtailcore_tags at
     # import time, so initializing template engines during model import fails.
     name: models.CharField = models.CharField(
+        _("name"),
         choices=get_template_base_dir_choices,
         max_length=128,
         default=TemplateName.BOOTSTRAP4,
@@ -257,3 +258,6 @@ class TemplateBaseDirectory(BaseSiteSetting):
             "required templates in there."
         ),
     )
+
+    class Meta:
+        verbose_name = _("template base directory")
