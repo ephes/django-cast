@@ -209,6 +209,18 @@ def _current_raw_speaker_labels(transcript: Any) -> set[str]:
     return {label for speaker_label in speaker_labels if (label := clean_speaker_label(speaker_label))}
 
 
+def _raw_labels_for_one_off_names(transcript: Any, rows: list[Any]) -> set[str]:
+    """Return the raw labels that one-off names in ``rows`` must not repeat.
+
+    Reading them opens every public transcript file, on remote storage a request
+    each. Names of contributors are never compared with raw labels, so without a
+    one-off name there is nothing to read.
+    """
+    if any(row.contributor_id is None and clean_speaker_label(row.display_name) for row in rows):
+        return _current_raw_speaker_labels(transcript)
+    return set()
+
+
 def _public_contributor_ids(episodes: list[Any]) -> set[int]:
     contributor_ids = set()
     for episode in episodes:
@@ -226,7 +238,8 @@ def public_one_off_speaker_labels_for_transcript(transcript: Any, *, episode: An
 def _one_off_speaker_labels_for_episodes(transcript: Any, episodes: list[Any] | None) -> set[str]:
     if not episodes:
         return set()
-    return _one_off_speaker_labels(_current_raw_speaker_labels(transcript), _current_mapping_rows(transcript))
+    rows = _current_mapping_rows(transcript)
+    return _one_off_speaker_labels(_raw_labels_for_one_off_names(transcript, rows), rows)
 
 
 def _one_off_speaker_labels(raw_speaker_labels: set[str], rows: list[Any]) -> set[str]:
@@ -244,9 +257,8 @@ def public_speaker_mapping_for_transcript(transcript: Any, *, episode: Any | Non
     episodes = _public_episode_contexts_for_transcript(transcript, episode=episode)
     if not episodes:
         return {}
-    return _speaker_mapping(
-        _public_contributor_ids(episodes), _current_raw_speaker_labels(transcript), _current_mapping_rows(transcript)
-    )
+    rows = _current_mapping_rows(transcript)
+    return _speaker_mapping(_public_contributor_ids(episodes), _raw_labels_for_one_off_names(transcript, rows), rows)
 
 
 def _speaker_mapping(contributor_ids: set[int], raw_speaker_labels: set[str], rows: list[Any]) -> dict[str, str]:

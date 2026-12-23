@@ -562,7 +562,11 @@ connected to any live episode yet, public transcript endpoints expose no
 speaker labels. The stored transcript files are not rewritten by this mapping
 or sanitization step. One-off display names cannot duplicate a raw transcript
 speaker label; this keeps an approved one-off name from accidentally allowing an
-unmapped anonymous label with the same text.
+unmapped anonymous label with the same text. The comparison reads all stored
+Podlove, DOTe and WebVTT files, so it runs only for transcripts that have an
+approved one-off name; other public transcript output opens just the file it shows.
+A transcript stored without a ``source_fingerprint`` is the exception: its files
+are hashed for every output until its artifacts are saved again.
 When no episode is specified, the allowed contributor names and one-off names
 are collected using the same set of live, unrestricted episodes for the audio.
 
