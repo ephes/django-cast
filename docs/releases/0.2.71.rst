@@ -270,7 +270,7 @@ Fixes
   internal links, view restrictions and the theme are looked up once per page. With
   1,000 posts, 100 episodes and the Bootstrap 5 theme, an episode takes 26 instead of
   39 queries, a post with 14 images 26 instead of 59, a list 27 instead of 38 and a
-  podcast feed 27 instead of 275.
+  podcast feed 25 instead of 275.
 - Blogs, podcasts and episodes with umlauts or other Unicode letters in their slug
   work. Wagtail allows such slugs, but the addresses of the feeds, the feed page, the
   transcript page and the Twitter player did not: a single episode with an umlaut in
