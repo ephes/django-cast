@@ -3,7 +3,10 @@ from typing import Any
 
 from django.urls import include, path
 
-from . import feeds
+from . import (
+    converters,  # noqa: F401  registers cast_page_slug
+    feeds,
+)
 from .models import Blog
 from .site_lookup import unrestricted_page_required
 from .views import meta
@@ -50,37 +53,44 @@ urlpatterns: list[Any] = [
     # HTML transcripts
     path("transcripts/html/<int:transcript_pk>/", html_transcript, name="html-transcript-no-post"),
     path("transcripts/html/<int:transcript_pk>/<int:post_pk>/", view=html_transcript, name="html-transcript"),
-    path("<slug:blog_slug>/<slug:episode_slug>/transcript/", view=episode_transcript, name="episode-transcript"),
+    path(
+        "<cast_page_slug:blog_slug>/<cast_page_slug:episode_slug>/transcript/",
+        view=episode_transcript,
+        name="episode-transcript",
+    ),
     # Newsletter signup, double opt-in confirmation and one-click unsubscribe
-    # Wagtail allows Unicode slugs, which Django's slug converter does not match.
-    path("newsletter/subscribe/<str:slug>/", view=newsletter_subscribe, name="newsletter-subscribe"),
+    path("newsletter/subscribe/<cast_page_slug:slug>/", view=newsletter_subscribe, name="newsletter-subscribe"),
     path("newsletter/confirm/<str:token>/", view=newsletter_confirm, name="newsletter-confirm"),
     path("newsletter/unsubscribe/<str:token>/", view=newsletter_unsubscribe, name="newsletter-unsubscribe"),
     # Feed detail page
-    path("<slug:slug>/feed/", view=feed_detail, name="feed_detail"),
+    path("<cast_page_slug:slug>/feed/", view=feed_detail, name="feed_detail"),
     # Feeds
     path(
-        "<slug:slug>/feed/rss.xml",
+        "<cast_page_slug:slug>/feed/rss.xml",
         view=cached_public_feed(feeds.LatestEntriesFeed),
         name="latest_entries_feed",
     ),
     path(
-        "<slug:slug>/feed/atom.xml",
+        "<cast_page_slug:slug>/feed/atom.xml",
         view=cached_public_feed(feeds.LatestEntriesAtomFeed),
         name="latest_entries_atom_feed",
     ),
     path(
-        "<slug:slug>/feed/podcast/<audio_format>/rss.xml",
+        "<cast_page_slug:slug>/feed/podcast/<audio_format>/rss.xml",
         view=cached_public_feed(feeds.RssPodcastFeed),
         name="podcast_feed_rss",
     ),
     path(
-        "<slug:slug>/feed/podcast/<audio_format>/atom.xml",
+        "<cast_page_slug:slug>/feed/podcast/<audio_format>/atom.xml",
         view=cached_public_feed(feeds.AtomPodcastFeed),
         name="podcast_feed_atom",
     ),
     # Meta views like twitter player cards etc
-    path("<slug:blog_slug>/<slug:episode_slug>/twitter-player/", view=meta.twitter_player, name="twitter-player"),
+    path(
+        "<cast_page_slug:blog_slug>/<cast_page_slug:episode_slug>/twitter-player/",
+        view=meta.twitter_player,
+        name="twitter-player",
+    ),
     # Store selected theme in session
     path("select-theme/", view=select_theme, name="select-theme"),
     # Styleguide preview (guarded by CAST_ENABLE_DEV_TOOLS / CAST_ENABLE_STYLEGUIDE)

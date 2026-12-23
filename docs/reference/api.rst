@@ -629,7 +629,8 @@ Request fields:
 - ``parent`` (required): ``{"id": <page id>}`` — must be a ``Blog`` or
   ``Podcast`` the caller may add to.
 - ``title`` (required): page title.
-- ``slug`` (optional): URL slug; auto-derived from ``title`` if omitted.
+- ``slug`` (optional): URL slug; auto-derived from ``title`` if omitted. Unicode
+  letters are allowed unless ``WAGTAIL_ALLOW_UNICODE_SLUGS`` is ``False``.
 - ``seo_title`` (optional): Wagtail Promote-tab title used for search and social previews.
 - ``search_description`` (optional): Wagtail Promote-tab description used for search and social previews.
 - ``visible_date`` (optional): ISO 8601 datetime string.

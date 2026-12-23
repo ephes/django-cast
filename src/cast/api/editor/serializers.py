@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.conf import settings
 from rest_framework import serializers
 from rest_framework.exceptions import ErrorDetail
 
@@ -35,6 +36,13 @@ def validate_body_inputs(attrs: dict[str, Any], *, require_overview: bool) -> di
     return attrs
 
 
+class PageSlugField(serializers.SlugField):
+    """The slugs Wagtail's page form accepts: Unicode unless ``WAGTAIL_ALLOW_UNICODE_SLUGS`` is off."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(allow_unicode=getattr(settings, "WAGTAIL_ALLOW_UNICODE_SLUGS", True), **kwargs)
+
+
 class ParentSerializer(serializers.Serializer):
     id = serializers.IntegerField(read_only=True)
     title = serializers.CharField(read_only=True)
@@ -53,13 +61,14 @@ class CoverImageSerializer(serializers.Serializer):
 
 class PostLookupSerializer(serializers.Serializer):
     parent = serializers.IntegerField(min_value=1)
-    slug = serializers.SlugField()
+    # Pages can keep a Unicode slug from before the setting was turned off.
+    slug = serializers.SlugField(allow_unicode=True)
 
 
 class PostCreateSerializer(serializers.Serializer):
     parent = ParentRefSerializer()
     title = serializers.CharField(max_length=PAGE_TEXT_MAX_LENGTH)
-    slug = serializers.SlugField(required=False, max_length=PAGE_TEXT_MAX_LENGTH)
+    slug = PageSlugField(required=False, max_length=PAGE_TEXT_MAX_LENGTH)
     seo_title = serializers.CharField(required=False, allow_blank=True, default="", max_length=PAGE_TEXT_MAX_LENGTH)
     search_description = serializers.CharField(required=False, allow_blank=True, default="")
     visible_date = serializers.DateTimeField(required=False)
@@ -81,7 +90,7 @@ class PostUpdateSerializer(serializers.Serializer):
     base_revision_id = serializers.IntegerField(required=False)
     require_unpublished = serializers.BooleanField(required=False, default=False)
     title = serializers.CharField(required=False, max_length=PAGE_TEXT_MAX_LENGTH)
-    slug = serializers.SlugField(required=False, max_length=PAGE_TEXT_MAX_LENGTH)
+    slug = PageSlugField(required=False, max_length=PAGE_TEXT_MAX_LENGTH)
     seo_title = serializers.CharField(required=False, allow_blank=True, max_length=PAGE_TEXT_MAX_LENGTH)
     search_description = serializers.CharField(required=False, allow_blank=True)
     visible_date = serializers.DateTimeField(required=False)

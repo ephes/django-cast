@@ -78,6 +78,9 @@ its configured default site. Both URLs return 404 if multiple live episodes
 below that blog share the requested slug. Use distinct slugs across branches
 under the same blog when publishing episodes addressed by these URLs.
 
+Slugs may contain every letter Wagtail allows, for example umlauts. This also
+holds for the feeds of a blog or podcast with such a slug.
+
 Cover Image
 -----------
 

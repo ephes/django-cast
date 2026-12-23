@@ -390,6 +390,7 @@ Code Organization
     ├── teaser.py                   # Plain-text post teaser for social meta
     ├── robots.py                   # X-Robots-Tag for noindex blogs
     ├── site_lookup.py              # Site-specific page lookups, public feed links
+    ├── converters.py               # URL path converter for page slugs
     ├── migrations/                 # Database migrations
     │
     │   # Content and publishing

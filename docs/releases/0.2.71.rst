@@ -245,6 +245,14 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Blogs, podcasts, posts and episodes with umlauts or other Unicode letters in their
+  slug work. Wagtail allows such slugs, but the addresses of the feeds, the feed page,
+  the transcript page and the Twitter player did not: a single episode with an umlaut
+  in its slug made its page, the episode list and every feed of the podcast a server
+  error. All existing addresses stay the same. The editor API accepts and finds such
+  slugs, too; for new slugs it follows ``WAGTAIL_ALLOW_UNICODE_SLUGS`` like Wagtail's
+  page editor.
+
 - A ``HomePage`` with an image or a gallery in its body no longer answers with a
   server error, neither on the site nor in the editor's preview, and a home page
   with a saved gallery opens in the editor again. The image, gallery, audio and
