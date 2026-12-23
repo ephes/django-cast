@@ -214,6 +214,9 @@ Features
   confirmation page with their times as proof of consent. After the confirmation, the
   page asks a voluntary "Why did you sign up?". Unsubscribing deletes all of it.
   The subscriber's details in the admin show both.
+- New setting ``CAST_AUDIO_PLAYER_COMPACT_ON_PHONES``: the bar of the custom player
+  fits on narrow phones, also with episodes longer than an hour. Off by default,
+  so existing sites look as before (:doc:`/reference/settings`).
 - New settings ``CAST_NEWSLETTER_MAILER``, ``CAST_NEWSLETTER_TASK_BACKEND``,
   ``CAST_NEWSLETTER_PENDING_DAYS``, ``CAST_NEWSLETTER_SIGNUP_RATE_LIMIT`` and
   ``CAST_NEWSLETTER_SIGNUP_RATE_WINDOW``, the ``newsletter_cleanup`` management
@@ -598,12 +601,20 @@ Fixes
   texts, the public contributor roles, the blog filter and the newsletter), and
   the compiled ``django.mo`` is committed and included in the wheel and the
   sdist. Wagtail admin users who chose German see German labels where the
-  catalog has them; the remaining admin and model strings stay English. The
+  catalog has them (see the next entry). The
   blog filter labels (search, date, categories, tags, date facets, ordering)
   and the texts of the ``plain`` filter form are now translatable, the
   ``bootstrap4`` theme sets ``<html lang>`` from the active language instead of
   ``en``, and the chapter mark validation messages are translatable (they were
   f-strings inside ``gettext``).
+- The Wagtail editor of a German site is German throughout: labels and help texts
+  of pages, contributors, categories, audio, video and transcripts, the blocks of
+  the body, the audio and video choosers and their messages. Fields without a
+  translatable name got one, so migration ``0104_translatable_field_names`` is
+  needed; it changes nothing in the database. The public pages are unchanged.
+  The help text of the body now says where the overview and the detail section are
+  shown, and an empty chooser says that there are no files yet instead of
+  complaining about an empty search.
 - ``itunes:explicit`` in podcast feeds is always ``yes``, ``no`` or ``clean``.
   The feed wrote the choice label, so with a translated catalog a German
   request would have produced ``ja``, ``nein`` or ``sauber``, which podcast

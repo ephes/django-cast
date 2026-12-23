@@ -125,7 +125,7 @@ AUDIO_CHOOSER_MODAL_ONLOAD_HANDLERS = {
                 var field = title.closest('li');
                 if (!field.hasClass('error')) {
                     field.addClass('error');
-                    title.after('<p class="error-message"><span>This field is required.</span></p>');
+                    title.after($('<p class="error-message"></p>').append($('<span></span>').text(jsonData.error_required)));
                 }
                 return false;
             }

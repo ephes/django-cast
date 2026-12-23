@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any, TypeAlias
 
 from django.utils.module_loading import import_string
+from django.utils.translation import gettext_lazy as _
 from wagtail import blocks
 from wagtail.embeds.blocks import EmbedBlock
 from wagtail.images.blocks import ImageChooserBlock
@@ -20,6 +21,7 @@ from cast.blocks import (
 
 POST_BODY_BLOCKS_SETTING = "CAST_POST_BODY_BLOCKS"
 POST_BODY_SECTIONS = frozenset({"overview", "detail"})
+POST_BODY_SECTION_LABELS = {"overview": _("Overview"), "detail": _("Detail")}
 DEFAULT_CONTENT_BLOCK_NAMES = (
     "paragraph",
     "code",
@@ -39,6 +41,8 @@ class ContentBlock(blocks.StreamBlock):
 
     def __init__(self, *, section: str, **kwargs: Any) -> None:
         self.section = section
+        # Not part of deconstruct(), so a label never needs a migration.
+        kwargs.setdefault("label", POST_BODY_SECTION_LABELS.get(section))
         super().__init__(default_content_blocks() + configured_content_blocks(section), **kwargs)
 
     def deconstruct(self) -> tuple[str, list[Any], dict[str, str]]:
@@ -58,13 +62,13 @@ class ContentBlock(blocks.StreamBlock):
 def default_content_blocks() -> list[ContentBlockDefinition]:
     """Return fresh instances of django-cast's built-in Post.body blocks."""
     return [
-        ("paragraph", blocks.RichTextBlock()),
-        ("code", CodeBlock(icon="code")),
-        ("image", CastImageChooserBlock(template="cast/image/image.html")),
-        ("gallery", GalleryBlockWithLayout()),
-        ("embed", EmbedBlock()),
-        ("video", VideoChooserBlock(template="cast/video/video.html", icon="media")),
-        ("audio", AudioChooserBlock(template="cast/audio/audio.html", icon="media")),
+        ("paragraph", blocks.RichTextBlock(label=_("Paragraph"))),
+        ("code", CodeBlock(icon="code", label=_("Code"))),
+        ("image", CastImageChooserBlock(template="cast/image/image.html", label=_("Image"))),
+        ("gallery", GalleryBlockWithLayout(label=_("Gallery with Layout"))),
+        ("embed", EmbedBlock(label=_("Embed"))),
+        ("video", VideoChooserBlock(template="cast/video/video.html", icon="media", label=_("Video"))),
+        ("audio", AudioChooserBlock(template="cast/audio/audio.html", icon="media", label=_("Audio"))),
     ]
 
 

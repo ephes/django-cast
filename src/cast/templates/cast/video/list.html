@@ -45,7 +45,7 @@
           {% endif %}
         </td>
         <td>{{ video.type }}</td>
-        <td><div class="human-readable-date" title="{{ video.created|date:"d M Y H:i" }}">{{ video.created|timesince }} ago</div></td>
+        <td><div class="human-readable-date" title="{{ video.created|date:"d M Y H:i" }}">{% blocktrans with time_period=video.created|timesince %}{{ time_period }} ago{% endblocktrans %}</div></td>
       </tr>
     {% endfor %}
   </tbody>

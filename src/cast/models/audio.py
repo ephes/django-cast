@@ -79,10 +79,11 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
 
     # Null once the account is deleted: the media stays and nobody owns it.
     user = models.ForeignKey(get_user_model(), on_delete=models.SET_NULL, null=True, blank=True)
-    duration = models.DurationField(null=True, blank=True)
-    title = models.CharField(max_length=255, null=True, blank=True)
-    subtitle = models.CharField(max_length=512, null=True, blank=True)
+    duration = models.DurationField(_("duration"), null=True, blank=True)
+    title = models.CharField(_("title"), max_length=255, null=True, blank=True)
+    subtitle = models.CharField(_("subtitle"), max_length=512, null=True, blank=True)
     transcript_diarization_mode = models.CharField(
+        _("transcript diarization mode"),
         max_length=16,
         choices=TranscriptDiarizationMode.choices,
         default=TranscriptDiarizationMode.INHERIT,
@@ -94,10 +95,10 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
         ),
     )
 
-    m4a = models.FileField(upload_to="cast_audio/", null=True, blank=True)
-    mp3 = models.FileField(upload_to="cast_audio/", null=True, blank=True)
-    oga = models.FileField(upload_to="cast_audio/", null=True, blank=True)
-    opus = models.FileField(upload_to="cast_audio/", null=True, blank=True)
+    m4a = models.FileField("M4A", upload_to="cast_audio/", null=True, blank=True)
+    mp3 = models.FileField("MP3", upload_to="cast_audio/", null=True, blank=True)
+    oga = models.FileField("OGA", upload_to="cast_audio/", null=True, blank=True)
+    opus = models.FileField("Opus", upload_to="cast_audio/", null=True, blank=True)
 
     data = models.JSONField("Metadata", blank=True, default=dict)
 

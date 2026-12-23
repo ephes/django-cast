@@ -14,6 +14,17 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: blocks.py templates/cast/bootstrap4/styleguide/sections.html
+#: templates/cast/plain/styleguide/sections.html
+#: templates/cast/styleguide/layout.html
+#: templates/cast/vue/styleguide/sections.html
+msgid "Gallery"
+msgstr "Galerie"
+
+#: blocks.py newsletter/content.py post_body_blocks.py
+msgid "Image"
+msgstr "Bild"
+
 #: blocks.py
 msgid "Caption"
 msgstr "Bildunterschrift"
@@ -24,12 +35,36 @@ msgstr ""
 "Optionaler Klartext, bis zu 250 Zeichen. Keine Formatierung oder Links."
 
 #: blocks.py
+msgid "Layout"
+msgstr "Darstellung"
+
+#: blocks.py
 msgid "Web Component with Modal"
-msgstr ""
+msgstr "Web-Komponente mit Großansicht"
 
 #: blocks.py
 msgid "HTMX based layout"
-msgstr ""
+msgstr "Darstellung mit HTMX"
+
+#: blocks.py post_body_blocks.py
+msgid "Gallery with Layout"
+msgstr "Galerie mit Darstellung"
+
+#: blocks.py models/newsletter.py
+msgid "Language"
+msgstr "Sprache"
+
+#: blocks.py
+msgid "The language of the code block"
+msgstr "Die Programmiersprache des Codes"
+
+#: blocks.py
+msgid "Source"
+msgstr "Quelltext"
+
+#: blocks.py
+msgid "The source code of the block"
+msgstr "Der Quelltext, der angezeigt wird"
 
 #: blog_index.py
 msgid "Page is not “last”, nor can it be converted to an int."
@@ -186,11 +221,12 @@ msgid "Category"
 msgstr "Kategorie"
 
 #: filters.py templates/cast/audio/chooser_chooser.html
+#: templates/cast/audio/index.html
 #: templates/cast/bootstrap4/blog_list_of_posts.html
 #: templates/cast/bootstrap4/styleguide/sections.html
 #: templates/cast/plain/_filter_form.html
 #: templates/cast/transcript/chooser_chooser.html
-#: templates/cast/video/chooser_chooser.html
+#: templates/cast/video/chooser_chooser.html templates/cast/video/index.html
 #: templates/cast/vue/styleguide/sections.html
 msgid "Search"
 msgstr "Suche"
@@ -199,7 +235,7 @@ msgstr "Suche"
 msgid "Categories"
 msgstr "Kategorien"
 
-#: filters.py
+#: filters.py wagtail_hooks.py
 msgid "Tags"
 msgstr "Schlagwörter"
 
@@ -223,48 +259,54 @@ msgstr "Ungültige Zeile für Kapitelmarken: %(line)s"
 
 #: forms.py
 msgid "Chapter input exceeds 1000 chapters or 262144 characters"
-msgstr ""
+msgstr "Mehr als 1000 Kapitel oder 262144 Zeichen"
 
 #: forms.py
 msgid "Duplicate chapter start"
-msgstr ""
+msgstr "Zwei Kapitel beginnen zur selben Zeit"
+
+#: forms.py
+msgid "Chaptermarks"
+msgstr "Kapitelmarken"
 
 #: forms.py
 msgid "Upload at least one transcript file."
-msgstr ""
+msgstr "Lade mindestens eine Transkriptdatei hoch."
 
 #: forms.py
 msgid "This is a DOTe file. Upload it in the DOTe Transcript field."
-msgstr ""
+msgstr "Das ist eine DOTe-Datei. Lade sie im Feld „DOTe-Transkript“ hoch."
 
 #: forms.py
 msgid "Podlove transcript must include a top-level 'transcripts' key."
 msgstr ""
+"Dem Podlove-Transkript fehlt auf oberster Ebene der Schlüssel „transcripts“."
 
 #: forms.py
 msgid "Podlove transcript 'transcripts' must be a list."
-msgstr ""
+msgstr "„transcripts“ muss im Podlove-Transkript eine Liste sein."
 
 #: forms.py
 msgid "This is a Podlove file. Upload it in the Podlove Transcript field."
 msgstr ""
+"Das ist eine Podlove-Datei. Lade sie im Feld „Podlove-Transkript“ hoch."
 
 #: forms.py
 msgid "DOTe transcript must include a top-level 'lines' key."
-msgstr ""
+msgstr "Dem DOTe-Transkript fehlt auf oberster Ebene der Schlüssel „lines“."
 
 #: forms.py
 msgid "DOTe transcript 'lines' must be a list."
-msgstr ""
+msgstr "„lines“ muss im DOTe-Transkript eine Liste sein."
 
 #: forms.py
 msgid "DOTe transcript lines must be objects."
-msgstr ""
+msgstr "Die Zeilen eines DOTe-Transkripts müssen Objekte sein."
 
 #: forms.py
 #, python-format
 msgid "DOTe transcript lines must include keys: %(keys)s."
-msgstr ""
+msgstr "Die Zeilen eines DOTe-Transkripts brauchen die Schlüssel: %(keys)s."
 
 #: forms.py
 #, python-format
@@ -272,60 +314,63 @@ msgid ""
 "DOTe transcript %(key)s values must use the HH:MM:SS,mmm format, got "
 "%(value)s."
 msgstr ""
+"Werte für %(key)s müssen im DOTe-Transkript die Form HH:MM:SS,mmm haben, "
+"nicht %(value)s."
 
 #: forms.py
 #, python-format
 msgid "This is a JSON file. Upload it in the %(field)s field."
-msgstr ""
+msgstr "Das ist eine JSON-Datei. Lade sie im Feld „%(field)s“ hoch."
 
 #: forms.py
 msgid "WebVTT transcripts must start with the WEBVTT header."
-msgstr ""
+msgstr "WebVTT-Transkripte müssen mit der Zeile WEBVTT beginnen."
 
 #: forms.py
 msgid "This is a WebVTT file. Upload it in the WebVTT Transcript field."
-msgstr ""
+msgstr "Das ist eine WebVTT-Datei. Lade sie im Feld „WebVTT-Transkript“ hoch."
 
 #: forms.py
 #, python-format
 msgid ""
 "%(field)s transcript exceeds the %(limit)s MiB limit for stored transcript "
 "JSON."
-msgstr ""
+msgstr "Das %(field)s-Transkript ist größer als die erlaubten %(limit)s MiB."
 
 #: forms.py
 #, python-format
 msgid "%(field)s transcript must be UTF-8 JSON without a byte order mark."
-msgstr ""
+msgstr "Das %(field)s-Transkript muss JSON in UTF-8 ohne Byte Order Mark sein."
 
 #: forms.py
 #, python-format
 msgid "%(field)s transcript is not valid JSON."
-msgstr ""
+msgstr "Das %(field)s-Transkript ist kein gültiges JSON."
 
 #: forms.py
 msgid "No name yet"
 msgstr "Noch kein Name"
 
-#: forms.py models/pages.py
+#: forms.py models/contributors.py models/pages.py
 msgid "Contributor"
-msgstr ""
+msgstr "Mitwirkende Person"
 
 #: forms.py
 msgid "Name for this transcript only"
-msgstr ""
+msgstr "Name nur für dieses Transkript"
 
 #: forms.py
 msgid "Select a valid contributor."
-msgstr ""
+msgstr "Wähle eine gültige Person."
 
 #: forms.py
 msgid "Use either a contributor or a display name."
-msgstr ""
+msgstr "Wähle entweder eine Person oder gib einen Namen ein, nicht beides."
 
 #: forms.py
 msgid "Use a display name that does not match a raw transcript speaker label."
 msgstr ""
+"Wähle einen anderen Namen: Dieser ist eine Sprecherkennung des Transkripts."
 
 #: forms.py
 msgid "As suggested"
@@ -341,16 +386,18 @@ msgstr "Entscheidung"
 
 #: forms.py
 msgid "Save pending reference"
-msgstr ""
+msgstr "Als offene Stimmprobe speichern"
 
 #: forms.py
 msgid "Create approved reference"
-msgstr ""
+msgstr "Freigegebene Stimmprobe anlegen"
 
 #: forms.py
 msgid ""
 "Creating an approved voice reference requires confirmed contributor consent."
 msgstr ""
+"Für eine freigegebene Stimmprobe muss die Einwilligung der Person bestätigt "
+"sein."
 
 #: forms.py templates/cast/transcript/_glossary_occurrence.html
 msgid "Approve"
@@ -369,7 +416,7 @@ msgstr "Episode"
 
 #: forms.py
 msgid "Please enter a search term"
-msgstr ""
+msgstr "Bitte einen Suchbegriff eingeben"
 
 #: forms.py templates/cast/styleguide/layout.html
 msgid "Theme"
@@ -384,35 +431,38 @@ msgstr ""
 msgid ""
 "Transcript file is too large. The maximum allowed size is %(max_size)s bytes."
 msgstr ""
+"Die Transkriptdatei ist zu groß. Erlaubt sind höchstens %(max_size)s Bytes."
 
 #: media_validation.py
 #, python-format
 msgid "%(label)s files must use one of these extensions: %(extensions)s."
-msgstr ""
+msgstr "%(label)s: Die Datei muss eine dieser Endungen haben: %(extensions)s."
 
 #: media_validation.py
 #, python-format
 msgid ""
 "%(label)s file is too large. The maximum allowed size is %(max_size)s bytes."
 msgstr ""
+"%(label)s: Die Datei ist zu groß. Erlaubt sind höchstens %(max_size)s Bytes."
 
 #: media_validation.py
 #, python-format
 msgid "%(label)s file has unsupported content type %(content_type)s."
 msgstr ""
+"%(label)s: Der Inhaltstyp %(content_type)s der Datei wird nicht unterstützt."
 
 #: media_validation.py
 #, python-format
 msgid "%(label)s file does not look like a supported media container."
-msgstr ""
+msgstr "%(label)s: Die Datei hat kein unterstütztes Format."
 
 #: models/audio.py
 msgid "Inherit"
-msgstr ""
+msgstr "Wie in den Einstellungen"
 
 #: models/audio.py
 msgid "Enabled"
-msgstr ""
+msgstr "Eingeschaltet"
 
 #: models/audio.py models/contributors.py
 #: templates/cast/bootstrap4/styleguide/sections.html
@@ -422,6 +472,22 @@ msgid "Disabled"
 msgstr "Deaktiviert"
 
 #: models/audio.py
+msgid "duration"
+msgstr "Dauer"
+
+#: models/audio.py models/contributors.py models/video.py
+msgid "title"
+msgstr "Titel"
+
+#: models/audio.py models/index_pages.py
+msgid "subtitle"
+msgstr "Untertitel"
+
+#: models/audio.py
+msgid "transcript diarization mode"
+msgstr "Sprecher im Transkript unterscheiden"
+
+#: models/audio.py
 msgid ""
 "Controls speaker diarization for transcript generation and public speaker-"
 "label display for this audio. Disabling keeps transcript text and "
@@ -429,10 +495,15 @@ msgid ""
 "will not request speaker diarization. This audio transcript may be shared by "
 "multiple episodes."
 msgstr ""
+"Legt fest, ob beim Erzeugen des Transkripts Stimmen unterschieden werden und "
+"ob die Website Sprechernamen zeigt. Ausgeschaltet bleiben Text und "
+"Zeitangaben erhalten, gespeicherte Sprechernamen werden nicht mehr gezeigt, "
+"und neue Transkripte unterscheiden keine Stimmen. Mehrere Episoden können "
+"dasselbe Transkript verwenden."
 
 #: models/audio.py models/pages.py models/video.py
 msgid "tags"
-msgstr ""
+msgstr "Schlagwörter"
 
 #: models/audio.py
 msgid "Start time of chaptermark"
@@ -448,48 +519,78 @@ msgstr "Gast"
 
 #: models/contributors.py
 msgid "Source range bounds must be finite numbers."
-msgstr ""
+msgstr "Anfang und Ende des Ausschnitts müssen Zahlen sein."
 
 #: models/contributors.py
 msgid "Source range bounds must be finite and nonnegative."
-msgstr ""
+msgstr "Anfang und Ende des Ausschnitts dürfen nicht negativ sein."
 
 #: models/contributors.py
 msgid "Source range bounds exceed the supported precision."
-msgstr ""
+msgstr "Anfang und Ende des Ausschnitts haben zu viele Stellen."
 
 #: models/contributors.py
 msgid "The source range start time must be before its end time."
-msgstr ""
+msgstr "Der Ausschnitt muss vor seinem Ende beginnen."
 
 #: models/contributors.py
 msgid "The source range must not exceed the source audio duration."
-msgstr ""
+msgstr "Der Ausschnitt darf nicht länger sein als das Audio."
+
+#: models/contributors.py
+msgid "display name"
+msgstr "Name"
 
 #: models/contributors.py
 msgid "The public contributor name."
-msgstr ""
+msgstr "Der Name, der öffentlich gezeigt wird."
+
+#: models/contributors.py models/snippets.py
+msgid "slug"
+msgstr "Kurzname"
 
 #: models/contributors.py
 msgid "Stable identifier for this contributor."
-msgstr ""
+msgstr "Eindeutige Kennung dieser Person, zum Beispiel in Adressen."
+
+#: models/contributors.py
+msgid "visible"
+msgstr "sichtbar"
 
 #: models/contributors.py
 msgid ""
 "Globally hide this contributor from public episode pages and podcast feeds."
 msgstr ""
+"Ausgeschaltet erscheint die Person weder auf Episodenseiten noch in Podcast-"
+"Feeds."
+
+#: models/contributors.py
+msgid "default role"
+msgstr "übliche Rolle"
 
 #: models/contributors.py
 msgid "Default role to use when this contributor is added to an episode."
-msgstr ""
+msgstr "Die Rolle, mit der diese Person zu einer Episode hinzugefügt wird."
+
+#: models/contributors.py
+msgid "avatar"
+msgstr "Bild"
 
 #: models/contributors.py
 msgid "Optional public contributor avatar."
-msgstr ""
+msgstr "Öffentliches Bild der Person, falls gewünscht."
+
+#: models/contributors.py
+msgid "short bio"
+msgstr "Kurzporträt"
 
 #: models/contributors.py
 msgid "Optional short public biography."
-msgstr ""
+msgstr "Kurzer öffentlicher Text über die Person, falls gewünscht."
+
+#: models/contributors.py
+msgid "transcript variants"
+msgstr "Schreibweisen im Transkript"
 
 #: models/contributors.py
 msgid ""
@@ -498,52 +599,63 @@ msgid ""
 "or \"John => Jon\". A line without \"=>\" is replaced by the display name. "
 "Variants apply only to transcripts of episodes that credit this contributor."
 msgstr ""
+"Nicht öffentlich. Falsche Schreibweisen dieses Namens aus der "
+"Spracherkennung, eine je Zeile, in der Form „falsch => richtig“, zum "
+"Beispiel „John Gould => Jon Gould“ oder „John => Jon“. Eine Zeile ohne „=>“ "
+"wird durch den Namen der Person ersetzt. Das gilt nur für Transkripte von "
+"Episoden, in denen diese Person mitwirkt."
 
 #: models/contributors.py
 msgid "Link"
-msgstr ""
+msgstr "Link"
 
 #: models/contributors.py
 msgid "Links"
-msgstr ""
+msgstr "Links"
 
 #: models/contributors.py
 msgid "Voice sample"
-msgstr ""
+msgstr "Stimmprobe"
 
 #: models/contributors.py
 msgid "Voice samples (private)"
-msgstr ""
+msgstr "Stimmproben (nicht öffentlich)"
 
 #: models/contributors.py
 msgid "Transcript glossary (private)"
-msgstr ""
+msgstr "Glossar für Transkripte (nicht öffentlich)"
+
+#: models/contributors.py models/pages.py wagtail_hooks.py
+msgid "Contributors"
+msgstr "Mitwirkende"
 
 #: models/contributors.py
 #, python-format
 msgid "Line %(number)s: use \"=>\" only once."
-msgstr ""
+msgstr "Zeile %(number)s: „=>“ darf nur einmal vorkommen."
 
 #: models/contributors.py
 #, python-format
 msgid "Line %(number)s: the variant needs letters or digits."
 msgstr ""
+"Zeile %(number)s: Die falsche Schreibweise braucht Buchstaben oder Ziffern."
 
 #: models/contributors.py
 #, python-format
 msgid "Line %(number)s: the replacement needs letters or digits."
-msgstr ""
+msgstr "Zeile %(number)s: Der Ersatz braucht Buchstaben oder Ziffern."
 
 #: models/contributors.py
 #, python-format
 msgid "Line %(number)s: \"%(variant)s\" is the same as its replacement."
-msgstr ""
+msgstr "Zeile %(number)s: „%(variant)s“ ist dasselbe wie der Ersatz."
 
 #: models/contributors.py
 #, python-format
 msgid ""
 "Line %(number)s: \"%(variant)s\" is already listed with another replacement."
 msgstr ""
+"Zeile %(number)s: Für „%(variant)s“ gibt es schon einen anderen Ersatz."
 
 #: models/contributors.py models/newsletter.py
 msgid "Pending"
@@ -551,86 +663,128 @@ msgstr "Ausstehend"
 
 #: models/contributors.py
 msgid "Approved"
-msgstr ""
+msgstr "Freigegeben"
 
 #: models/contributors.py
 msgid "Rejected"
-msgstr ""
+msgstr "Abgelehnt"
 
 #: models/contributors.py
 msgid "Optional internal label for this reference."
-msgstr ""
+msgstr "Eigene Bezeichnung dieser Stimmprobe, falls gewünscht."
+
+#: models/contributors.py
+msgid "source audio"
+msgstr "Audio des Ausschnitts"
 
 #: models/contributors.py
 msgid ""
 "Audio the source range points into. Required for source-range references."
-msgstr ""
+msgstr "Das Audio, aus dem der Ausschnitt stammt. Für Ausschnitte nötig."
+
+#: models/contributors.py
+msgid "source episode"
+msgstr "Episode des Ausschnitts"
 
 #: models/contributors.py
 msgid ""
 "Optional episode this reference was captured from, for editorial context."
-msgstr ""
+msgstr "Die Episode, aus der die Stimmprobe stammt, falls gewünscht."
+
+#: models/contributors.py
+msgid "clip"
+msgstr "Aufnahme"
 
 #: models/contributors.py
 msgid ""
 "Uploaded clean solo clip. Use protected storage; do not expose publicly."
 msgstr ""
+"Saubere Aufnahme nur dieser Stimme. Braucht einen geschützten Speicher und "
+"darf nicht öffentlich sein."
+
+#: models/contributors.py
+msgid "start seconds"
+msgstr "Anfang in Sekunden"
+
+#: models/contributors.py
+msgid "end seconds"
+msgstr "Ende in Sekunden"
+
+#: models/contributors.py
+msgid "status"
+msgstr "Status"
 
 #: models/contributors.py
 msgid "References start as pending and must be approved before Voxhelm use."
 msgstr ""
+"Stimmproben sind zuerst offen und müssen freigegeben werden, bevor Voxhelm "
+"sie verwendet."
+
+#: models/contributors.py
+msgid "consent confirmed"
+msgstr "Einwilligung bestätigt"
 
 #: models/contributors.py
 msgid ""
 "Confirms the contributor consented to voice-reference use. Required to "
 "approve."
 msgstr ""
+"Bestätigt, dass die Person der Verwendung ihrer Stimme zugestimmt hat. Für "
+"die Freigabe nötig."
+
+#: models/contributors.py
+msgid "allow for hidden contributor"
+msgstr "auch für verborgene Person erlaubt"
 
 #: models/contributors.py
 msgid ""
 "Allow known-speaker use for public transcripts even if the contributor is "
 "hidden."
 msgstr ""
+"Die Stimme darf in öffentlichen Transkripten erkannt werden, auch wenn die "
+"Person verborgen ist."
+
+#: models/contributors.py models/transcript_glossary.py
+msgid "notes"
+msgstr "Notizen"
 
 #: models/contributors.py
 msgid "Optional reviewer notes."
-msgstr ""
+msgstr "Notizen zur Prüfung, falls gewünscht."
 
 #: models/contributors.py
 msgid "Contributor voice reference"
-msgstr ""
+msgstr "Stimmprobe"
 
 #: models/contributors.py
 msgid "Contributor voice references"
-msgstr ""
+msgstr "Stimmproben"
 
 #: models/contributors.py
 msgid "source range"
-msgstr ""
-
-#: models/contributors.py
-msgid "clip"
-msgstr ""
+msgstr "Ausschnitt"
 
 #: models/contributors.py
 msgid "Provide either an uploaded clip or a source range, not both."
 msgstr ""
+"Lade entweder eine Aufnahme hoch oder gib einen Ausschnitt an, nicht beides."
 
 #: models/contributors.py
 msgid "Provide either an uploaded clip or a source range."
-msgstr ""
+msgstr "Lade eine Aufnahme hoch oder gib einen Ausschnitt an."
 
 #: models/contributors.py
 msgid "A source range needs both a start and an end time."
-msgstr ""
+msgstr "Ein Ausschnitt braucht Anfang und Ende."
 
 #: models/contributors.py
 msgid "A source range needs source audio."
-msgstr ""
+msgstr "Ein Ausschnitt braucht ein Audio."
 
 #: models/contributors.py
 msgid "Approving a voice reference requires confirmed consent."
 msgstr ""
+"Für die Freigabe einer Stimmprobe muss die Einwilligung bestätigt sein."
 
 #: models/contributors.py
 msgid "Website"
@@ -660,40 +814,56 @@ msgid "YouTube"
 msgstr "YouTube"
 
 #: models/contributors.py
+msgid "service"
+msgstr "Dienst"
+
+#: models/contributors.py
+msgid "url"
+msgstr "Adresse"
+
+#: models/contributors.py
 msgid "Contributor link"
-msgstr ""
+msgstr "Link der Person"
 
 #: models/contributors.py
 msgid "Contributor links"
-msgstr ""
+msgstr "Links der Person"
 
 #: models/contributors.py
 msgid ""
 "This link is used by episode assignments for another contributor. Remove "
 "those assignments before reassigning it."
 msgstr ""
+"Dieser Link wird in Episoden für eine andere Person verwendet. Entferne ihn "
+"dort, bevor du ihn einer anderen Person zuordnest."
+
+#: models/contributors.py
+msgid "role"
+msgstr "Rolle"
 
 #: models/contributors.py
 msgid "Optional contributor link to use for this episode and feed item."
-msgstr ""
+msgstr "Link der Person für diese Episode und den Feed, falls gewünscht."
 
 #: models/contributors.py
 msgid "Episode contributor"
-msgstr ""
+msgstr "Mitwirkende Person der Episode"
 
 #: models/contributors.py
 msgid "Episode contributors"
-msgstr ""
+msgstr "Mitwirkende der Episode"
 
 #: models/contributors.py
 msgid "The selected link must belong to the selected contributor."
-msgstr ""
+msgstr "Der gewählte Link gehört nicht zur gewählten Person."
 
 #: models/contributors.py
 msgid ""
 "A voice sample or its audio file changed since you opened this page. Check "
 "its time range, then approve it again."
 msgstr ""
+"Eine Stimmprobe oder ihre Audiodatei wurde geändert, seit du diese Seite "
+"geöffnet hast. Prüfe den Ausschnitt und gib sie dann noch einmal frei."
 
 #: models/contributors.py
 msgid "an episode you cannot edit"
@@ -710,19 +880,19 @@ msgstr ""
 
 #: models/index_pages.py
 msgid "Podcast this season belongs to."
-msgstr ""
+msgstr "Der Podcast, zu dem diese Staffel gehört."
 
 #: models/index_pages.py
 msgid "Positive season number used in podcast feeds."
-msgstr ""
+msgstr "Nummer der Staffel in Podcast-Feeds, ab 1."
 
 #: models/index_pages.py
 msgid "Optional season name for Podcasting 2.0 feeds."
-msgstr ""
+msgstr "Name der Staffel in Podcasting-2.0-Feeds, falls gewünscht."
 
 #: models/index_pages.py
 msgid "Podcast"
-msgstr ""
+msgstr "Podcast"
 
 #: models/index_pages.py
 #, python-format
@@ -730,8 +900,16 @@ msgid "Season %(number)s"
 msgstr "Staffel %(number)s"
 
 #: models/index_pages.py
+msgid "author"
+msgstr "Autor"
+
+#: models/index_pages.py
 msgid "Freeform text that will be used in the feed."
-msgstr ""
+msgstr "Der Name, der im Feed als Autor steht, in beliebiger Form."
+
+#: models/index_pages.py
+msgid "email"
+msgstr "E-Mail"
 
 #: models/index_pages.py
 msgid "comments_enabled"
@@ -742,8 +920,16 @@ msgid "Whether comments are enabled for this blog."
 msgstr "Ob Kommentare für diesen Blog aktiviert sind."
 
 #: models/index_pages.py models/pages.py
+msgid "cover image"
+msgstr "Titelbild"
+
+#: models/index_pages.py models/pages.py
 msgid "An optional cover image."
-msgstr ""
+msgstr "Ein Titelbild, falls gewünscht."
+
+#: models/index_pages.py models/pages.py
+msgid "cover alt text"
+msgstr "Alternativtext des Titelbilds"
 
 #: models/index_pages.py
 msgid ""
@@ -755,18 +941,23 @@ msgstr ""
 "zusätzlich ein Robots-Meta-Tag ausgeben."
 
 #: models/index_pages.py
+msgid "template base dir"
+msgstr "Theme"
+
+#: models/index_pages.py
 msgid ""
 "The theme to use for this blog implemented as a template base directory. If "
 "not set, the template base directory will be determined by a site setting."
 msgstr ""
-
-#: models/index_pages.py
-msgid "subtitle"
-msgstr ""
+"Das Aussehen dieses Blogs. Ohne Auswahl gilt die Einstellung der Website."
 
 #: models/index_pages.py
 msgid "The page subtitle as you'd like it to be seen by the public"
-msgstr ""
+msgstr "Der Untertitel, wie ihn alle sehen sollen"
+
+#: models/index_pages.py
+msgid "description"
+msgstr "Beschreibung"
 
 #: models/index_pages.py models/pages.py
 msgid "Cover Image"
@@ -777,23 +968,31 @@ msgid ""
 "The cover image for this post. It will be used in the feed, in the twitter "
 "card and maybe on the blog index page."
 msgstr ""
+"Das Titelbild erscheint im Feed, in der Linkvorschau und je nach Theme in "
+"der Übersicht."
 
 #: models/index_pages.py
 msgid ""
 "Enter a JSON object mapping category names to lists of subcategory names."
 msgstr ""
+"Gib ein JSON-Objekt ein, das jeder Kategorie eine Liste von Unterkategorien "
+"zuordnet."
 
 #: models/index_pages.py
 msgid "Episodic"
-msgstr ""
+msgstr "Einzelne Episoden, die neueste zuerst"
 
 #: models/index_pages.py
 msgid "Serial"
-msgstr ""
+msgstr "Fortlaufend, die älteste zuerst"
+
+#: models/index_pages.py
+msgid "itunes artwork"
+msgstr "Podcast-Cover"
 
 #: models/index_pages.py
 msgid "itunes_categories"
-msgstr "iTunes-Kategorien"
+msgstr "Kategorien bei Apple Podcasts"
 
 #: models/index_pages.py
 msgid ""
@@ -801,16 +1000,22 @@ msgid ""
 "from this list https://validator.w3.org/feed/docs/error/"
 "InvalidItunesCategory.html"
 msgstr ""
+"Kategorien für Apple Podcasts als JSON, zum Beispiel {\"Technology\": []}. "
+"Jede Kategorie hat eine Liste von Unterkategorien. Die erlaubten Namen "
+"stehen unter https://validator.w3.org/feed/docs/error/"
+"InvalidItunesCategory.html"
 
-#: models/index_pages.py
+#: models/index_pages.py models/pages.py
 msgid "keywords"
-msgstr ""
+msgstr "Stichwörter"
 
 #: models/index_pages.py
 msgid ""
 "A comma-delimited list of up to 12 words for iTunes\n"
 "            searches. Perhaps include misspellings of the title."
 msgstr ""
+"Bis zu zwölf Stichwörter für die Suche bei iTunes, durch Kommas getrennt, "
+"zum Beispiel auch falsche Schreibweisen des Titels."
 
 #: models/index_pages.py models/pages.py
 msgid "yes"
@@ -824,9 +1029,9 @@ msgstr "nein"
 msgid "clean"
 msgstr "sauber"
 
-#: models/index_pages.py
+#: models/index_pages.py models/pages.py
 msgid "explicit"
-msgstr "explizit"
+msgstr "nicht jugendfrei"
 
 #: models/index_pages.py models/pages.py
 msgid "Choose clean to mark the content as clean in podcast feeds."
@@ -836,45 +1041,63 @@ msgstr ""
 
 #: models/index_pages.py
 msgid "iTunes type"
-msgstr ""
+msgstr "Reihenfolge bei Apple Podcasts"
 
 #: models/index_pages.py
 msgid ""
 "Optional Apple Podcasts channel ordering type. Leave blank to omit the feed "
 "tag."
 msgstr ""
+"Wie Apple Podcasts die Episoden ordnet. Ohne Auswahl steht dazu nichts im "
+"Feed."
+
+#: models/index_pages.py
+msgid "automatic episode numbering enabled"
+msgstr "Episoden automatisch nummerieren"
 
 #: models/index_pages.py
 msgid ""
 "Assign the next podcast-scoped number to blank full episodes on their first "
 "publish."
 msgstr ""
+"Vollständige Episoden ohne Nummer bekommen beim ersten Veröffentlichen die "
+"nächste Nummer dieses Podcasts."
+
+#: models/index_pages.py
+msgid "contributor order"
+msgstr "Reihenfolge der Mitwirkenden"
 
 #: models/index_pages.py
 msgid "Guests, then hosts"
-msgstr ""
+msgstr "Erst Gäste, dann Hosts"
 
 #: models/index_pages.py
 msgid "Hosts, then guests"
-msgstr ""
+msgstr "Erst Hosts, dann Gäste"
 
 #: models/index_pages.py
 msgid ""
 "Default contributor order for new episodes. Existing episode credits keep "
 "their order."
 msgstr ""
+"Übliche Reihenfolge für neue Episoden. Bei vorhandenen Episoden ändert sich "
+"nichts."
+
+#: models/index_pages.py
+msgid "next episode number"
+msgstr "nächste Episodennummer"
 
 #: models/index_pages.py
 msgid "Next number to try when automatic episode numbering is enabled."
-msgstr ""
+msgstr "Mit dieser Nummer geht die automatische Nummerierung weiter."
 
 #: models/index_pages.py
 msgid "The image that will be used in the podcast feed as the iTunes artwork."
-msgstr ""
+msgstr "Das Bild, das Podcast-Apps als Cover zeigen. Es steht im Podcast-Feed."
 
 #: models/index_pages.py
 msgid "Podcast Settings"
-msgstr ""
+msgstr "Podcast-Einstellungen"
 
 #: models/newsletter.py
 msgid "The sender must be a single line."
@@ -967,10 +1190,6 @@ msgstr ""
 #: models/newsletter.py
 msgid "Enter a language code like “de” or “en”."
 msgstr "Gib einen Sprachcode wie „de“ oder „en“ ein."
-
-#: models/newsletter.py
-msgid "Language"
-msgstr "Sprache"
 
 #: models/newsletter.py
 msgid ""
@@ -1132,56 +1351,115 @@ msgstr ""
 "veröffentlichen, lege im Bereich Status einen Zeitplan fest."
 
 #: models/pages.py
-msgid "The visible date of the post which is used for sorting."
+msgid ""
+"The overview is shown in the list and on the page itself, the detail section "
+"only on the page itself."
 msgstr ""
+"Die Übersicht erscheint in der Liste und auf der Seite selbst, die Details "
+"nur auf der Seite selbst."
+
+#: models/pages.py
+msgid "post"
+msgstr "Beitrag"
+
+#: models/pages.py
+msgid "posts"
+msgstr "Beiträge"
+
+#: models/pages.py
+msgid "visible date"
+msgstr "Datum"
+
+#: models/pages.py
+msgid "The visible date of the post which is used for sorting."
+msgstr "Das Datum, das angezeigt wird; auch danach wird sortiert."
+
+#: models/pages.py
+msgid "comments enabled"
+msgstr "Kommentare aktiviert"
 
 #: models/pages.py
 msgid "Whether comments are enabled for this post."
 msgstr "Ob Kommentare für diesen Beitrag aktiviert sind."
 
 #: models/pages.py
+msgid "categories"
+msgstr "Kategorien"
+
+#: models/pages.py
+msgid "body"
+msgstr "Inhalt"
+
+#: models/pages.py
 msgid "Full"
-msgstr ""
+msgstr "Vollständige Episode"
 
 #: models/pages.py
 msgid "Trailer"
-msgstr ""
+msgstr "Trailer"
 
 #: models/pages.py
 msgid "Bonus"
-msgstr ""
+msgstr "Bonus"
+
+#: models/pages.py
+msgid "podcast audio"
+msgstr "Podcast-Audio"
 
 #: models/pages.py
 msgid ""
 "The audio file for this episode -if this is not set, the episode will not be "
 "included in the feed."
 msgstr ""
+"Die Audiodatei dieser Episode. Ohne sie kommt die Episode nicht in den Feed."
 
 #: models/pages.py
 msgid ""
 "A comma-delimited-list of up to 12 words for iTunes\n"
 "            searches. Perhaps include misspellings of the title."
 msgstr ""
+"Bis zu zwölf Stichwörter für die Suche bei iTunes, durch Kommas getrennt, "
+"zum Beispiel auch falsche Schreibweisen des Titels."
+
+#: models/pages.py
+msgid "block"
+msgstr "In Apple Podcasts sperren"
 
 #: models/pages.py
 msgid ""
-"Check to block this episode from iTunes because <br />its content might "
-"cause the entire show to be <br />removed from iTunes."
+"Check to block this episode from iTunes because its content might cause the "
+"entire show to be removed from iTunes."
 msgstr ""
+"Die Episode erscheint dann nicht in Apple Podcasts, zum Beispiel weil wegen "
+"ihres Inhalts der ganze Podcast dort entfernt werden könnte."
+
+#: models/pages.py
+msgid "episode number"
+msgstr "Episodennummer"
 
 #: models/pages.py
 msgid "Optional positive episode number used as podcast publishing metadata."
-msgstr ""
+msgstr "Nummer der Episode in Podcast-Apps, ab 1, falls gewünscht."
+
+#: models/pages.py
+msgid "episode type"
+msgstr "Art der Episode"
 
 #: models/pages.py
 msgid ""
 "Optional podcast episode type. Leave blank to omit the feed tag; blank is "
 "equivalent to full."
 msgstr ""
+"Vollständige Episode, Trailer oder Bonus. Ohne Auswahl gilt sie als "
+"vollständige Episode."
+
+#: models/pages.py
+msgid "season"
+msgstr "Staffel"
 
 #: models/pages.py
 msgid "Optional podcast season. It must belong to this episode's podcast."
-msgstr ""
+msgstr "Staffel dieses Podcasts, falls gewünscht."
 
 #: models/pages.py
 msgid "External GUID"
@@ -1196,10 +1474,6 @@ msgstr ""
 "Nur für Episoden, die von einem anderen Podcast-Hoster umgezogen sind: die "
 "genaue GUID aus dem alten Feed. Podcast-Apps laden eine Episode erneut, wenn "
 "sich ihre GUID ändert. Bei neuen Episoden leer lassen."
-
-#: models/pages.py wagtail_hooks.py
-msgid "Contributors"
-msgstr ""
 
 #: models/pages.py
 msgid ""
@@ -1227,13 +1501,15 @@ msgstr "Transkript"
 
 #: models/pages.py
 msgid "Podcast publishing metadata"
-msgstr ""
+msgstr "Angaben für Podcast-Apps"
 
 #: models/pages.py
 msgid ""
 "Podcast clients identify feed items by GUID. Episode numbers, types, and "
 "seasons are publishing metadata only."
 msgstr ""
+"Podcast-Apps erkennen Episoden an der GUID. Nummer, Art und Staffel sind nur "
+"zusätzliche Angaben."
 
 #: models/pages.py
 msgid ""
@@ -1249,11 +1525,49 @@ msgstr "Eine andere Episode dieses Podcasts hat diese GUID bereits."
 
 #: models/pages.py
 msgid "The selected season must belong to this episode's podcast."
-msgstr ""
+msgstr "Die gewählte Staffel gehört nicht zum Podcast dieser Episode."
+
+#: models/pages.py
+msgid "Redirect to another page"
+msgstr "Zu einer anderen Seite weiterleiten"
+
+#: models/pages.py
+msgid ""
+"Make this page an alias for another page, redirecting to it with a non "
+"permanent redirect."
+msgstr "Wer diese Seite öffnet, landet auf der gewählten Seite."
+
+#: models/pages.py
+msgid "home page"
+msgstr "Startseite"
+
+#: models/pages.py
+msgid "home pages"
+msgstr "Startseiten"
+
+#: models/snippets.py
+msgid "name"
+msgstr "Name"
+
+#: models/snippets.py
+msgid "The name for this category"
+msgstr "Der Name dieser Kategorie"
+
+#: models/snippets.py
+msgid "A slug to identify posts by this category"
+msgstr "Kurzname der Kategorie, zum Beispiel in Adressen"
+
+#: models/snippets.py
+msgid "Post Category"
+msgstr "Kategorie"
+
+#: models/snippets.py
+msgid "Post Categories"
+msgstr "Kategorien"
 
 #: models/theme.py
 msgid "Bootstrap 4"
-msgstr ""
+msgstr "Bootstrap 4"
 
 #: models/theme.py
 msgid "Just HTML"
@@ -1266,24 +1580,67 @@ msgid ""
 "custom theme, you have to create a new directory in your template directory "
 "named cast/<your-theme-name>/ and put all required templates in there."
 msgstr ""
+"Das Aussehen dieser Website. Jeder Blog kann ein eigenes haben. Für ein "
+"eigenes Theme lege im Template-Verzeichnis den Ordner cast/<name-des-"
+"themes>/ mit allen nötigen Templates an."
+
+#: models/transcript.py
+msgid "Podlove Transcript"
+msgstr "Podlove-Transkript"
+
+#: models/transcript.py
+msgid "JSON for the web player. Upload Podlove JSON here, not DOTe or WebVTT."
+msgstr ""
+"JSON für den Player auf der Website. Hier gehört Podlove-JSON hin, nicht "
+"DOTe oder WebVTT."
+
+#: models/transcript.py
+msgid "WebVTT Transcript"
+msgstr "WebVTT-Transkript"
+
+#: models/transcript.py
+msgid "WebVTT for podcast apps. Starts with WEBVTT."
+msgstr "WebVTT für Podcast-Apps. Beginnt mit WEBVTT."
+
+#: models/transcript.py
+msgid "DOTe Transcript"
+msgstr "DOTe-Transkript"
+
+#: models/transcript.py
+msgid ""
+"DOTe JSON for podcast apps and the plain-text transcript. Contains lines "
+"with timestamps."
+msgstr ""
+"DOTe-JSON für Podcast-Apps und das Transkript als Text. Enthält Zeilen mit "
+"Zeitangaben."
 
 #: models/transcript_generation.py
 msgid "Running"
-msgstr ""
+msgstr "Läuft"
 
 #: models/transcript_generation.py
 msgid "Succeeded"
-msgstr ""
+msgstr "Fertig"
 
 #: models/transcript_glossary.py
 msgid "Podcast whose transcripts use this term."
-msgstr ""
+msgstr "Der Podcast, dessen Transkripte diesen Begriff verwenden."
+
+#: models/transcript_glossary.py
+msgid "term"
+msgstr "Begriff"
 
 #: models/transcript_glossary.py
 msgid ""
 "The correct spelling, for example \"Gunicorn\". Unique per podcast, ignoring "
 "case."
 msgstr ""
+"Die richtige Schreibweise, zum Beispiel „Gunicorn“. Je Podcast nur einmal, "
+"Groß- und Kleinschreibung zählt nicht."
+
+#: models/transcript_glossary.py
+msgid "variants"
+msgstr "Falsche Schreibweisen"
 
 #: models/transcript_glossary.py
 msgid ""
@@ -1292,46 +1649,50 @@ msgid ""
 "this podcast's transcripts, so list only phrases that are always wrong. "
 "Common words of the transcript language are refused."
 msgstr ""
+"Falsche Schreibweisen aus der Spracherkennung, eine je Zeile, zum Beispiel "
+"„Gunacorn“. Jede wird in den Transkripten dieses Podcasts automatisch durch "
+"den Begriff ersetzt; trage deshalb nur ein, was immer falsch ist. Häufige "
+"Wörter der Transkriptsprache werden abgelehnt."
 
 #: models/transcript_glossary.py
 msgid "Internal notes, never shown publicly."
-msgstr ""
+msgstr "Eigene Notizen, nie öffentlich."
 
 #: models/transcript_glossary.py
 msgid "Transcript glossary term"
-msgstr ""
+msgstr "Glossarbegriff"
 
 #: models/transcript_glossary.py
 msgid "Transcript glossary terms"
-msgstr ""
+msgstr "Glossarbegriffe"
 
 #: models/transcript_glossary.py
 msgid "This podcast already has this term."
-msgstr ""
+msgstr "Diesen Begriff gibt es in diesem Podcast schon."
 
 #: models/transcript_glossary.py
 msgid "Variants"
-msgstr ""
+msgstr "Falsche Schreibweisen"
 
 #: models/transcript_glossary.py
 #, python-format
 msgid "\"%(term)s\" is a variant of the term \"%(other)s\"."
-msgstr ""
+msgstr "„%(term)s“ ist eine falsche Schreibweise des Begriffs „%(other)s“."
 
 #: models/transcript_glossary.py
 #, python-format
 msgid "\"%(variant)s\" is the term itself."
-msgstr ""
+msgstr "„%(variant)s“ ist der Begriff selbst."
 
 #: models/transcript_glossary.py
 #, python-format
 msgid "\"%(variant)s\" is the term \"%(other)s\"."
-msgstr ""
+msgstr "„%(variant)s“ ist der Begriff „%(other)s“."
 
 #: models/transcript_glossary.py
 #, python-format
 msgid "\"%(variant)s\" is already a variant of \"%(other)s\"."
-msgstr ""
+msgstr "„%(variant)s“ ist schon eine falsche Schreibweise von „%(other)s“."
 
 #: models/transcript_glossary.py
 #, python-format
@@ -1340,25 +1701,42 @@ msgid ""
 "(%(language)s) and would be replaced everywhere. Leave it to the transcript "
 "review."
 msgstr ""
+"„%(variant)s“ ist in der Transkriptsprache dieses Podcasts (%(language)s) "
+"ein häufiges Wort und würde überall ersetzt. Entscheide das bei der Prüfung "
+"des Transkripts."
+
+#: models/video.py
+msgid "original"
+msgstr "Videodatei"
+
+#: models/video.py
+msgid "poster"
+msgstr "Vorschaubild"
+
+#: models/video.py
+msgid "poster seconds"
+msgstr "Zeitpunkt des Vorschaubilds in Sekunden"
 
 #: models/voxhelm_settings.py
 msgid ""
 "Bearer token used for Voxhelm job submission and artifact access. The API "
 "base URL comes from the CAST_VOXHELM_API_BASE deployment setting."
 msgstr ""
+"Zugangsschlüssel (Bearer-Token) für Aufträge und Ergebnisse von Voxhelm. Die "
+"Adresse der API kommt aus der Einstellung CAST_VOXHELM_API_BASE."
 
 #: models/voxhelm_settings.py
 msgid "API token"
-msgstr ""
+msgstr "API-Token"
 
 #: models/voxhelm_settings.py
 msgid ""
 "Optional Voxhelm model preference. Leave blank to use the default \"auto\"."
-msgstr ""
+msgstr "Gewünschtes Modell von Voxhelm. Leer gilt „auto“."
 
 #: models/voxhelm_settings.py
 msgid "Optional language hint sent to Voxhelm jobs."
-msgstr ""
+msgstr "Hinweis auf die Sprache für Voxhelm, falls gewünscht."
 
 #: models/voxhelm_settings.py
 msgid ""
@@ -1366,10 +1744,13 @@ msgid ""
 "request Voxhelm speaker diarization for this site. Disable to explicitly "
 "turn it off for this site."
 msgstr ""
+"Ohne Auswahl gelten die Django-Einstellungen oder Umgebungsvariablen. "
+"Eingeschaltet unterscheidet Voxhelm für diese Website Stimmen, ausgeschaltet "
+"nicht."
 
 #: models/voxhelm_settings.py
 msgid "Speaker diarization"
-msgstr ""
+msgstr "Stimmen unterscheiden"
 
 #: models/voxhelm_settings.py
 msgid ""
@@ -1378,45 +1759,56 @@ msgid ""
 "diarization runs. Returned speaker identities remain reviewable suggestions "
 "and are not shown publicly until approved."
 msgstr ""
+"Ohne Auswahl gelten die Django-Einstellungen oder Umgebungsvariablen. "
+"Eingeschaltet werden freigegebene Stimmproben mitgeschickt, damit bekannte "
+"Stimmen erkannt werden. Die erkannten Namen sind Vorschläge und erst nach "
+"der Freigabe öffentlich."
 
 #: models/voxhelm_settings.py
 msgid "Known-speaker recognition"
-msgstr ""
+msgstr "Bekannte Stimmen erkennen"
 
 #: models/voxhelm_settings.py
 msgid "Voxhelm settings"
-msgstr ""
+msgstr "Voxhelm-Einstellungen"
 
 #: models/voxhelm_settings.py
 msgid "The Voxhelm settings changed. Reload settings before saving."
 msgstr ""
+"Die Voxhelm-Einstellungen wurden inzwischen geändert. Lade die Seite neu, "
+"bevor du speicherst."
 
 #: models/voxhelm_settings.py
 msgid ""
 "The stored API token changed. Reload settings before replacing or removing "
 "it."
 msgstr ""
+"Der gespeicherte API-Token wurde inzwischen geändert. Lade die Seite neu, "
+"bevor du ihn ersetzt oder entfernst."
 
 #: models/voxhelm_settings.py
 msgid "Not set here: use the Django setting or environment variable"
 msgstr ""
+"Hier nicht festgelegt: Es gilt die Django-Einstellung oder Umgebungsvariable"
 
 #: models/voxhelm_settings.py
 msgid "Enabled for this site (overrides Django settings and environment)"
 msgstr ""
+"Für diese Website eingeschaltet (geht vor Django-Einstellungen und Umgebung)"
 
 #: models/voxhelm_settings.py
 msgid "Disabled for this site (overrides Django settings and environment)"
 msgstr ""
+"Für diese Website ausgeschaltet (geht vor Django-Einstellungen und Umgebung)"
 
 #: models/voxhelm_settings.py
 msgid "Remove stored API token"
-msgstr ""
+msgstr "Gespeicherten API-Token entfernen"
 
 #: models/voxhelm_settings.py
 msgid ""
 "Remove this site's token so the deployment CAST_VOXHELM_API_KEY applies."
-msgstr ""
+msgstr "Entfernt den Token dieser Website, sodass CAST_VOXHELM_API_KEY gilt."
 
 #: models/voxhelm_settings.py
 msgid ""
@@ -1425,49 +1817,51 @@ msgid ""
 "the removal box below to delete it. The API base URL comes from the "
 "CAST_VOXHELM_API_BASE deployment setting."
 msgstr ""
+"Es ist ein Token gespeichert. Das Feld bleibt aus Sicherheitsgründen leer. "
+"Lass es leer, um den Token zu behalten, gib einen neuen ein, um ihn zu "
+"ersetzen, oder kreuze unten das Entfernen an. Die Adresse der API kommt aus "
+"der Einstellung CAST_VOXHELM_API_BASE."
 
 #: models/voxhelm_settings.py
 msgid "Django setting"
-msgstr ""
+msgstr "Django-Einstellung"
 
 #: models/voxhelm_settings.py
 msgid "environment variable"
-msgstr ""
+msgstr "Umgebungsvariable"
 
 #: models/voxhelm_settings.py
 msgid "built-in default"
-msgstr ""
+msgstr "eingebauter Standard"
 
 #: models/voxhelm_settings.py
 #, python-format
 msgid "Currently invalid: %(error)s"
-msgstr ""
+msgstr "Zurzeit ungültig: %(error)s"
 
 #: models/voxhelm_settings.py
 msgid "enabled"
-msgstr ""
+msgstr "eingeschaltet"
 
 #: models/voxhelm_settings.py
 msgid "disabled"
-msgstr ""
+msgstr "ausgeschaltet"
 
 #: models/voxhelm_settings.py
 #, python-format
 msgid "Currently %(state)s by this site setting."
-msgstr ""
+msgstr "Zurzeit durch diese Einstellung der Website %(state)s."
 
 #: models/voxhelm_settings.py
 #, python-format
 msgid "Currently %(state)s by the %(source)s %(setting)s."
-msgstr ""
+msgstr "Zurzeit %(state)s, festgelegt durch: %(source)s %(setting)s."
 
 #: models/voxhelm_settings.py
 msgid "Either enter a new token or remove the stored one, not both."
 msgstr ""
-
-#: newsletter/content.py
-msgid "Image"
-msgstr "Bild"
+"Gib entweder einen neuen Token ein oder entferne den gespeicherten, nicht "
+"beides."
 
 #: newsletter/content.py
 msgid "Watch the video on the website"
@@ -1532,6 +1926,41 @@ msgstr ""
 "Die automatische Episodennummerierung kann nicht weiterzählen. Gib eine "
 "Episodennummer von Hand ein oder passe die nächste Episodennummer des "
 "Podcasts an."
+
+#: post_body_blocks.py
+msgid "Overview"
+msgstr "Übersicht"
+
+#: post_body_blocks.py
+msgid "Detail"
+msgstr "Details"
+
+#: post_body_blocks.py
+msgid "Paragraph"
+msgstr "Text"
+
+#: post_body_blocks.py
+msgid "Code"
+msgstr "Code"
+
+#: post_body_blocks.py
+msgid "Embed"
+msgstr "Eingebetteter Inhalt"
+
+#: post_body_blocks.py templates/cast/bootstrap4/styleguide/sections.html
+#: templates/cast/plain/styleguide/sections.html
+#: templates/cast/styleguide/layout.html templates/cast/video/index.html
+#: templates/cast/vue/styleguide/sections.html wagtail_hooks.py
+msgid "Video"
+msgstr "Video"
+
+#: post_body_blocks.py templates/cast/audio/index.html
+#: templates/cast/bootstrap4/styleguide/sections.html
+#: templates/cast/plain/styleguide/sections.html
+#: templates/cast/styleguide/layout.html templates/cast/transcript/list.html
+#: templates/cast/vue/styleguide/sections.html wagtail_hooks.py
+msgid "Audio"
+msgstr "Audio"
 
 #: publication.py
 msgid "An episode must have an audio file to be published."
@@ -1618,6 +2047,10 @@ msgstr "Neueste Audios"
 msgid "Sorry, no audio models match \"<em>%(query_string)s</em>\""
 msgstr "Leider passt kein Audio zu „<em>%(query_string)s</em>“"
 
+#: templates/cast/audio/chooser_results.html
+msgid "No audio files yet."
+msgstr "Noch keine Audiodateien."
+
 #: templates/cast/audio/confirm_delete.html
 #: templates/cast/transcript/confirm_delete.html
 #: templates/cast/video/confirm_delete.html
@@ -1663,14 +2096,6 @@ msgstr "Löschen"
 msgid "Generate transcript"
 msgstr "Transkript erzeugen"
 
-#: templates/cast/audio/index.html
-#: templates/cast/bootstrap4/styleguide/sections.html
-#: templates/cast/plain/styleguide/sections.html
-#: templates/cast/styleguide/layout.html templates/cast/transcript/list.html
-#: templates/cast/vue/styleguide/sections.html wagtail_hooks.py
-msgid "Audio"
-msgstr "Audio"
-
 #: templates/cast/audio/list.html templates/cast/video/list.html
 msgid "Title"
 msgstr "Titel"
@@ -1686,6 +2111,11 @@ msgstr "Typ"
 #: templates/cast/audio/list.html templates/cast/video/list.html
 msgid "Uploaded"
 msgstr "Hochgeladen"
+
+#: templates/cast/audio/list.html templates/cast/video/list.html
+#, python-format
+msgid "%(time_period)s ago"
+msgstr "vor %(time_period)s"
 
 #: templates/cast/audio/results.html
 #, python-format
@@ -1751,6 +2181,7 @@ msgid "This is not the page you were looking for."
 msgstr "Diese Seite gibt es nicht."
 
 #: templates/cast/bootstrap4/500.html templates/cast/plain/500.html
+#: views/media.py
 msgid "Server Error"
 msgstr "Serverfehler"
 
@@ -2015,20 +2446,6 @@ msgstr "Beitragsliste"
 #: templates/cast/vue/styleguide/sections.html
 msgid "Content blocks"
 msgstr "Inhaltsblöcke"
-
-#: templates/cast/bootstrap4/styleguide/sections.html
-#: templates/cast/plain/styleguide/sections.html
-#: templates/cast/styleguide/layout.html
-#: templates/cast/vue/styleguide/sections.html
-msgid "Gallery"
-msgstr "Galerie"
-
-#: templates/cast/bootstrap4/styleguide/sections.html
-#: templates/cast/plain/styleguide/sections.html
-#: templates/cast/styleguide/layout.html templates/cast/video/index.html
-#: templates/cast/vue/styleguide/sections.html wagtail_hooks.py
-msgid "Video"
-msgstr "Video"
 
 #: templates/cast/bootstrap4/styleguide/sections.html
 msgid ""
@@ -2691,6 +3108,10 @@ msgstr "Neueste Videos"
 msgid "Sorry, no media files match \"<em>%(query_string)s</em>\""
 msgstr "Leider passt keine Mediendatei zu „<em>%(query_string)s</em>“"
 
+#: templates/cast/video/chooser_results.html
+msgid "No video files yet."
+msgstr "Noch keine Videodateien."
+
 #: templates/cast/video/confirm_delete.html
 msgid "Delete video"
 msgstr "Video löschen"
@@ -2999,56 +3420,65 @@ msgstr "Transkripterzeugung wird eingereiht …"
 
 #: transcripts/corrections.py
 msgid "The episode belongs to a different database."
-msgstr ""
+msgstr "Die Episode gehört zu einer anderen Datenbank."
 
 #: transcripts/corrections.py
 msgid "Saved corrections have invalid or duplicate segment start times."
 msgstr ""
+"Die gespeicherten Korrekturen haben ungültige oder doppelte Anfangszeiten."
 
 #: transcripts/corrections.py
 msgid "Podlove has ambiguous start times. Replace the artifact and reload."
 msgstr ""
+"Im Podlove-Transkript sind Anfangszeiten nicht eindeutig. Ersetze die Datei "
+"und lade die Seite neu."
 
 #: transcripts/corrections.py
 msgid "Correction destination has missing start times."
-msgstr ""
+msgstr "Im Ziel der Korrektur fehlen Anfangszeiten."
 
 #: transcripts/corrections.py
 msgid "Correction destination has ambiguous start times."
-msgstr ""
+msgstr "Im Ziel der Korrektur sind Anfangszeiten nicht eindeutig."
 
 #: transcripts/corrections.py
 msgid "The episode does not use this transcript's audio."
-msgstr ""
+msgstr "Die Episode verwendet nicht das Audio dieses Transkripts."
 
 #: transcripts/corrections.py
 msgid "Choose the episode for this transcript's glossary first."
-msgstr ""
+msgstr "Wähle zuerst die Episode für das Glossar dieses Transkripts."
 
 #: transcripts/corrections.py
 msgid "This contributor name is ambiguous; use a unique full name."
-msgstr ""
+msgstr "Dieser Name ist nicht eindeutig; verwende den vollständigen Namen."
 
 #: transcripts/editing.py
 msgid ""
 "Map this speaker label to one episode contributor before creating a voice "
 "reference."
 msgstr ""
+"Ordne diese Sprecherkennung einer mitwirkenden Person der Episode zu, bevor "
+"du eine Stimmprobe anlegst."
 
 #: transcripts/editing.py
 msgid ""
 "Voice-reference evidence changed. Reload the transcript and review it again."
 msgstr ""
+"Die Grundlage der Stimmprobe wurde geändert. Lade das Transkript neu und "
+"prüfe sie noch einmal."
 
 #: transcripts/editing.py
 msgid "Invalid voice-reference choice. Reload the transcript."
-msgstr ""
+msgstr "Ungültige Auswahl für die Stimmprobe. Lade das Transkript neu."
 
 #: transcripts/editing.py
 #, python-format
 msgid ""
 "Created from transcript %(transcript_id)s, speaker label '%(speaker_label)s'."
 msgstr ""
+"Angelegt aus Transkript %(transcript_id)s, Sprecherkennung "
+"„%(speaker_label)s“."
 
 #: transcripts/generation_status.py
 msgid "Transcript generation is queued."
@@ -3090,70 +3520,79 @@ msgid_plural ""
 "pending again. Check their time ranges and approve them in the contributors' "
 "voice samples."
 msgstr[0] ""
+"Die Audiodatei wurde geändert. Deshalb ist %(count)d freigegebene Stimmprobe "
+"daraus wieder offen. Prüfe den Ausschnitt und gib sie bei den Stimmproben "
+"der Person frei."
 msgstr[1] ""
+"Die Audiodatei wurde geändert. Deshalb sind %(count)d freigegebene "
+"Stimmproben daraus wieder offen. Prüfe die Ausschnitte und gib sie bei den "
+"Stimmproben der Personen frei."
 
 #: views/audio.py
 msgid "Search audio files"
-msgstr ""
+msgstr "Audiodateien suchen"
 
 #: views/audio.py views/video.py
 msgid "Search media"
-msgstr ""
+msgstr "Medien suchen"
 
 #: views/audio.py
 #, python-brace-format
 msgid "Audio file '{0}' added."
-msgstr ""
+msgstr "Audiodatei „{0}“ hinzugefügt."
 
 #: views/audio.py
 msgid "The audio file could not be saved due to errors."
-msgstr ""
+msgstr "Die Audiodatei wurde wegen Fehlern nicht gespeichert."
 
 #: views/audio.py
 #, python-brace-format
 msgid "Audio file '{0}' updated"
-msgstr ""
+msgstr "Audiodatei „{0}“ gespeichert"
 
 #: views/audio.py views/video.py
 msgid "The media could not be saved due to errors."
-msgstr ""
+msgstr "Die Datei wurde wegen Fehlern nicht gespeichert."
 
 #: views/audio.py
 #, python-brace-format
 msgid "Audio '{0}' deleted."
-msgstr ""
+msgstr "Audio „{0}“ gelöscht."
 
 #: views/audio.py
 msgid "The audio could not be saved due to errors."
-msgstr ""
+msgstr "Das Audio wurde wegen Fehlern nicht gespeichert."
 
 #: views/audio.py
 msgid ""
 "The file could not be found. Please change the source or delete the audio "
 "file"
-msgstr ""
+msgstr "Die Datei wurde nicht gefunden. Ersetze sie oder lösche das Audio"
 
 #: views/audio.py views/video.py
 msgid "Another audio or video upload is already in progress."
-msgstr ""
+msgstr "Es wird gerade schon ein Audio oder Video hochgeladen."
 
 #: views/audio.py
 msgid "Audio probing exceeded the upload budget."
-msgstr ""
+msgstr "Die Prüfung der Audiodatei hat zu lange gedauert."
 
 #: views/audio.py
 msgid "Audio probing failed."
-msgstr ""
+msgstr "Die Audiodatei konnte nicht gelesen werden."
 
 #: views/gallery.py
 msgid "Enter a list of image ids."
-msgstr ""
+msgstr "Gib eine Liste von Bild-IDs an."
 
 #: views/media.py
 msgid ""
 "This item changed since you opened the confirmation, or the confirmation "
 "expired. Review the current item below before deleting it."
 msgstr ""
+"Der Eintrag wurde geändert, seit du diese Seite geöffnet hast, oder die "
+"Bestätigung ist abgelaufen. Prüfe ihn unten noch einmal, bevor du ihn "
+"löschst."
 
 #: views/media.py
 #, python-brace-format
@@ -3161,14 +3600,27 @@ msgid ""
 "'{0}' was saved, but the search index could not be updated. Do not save or "
 "upload it again; ask an administrator to run 'python manage.py update_index'."
 msgstr ""
+"„{0}“ wurde gespeichert, aber der Suchindex wurde nicht aktualisiert. "
+"Speichere oder lade es nicht noch einmal hoch; bitte jemanden aus der "
+"Administration, „python manage.py update_index“ auszuführen."
 
 #: views/media.py
 msgid "Media changed while editing; reload before replacing files."
 msgstr ""
+"Die Datei wurde inzwischen geändert. Lade die Seite neu, bevor du Dateien "
+"ersetzt."
 
 #: views/media.py views/transcript.py
 msgid "Edit"
-msgstr ""
+msgstr "Bearbeiten"
+
+#: views/media.py
+msgid "Report this error to your webmaster with the following information:"
+msgstr "Bitte gib diese Angaben an deinen Administrator weiter:"
+
+#: views/media.py
+msgid "This field is required."
+msgstr "Dieses Feld wird benötigt."
 
 #: views/newsletter_admin.py
 #, python-format
@@ -3213,67 +3665,74 @@ msgid ""
 "Applied known-speaker names to {0} passages. Uncertain segments were left "
 "unchanged for review, except for an unambiguous guest without a voice sample."
 msgstr ""
+"Erkannte Namen für {0} Passagen übernommen. Unsichere Stellen bleiben zur "
+"Prüfung unverändert, außer bei einem eindeutigen Gast ohne Stimmprobe."
 
 #: views/transcript.py
 msgid "No confident known-speaker suggestions were available to apply."
-msgstr ""
+msgstr "Es gab keine sicheren Vorschläge für bekannte Stimmen."
 
 #: views/transcript.py
 msgid ""
 "Speaker decisions were saved, but artifacts changed before applying them. "
 "Reload the transcript."
 msgstr ""
+"Die Entscheidungen sind gespeichert, aber die Dateien wurden vorher "
+"geändert. Lade das Transkript neu."
 
 #: views/transcript.py
 #, python-brace-format
 msgid "Saved passage decisions and applied {0} passages."
-msgstr ""
+msgstr "Entscheidungen gespeichert und für {0} Passagen übernommen."
 
 #: views/transcript.py
 msgid "No passage decisions were changed."
-msgstr ""
+msgstr "An den Passagen wurde nichts geändert."
 
 #: views/transcript.py
 msgid "The passage decisions could not be saved due to errors."
 msgstr ""
+"Die Entscheidungen zu den Passagen wurden wegen Fehlern nicht gespeichert."
 
 #: views/transcript.py
 msgid ""
 "The selected voice sample is no longer available. Reload the transcript."
-msgstr ""
+msgstr "Die gewählte Stimmprobe gibt es nicht mehr. Lade das Transkript neu."
 
 #: views/transcript.py
 #, python-brace-format
 msgid "Created approved voice sample for {0}."
-msgstr ""
+msgstr "Freigegebene Stimmprobe für {0} angelegt."
 
 #: views/transcript.py
 #, python-brace-format
 msgid "Saved pending voice sample for {0}."
-msgstr ""
+msgstr "Offene Stimmprobe für {0} gespeichert."
 
 #: views/transcript.py
 #, python-brace-format
 msgid "A voice sample for {0} already exists for this source range."
-msgstr ""
+msgstr "Für diesen Ausschnitt gibt es schon eine Stimmprobe von {0}."
 
 #: views/transcript.py
 msgid ""
 "The voice sample could not be created due to errors. Reload the transcript "
 "and review the candidate again."
 msgstr ""
+"Die Stimmprobe wurde wegen Fehlern nicht angelegt. Lade das Transkript neu "
+"und prüfe den Vorschlag noch einmal."
 
 #: views/transcript.py
 msgid "Speaker mappings saved."
-msgstr ""
+msgstr "Zuordnung der Stimmen gespeichert."
 
 #: views/transcript.py
 msgid "No speaker mappings were changed."
-msgstr ""
+msgstr "An der Zuordnung der Stimmen wurde nichts geändert."
 
 #: views/transcript.py
 msgid "The speaker labels could not be updated due to errors."
-msgstr ""
+msgstr "Die Sprechernamen wurden wegen Fehlern nicht geändert."
 
 #: views/transcript.py
 #, python-brace-format
@@ -3290,18 +3749,20 @@ msgid ""
 "Invalid transcript JSON, WebVTT or editorial evidence (timestamps or size; "
 "10 MiB per artifact, 30 MiB total). Replace the artifact and reload."
 msgstr ""
+"Ungültiges Transkript (JSON, WebVTT, Zeitangaben) oder zu groß: höchstens 10 "
+"MiB je Datei und 30 MiB insgesamt. Ersetze die Datei und lade die Seite neu."
 
 #: views/transcript.py
 msgid "Invalid sidecar field."
-msgstr ""
+msgstr "Ungültiges Feld für die Zusatzdatei."
 
 #: views/transcript.py
 msgid "Reload the transcript; its artifacts changed while you were editing."
-msgstr ""
+msgstr "Lade das Transkript neu; seine Dateien wurden inzwischen geändert."
 
 #: views/transcript.py
 msgid "This sidecar is no longer invalid. Reload the transcript."
-msgstr ""
+msgstr "Diese Zusatzdatei ist nicht mehr ungültig. Lade das Transkript neu."
 
 #: views/transcript.py
 msgid "Previous transcript version restored."
@@ -3313,11 +3774,11 @@ msgstr "Lade das Transkript neu und versuche es noch einmal."
 
 #: views/transcript.py
 msgid "Search transcript files"
-msgstr ""
+msgstr "Transkriptdateien suchen"
 
 #: views/transcript.py
 msgid "Search transcripts"
-msgstr ""
+msgstr "Transkripte suchen"
 
 #: views/transcript.py
 #, python-brace-format
@@ -3327,79 +3788,81 @@ msgstr "Transkript: {0} hinzugefügt."
 #: views/transcript.py
 #, python-brace-format
 msgid "Transcript '{0}' deleted."
-msgstr ""
+msgstr "Transkript „{0}“ gelöscht."
 
 #: views/transcript.py
 msgid "The transcript could not be saved due to errors."
-msgstr ""
+msgstr "Das Transkript wurde wegen Fehlern nicht gespeichert."
 
 #: views/transcript.py
 msgid "Another upload is already in progress."
-msgstr ""
+msgstr "Es wird gerade schon etwas hochgeladen."
 
 #: views/transcript.py
 msgid "Media probing exceeded the upload budget."
-msgstr ""
+msgstr "Die Prüfung der Datei hat zu lange gedauert."
 
 #: views/transcript.py
 msgid "Media probing failed."
-msgstr ""
+msgstr "Die Datei konnte nicht gelesen werden."
 
 #: views/transcript.py
 msgid "web player"
-msgstr ""
+msgstr "Player auf der Website"
 
 #: views/transcript.py
 msgid "podcast apps"
-msgstr ""
+msgstr "Podcast-Apps"
 
 #: views/transcript.py
 #, python-brace-format
 msgid "No transcript yet for: {0}."
-msgstr ""
+msgstr "Noch kein Transkript für: {0}."
 
 #: views/transcript_glossary.py
 #, python-format
 msgid "%(count)d automatic replacement"
 msgid_plural "%(count)d automatic replacements"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d automatische Ersetzung"
+msgstr[1] "%(count)d automatische Ersetzungen"
 
 #: views/transcript_glossary.py
 #, python-format
 msgid "%(count)d approved replacement"
 msgid_plural "%(count)d approved replacements"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d freigegebene Ersetzung"
+msgstr[1] "%(count)d freigegebene Ersetzungen"
 
 #: views/transcript_glossary.py
 #, python-format
 msgid "%(count)d open proposal group"
 msgid_plural "%(count)d open proposal groups"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d Gruppe offener Vorschläge"
+msgstr[1] "%(count)d Gruppen offener Vorschläge"
 
 #: views/transcript_glossary.py
 #, python-format
 msgid "%(count)d occurrence left to decide"
 msgid_plural "%(count)d occurrences left to decide"
-msgstr[0] ""
-msgstr[1] ""
+msgstr[0] "%(count)d offener Stelle"
+msgstr[1] "%(count)d offenen Stellen"
 
 #: views/transcript_glossary.py
 #, python-brace-format
 msgid "{automatic} and {approved}; {groups} with {occurrences}."
-msgstr ""
+msgstr "{automatic} und {approved}; {groups} mit {occurrences}."
 
 #: views/transcript_glossary.py
 msgid ""
 "Choose the episode whose contributors and podcast form the glossary for this "
 "transcript."
 msgstr ""
+"Wähle die Episode, deren Mitwirkende und Podcast das Glossar dieses "
+"Transkripts bilden."
 
 #: views/transcript_glossary.py
 msgid "The transcript has no Podlove segments to correct."
-msgstr ""
+msgstr "Das Transkript hat keine Podlove-Abschnitte zum Korrigieren."
 
 #: views/transcript_glossary.py
 #, python-brace-format
@@ -3407,75 +3870,79 @@ msgid ""
 "Glossary applied: {automatic} automatic and {approved} approved "
 "replacements, {proposals} open proposals, {changed} segments changed."
 msgstr ""
+"Glossar angewendet: {automatic} automatische und {approved} freigegebene "
+"Ersetzungen, {proposals} offene Vorschläge, {changed} geänderte Abschnitte."
 
 #: views/transcript_glossary.py
 #, python-brace-format
 msgid "The glossary review action was invalid: {0}"
-msgstr ""
+msgstr "Ungültige Aktion bei der Prüfung des Glossars: {0}"
 
 #: views/transcript_glossary.py
 msgid ""
 "That proposal or replacement is no longer available. Reload and try again."
 msgstr ""
+"Diesen Vorschlag oder diese Ersetzung gibt es nicht mehr. Lade die Seite neu "
+"und versuche es noch einmal."
 
 #: views/transcript_glossary.py
 msgid "You do not have permission to edit the glossary."
-msgstr ""
+msgstr "Du darfst das Glossar nicht bearbeiten."
 
 #: views/video.py
 msgid "Search video files"
-msgstr ""
+msgstr "Videodateien suchen"
 
 #: views/video.py
 #, python-brace-format
 msgid "Video file '{0}' added."
-msgstr ""
+msgstr "Videodatei „{0}“ hinzugefügt."
 
 #: views/video.py
 msgid "The video file could not be saved due to errors."
-msgstr ""
+msgstr "Die Videodatei wurde wegen Fehlern nicht gespeichert."
 
 #: views/video.py
 #, python-brace-format
 msgid "Video file '{0}' updated"
-msgstr ""
+msgstr "Videodatei „{0}“ gespeichert"
 
 #: views/video.py
 #, python-brace-format
 msgid "Video '{0}' deleted."
-msgstr ""
+msgstr "Video „{0}“ gelöscht."
 
 #: views/video.py
 msgid "The video could not be saved due to errors."
-msgstr ""
+msgstr "Das Video wurde wegen Fehlern nicht gespeichert."
 
 #: views/video.py
 msgid ""
 "The file could not be found. Please change the source or delete the video "
 "file"
-msgstr ""
+msgstr "Die Datei wurde nicht gefunden. Ersetze sie oder lösche das Video"
 
 #: views/video.py
 msgid "Video probing exceeded the upload budget."
-msgstr ""
+msgstr "Die Prüfung der Videodatei hat zu lange gedauert."
 
 #: views/video.py
 msgid "Video probing failed."
-msgstr ""
+msgstr "Die Videodatei konnte nicht gelesen werden."
 
 #: views/voxhelm.py
 #, python-format
 msgid "Transcript generation is already in progress for '%(title)s'."
-msgstr ""
+msgstr "Das Transkript für „%(title)s“ wird schon erzeugt."
 
 #: views/voxhelm.py
 #, python-format
 msgid "Transcript generation queued for '%(title)s'."
-msgstr ""
+msgstr "Das Transkript für „%(title)s“ wird erzeugt."
 
 #: views/voxhelm.py
 msgid "View status"
-msgstr ""
+msgstr "Status ansehen"
 
 #: views/voxhelm.py
 #, python-format
@@ -3484,11 +3951,14 @@ msgid ""
 "Settings -> Voxhelm settings, Django settings, or deployment environment "
 "variables."
 msgstr ""
+"Das Transkript konnte nicht erzeugt werden: %(message)s Prüfe die "
+"Einrichtung von Voxhelm unter Einstellungen → Voxhelm-Einstellungen, in den "
+"Django-Einstellungen oder den Umgebungsvariablen."
 
 #: views/voxhelm.py
 #, python-format
 msgid "Transcript generation failed: %(message)s"
-msgstr ""
+msgstr "Das Transkript konnte nicht erzeugt werden: %(message)s"
 
 #: views/voxhelm.py
 msgid "Confirm replacement of the existing transcript first."
@@ -3509,31 +3979,34 @@ msgid ""
 "(%(language)s), so variants are not replaced automatically; the term still "
 "serves as a correct spelling."
 msgstr ""
+"Für die Transkriptsprache dieses Podcasts (%(language)s) gibt es keine Liste "
+"häufiger Wörter. Falsche Schreibweisen werden deshalb nicht automatisch "
+"ersetzt; der Begriff gilt weiterhin als richtige Schreibweise."
 
 #: wagtail_hooks.py
 msgid "Transcript glossary"
-msgstr ""
+msgstr "Glossar für Transkripte"
 
 #: widgets.py
 msgid "Choose a video item"
-msgstr ""
+msgstr "Video auswählen"
 
 #: widgets.py
 msgid "Choose another video item"
-msgstr ""
+msgstr "Anderes Video auswählen"
 
 #: widgets.py
 msgid "Edit this video item"
-msgstr ""
+msgstr "Dieses Video bearbeiten"
 
 #: widgets.py
 msgid "Choose an audio item"
-msgstr ""
+msgstr "Audio auswählen"
 
 #: widgets.py
 msgid "Choose another audio item"
-msgstr ""
+msgstr "Anderes Audio auswählen"
 
 #: widgets.py
 msgid "Edit this audio item"
-msgstr ""
+msgstr "Dieses Audio bearbeiten"

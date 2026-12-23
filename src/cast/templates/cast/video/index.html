@@ -1,6 +1,6 @@
 {% extends "wagtailadmin/base.html" %}
 {% load i18n %}
-{% block titletag %}Media{% endblock %}
+{% block titletag %}{% trans "Video" %}{% endblock %}
 {% block extra_js %}
   {{ block.super }}
   <script>
@@ -35,7 +35,7 @@
                 {% include "wagtailadmin/shared/field.html" %}
               </li>
             {% endfor %}
-            <li class="submit" style="display: none;"><input type="submit" value="Search" class="button" /></li>
+            <li class="submit" style="display: none;"><input type="submit" value="{% trans 'Search' %}" class="button" /></li>
           </ul>
         </form>
       </div>

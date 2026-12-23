@@ -40,4 +40,5 @@ def cast_custom_player(context: dict[str, Any], audio: Any, post: Any, transport
         "player_id": player_id,
         "payload_id": payload_id,
         "transport_share": transport_share,
+        "compact_on_phones": appsettings.CAST_AUDIO_PLAYER_COMPACT_ON_PHONES,
     }

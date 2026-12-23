@@ -84,10 +84,10 @@ class Video(CollectionMember, index.Indexed, TimeStampedModel):
 
     # Null once the account is deleted: the media stays and nobody owns it.
     user = models.ForeignKey(get_user_model(), on_delete=models.SET_NULL, null=True, blank=True)
-    title = models.CharField(default="", max_length=255)
-    original = models.FileField(upload_to="cast_videos/")
-    poster = models.ImageField(upload_to="cast_videos/poster/", null=True, blank=True)
-    poster_seconds = models.FloatField(default=1)
+    title = models.CharField(_("title"), default="", max_length=255)
+    original = models.FileField(_("original"), upload_to="cast_videos/")
+    poster = models.ImageField(_("poster"), upload_to="cast_videos/poster/", null=True, blank=True)
+    poster_seconds = models.FloatField(_("poster seconds"), default=1)
 
     post_context_key = "video"
     calc_poster = True

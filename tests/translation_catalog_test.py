@@ -11,13 +11,14 @@ from django.urls import reverse
 from django.utils import translation
 
 from cast.devdata import create_transcript
-from cast.models import Contributor, EpisodeContributor
+from cast.forms import AudioForm
+from cast.models import Contributor, Episode, EpisodeContributor
 
 LOCALE_DIR = Path(__file__).parents[1] / "src" / "cast" / "locale"
 GERMAN = LOCALE_DIR / "de" / "LC_MESSAGES"
 
 
-def read_po_translations(path: Path) -> dict:
+def read_po_translations(path: Path, untranslated: set[str] | None = None) -> dict:
     """Return the translated, non-fuzzy entries of a .po file keyed like GNUTranslations._catalog."""
     entries: dict = {}
     current: dict = {}
@@ -34,6 +35,8 @@ def read_po_translations(path: Path) -> dict:
                 entries.update({(msgid, index): value for index, value in forms.items()})
         elif current.get("msgstr"):
             entries[msgid] = current["msgstr"]
+        if untranslated is not None and msgid not in entries and (msgid, 0) not in entries:
+            untranslated.add(msgid)
 
     for line in path.read_text(encoding="utf-8").splitlines() + [""]:
         if not line.strip():
@@ -136,3 +139,28 @@ def test_bootstrap4_default_gallery_uses_translated_controls():
         gallery = render_to_string("cast/bootstrap4/gallery.html")
     assert ">Bildergalerie</h2>" in gallery
     assert 'aria-label="Schließen"' in gallery
+
+
+# Visitors of German sites see these texts, so a translation would change those sites.
+LEFT_IN_ENGLISH = {"Just HTML", "Select a theme for this site."}
+
+
+def test_german_catalog_is_complete():
+    untranslated: set[str] = set()
+    read_po_translations(GERMAN / "django.po", untranslated)
+    assert untranslated == LEFT_IN_ENGLISH
+
+
+def test_german_editor_forms_have_german_labels():
+    with translation.override("de"):
+        episode_form = Episode.get_edit_handler().get_form_class()
+        labels = {name: str(field.label) for name, field in episode_form.base_fields.items()}
+        body = [str(block.label) for block in Episode.body.field.stream_block.child_blocks.values()]
+        audio_labels = {name: str(field.label) for name, field in AudioForm.base_fields.items()}
+
+    assert labels["podcast_audio"] == "Podcast-Audio"
+    assert labels["visible_date"] == "Datum"
+    assert labels["body"] == "Inhalt"
+    assert body == ["Übersicht", "Details"]
+    assert audio_labels["title"] == "Titel"
+    assert audio_labels["chaptermarks"] == "Kapitelmarken"

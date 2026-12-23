@@ -45,7 +45,7 @@
           {% endif %}
         </td>
         <td>{{ audio.type }}</td>
-        <td><div class="human-readable-date" title="{{ audio.created|date:"d M Y H:i" }}">{{ audio.created|timesince }} ago</div></td>
+        <td><div class="human-readable-date" title="{{ audio.created|date:"d M Y H:i" }}">{% blocktrans with time_period=audio.created|timesince %}{{ time_period }} ago{% endblocktrans %}</div></td>
       </tr>
     {% endfor %}
   </tbody>

@@ -104,6 +104,7 @@ CAST_SETTING_REGISTRY: dict[str, CastSetting] = {
     "CAST_BLOG_FEED_ITEM_LIMIT": CastSetting(None),
     "CAST_PODLOVE_PLAYER_THEMES": CastSetting({}, dict),
     "CAST_AUDIO_PLAYER": CastSetting("podlove", str),
+    "CAST_AUDIO_PLAYER_COMPACT_ON_PHONES": CastSetting(False, bool),
     "CAST_EDITOR_SCOPES": CastSetting(
         {
             # django-cast deliberately has a single write bucket (create/update are not split),
@@ -192,6 +193,7 @@ if TYPE_CHECKING:
     CAST_BLOG_FEED_ITEM_LIMIT: int | None
     CAST_PODLOVE_PLAYER_THEMES: dict[str, Any]
     CAST_AUDIO_PLAYER: str
+    CAST_AUDIO_PLAYER_COMPACT_ON_PHONES: bool
     CAST_EDITOR_SCOPES: dict[str, set[str]]
     CAST_PRIVATE_MEDIA_ROOT: str
     CAST_AUDIO_UPLOAD_MAX_BYTES: int

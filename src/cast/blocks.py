@@ -344,7 +344,7 @@ class GalleryBlock(ListBlock):
     class Meta:
         max_num = MAX_GALLERY_IMAGES
         icon = "image"
-        label = "Gallery"
+        label = _("Gallery")
         template = "cast/gallery.html"
 
     def get_form_state(self, value: Any) -> Any:
@@ -406,7 +406,7 @@ class GalleryItemBlock(StructBlock):
         _path, args, kwargs = super().deconstruct_with_lookup(lookup)
         return "cast.blocks.GalleryItemBlock", args, kwargs
 
-    image = CastImageChooserBlock()
+    image = CastImageChooserBlock(label=_("Image"))
     caption = CharBlock(
         required=False,
         max_length=250,
@@ -476,8 +476,9 @@ class GalleryBlockWithLayout(StructBlock):
     which template is used to render the gallery.
     """
 
-    gallery = CaptionedGalleryBlock(GalleryItemBlock())
+    gallery = CaptionedGalleryBlock(GalleryItemBlock(), label=_("Gallery"))
     layout = ChoiceBlock(
+        label=_("Layout"),
         choices=[
             ("default", _("Web Component with Modal")),
             ("htmx", _("HTMX based layout")),
@@ -487,7 +488,7 @@ class GalleryBlockWithLayout(StructBlock):
 
     class Meta:
         icon = "image"
-        label = "Gallery with Layout"
+        label = _("Gallery with Layout")
         template = "cast/gallery.html"
 
     def extract_references(self, value: Any) -> list[tuple[type[Model], str, str, str]]:
@@ -707,8 +708,8 @@ def render_code_block_html(language: object, source: object) -> str:
 
 
 class CodeBlock(StructBlock):
-    language = CharBlock(help_text="The language of the code block")
-    source = TextBlock(rows=8, help_text="The source code of the block")
+    language = CharBlock(label=_("Language"), help_text=_("The language of the code block"))
+    source = TextBlock(label=_("Source"), rows=8, help_text=_("The source code of the block"))
 
     def clean(self, value: Any) -> Any:
         cleaned = super().clean(value)

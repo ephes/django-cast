@@ -54,13 +54,15 @@ class Contributor(ClusterableModel):
 
     AVATAR_RENDITION_FILTER = "fill-80x80|format-webp"
 
-    display_name = models.CharField(max_length=128, help_text=_("The public contributor name."))
-    slug = models.SlugField(unique=True, help_text=_("Stable identifier for this contributor."))
+    display_name = models.CharField(_("display name"), max_length=128, help_text=_("The public contributor name."))
+    slug = models.SlugField(_("slug"), unique=True, help_text=_("Stable identifier for this contributor."))
     visible = models.BooleanField(
+        _("visible"),
         default=True,
         help_text=_("Globally hide this contributor from public episode pages and podcast feeds."),
     )
     default_role = models.CharField(
+        _("default role"),
         max_length=32,
         choices=CONTRIBUTOR_ROLE_CHOICES,
         default=CONTRIBUTOR_ROLE_GUEST,
@@ -68,14 +70,16 @@ class Contributor(ClusterableModel):
     )
     avatar = models.ForeignKey(
         "wagtailimages.Image",
+        verbose_name=_("avatar"),
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="+",
         help_text=_("Optional public contributor avatar."),
     )
-    short_bio = models.TextField(blank=True, help_text=_("Optional short public biography."))
+    short_bio = models.TextField(_("short bio"), blank=True, help_text=_("Optional short public biography."))
     transcript_variants = models.TextField(
+        _("transcript variants"),
         blank=True,
         help_text=_(
             "Private. Misspellings speech recognition produces for this name, one per line as "
@@ -107,6 +111,8 @@ class Contributor(ClusterableModel):
     ]
 
     class Meta:
+        verbose_name = _("Contributor")
+        verbose_name_plural = _("Contributors")
         ordering = ["display_name"]
 
     def __str__(self) -> str:
@@ -230,9 +236,12 @@ class ContributorVoiceReference(Orderable):
         REJECTED = "rejected", _("Rejected")
 
     contributor = ParentalKey(Contributor, related_name="voice_references", on_delete=models.CASCADE)
-    title = models.CharField(max_length=128, blank=True, help_text=_("Optional internal label for this reference."))
+    title = models.CharField(
+        _("title"), max_length=128, blank=True, help_text=_("Optional internal label for this reference.")
+    )
     source_audio = models.ForeignKey(
         "cast.Audio",
+        verbose_name=_("source audio"),
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
@@ -241,6 +250,7 @@ class ContributorVoiceReference(Orderable):
     )
     source_episode = models.ForeignKey(
         "cast.Episode",
+        verbose_name=_("source episode"),
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
@@ -248,29 +258,33 @@ class ContributorVoiceReference(Orderable):
         help_text=_("Optional episode this reference was captured from, for editorial context."),
     )
     clip = models.FileField(
+        _("clip"),
         upload_to="cast_voice_references/",
         storage=get_voice_reference_storage,
         null=True,
         blank=True,
         help_text=_("Uploaded clean solo clip. Use protected storage; do not expose publicly."),
     )
-    start_seconds = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
-    end_seconds = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    start_seconds = models.DecimalField(_("start seconds"), max_digits=10, decimal_places=3, null=True, blank=True)
+    end_seconds = models.DecimalField(_("end seconds"), max_digits=10, decimal_places=3, null=True, blank=True)
     status = models.CharField(
+        _("status"),
         max_length=32,
         choices=Status.choices,
         default=Status.PENDING,
         help_text=_("References start as pending and must be approved before Voxhelm use."),
     )
     consent_confirmed = models.BooleanField(
+        _("consent confirmed"),
         default=False,
         help_text=_("Confirms the contributor consented to voice-reference use. Required to approve."),
     )
     allow_for_hidden_contributor = models.BooleanField(
+        _("allow for hidden contributor"),
         default=False,
         help_text=_("Allow known-speaker use for public transcripts even if the contributor is hidden."),
     )
-    notes = models.TextField(blank=True, help_text=_("Optional reviewer notes."))
+    notes = models.TextField(_("notes"), blank=True, help_text=_("Optional reviewer notes."))
 
     objects = ContributorVoiceReferenceQuerySet.as_manager()
 
@@ -347,8 +361,8 @@ class ContributorLink(Orderable):
     )
 
     contributor = ParentalKey(Contributor, related_name="links", on_delete=models.CASCADE)
-    service = models.CharField(max_length=32, choices=SERVICE_CHOICES, default=SERVICE_WEBSITE)
-    url = models.URLField(max_length=500)
+    service = models.CharField(_("service"), max_length=32, choices=SERVICE_CHOICES, default=SERVICE_WEBSITE)
+    url = models.URLField(_("url"), max_length=500)
 
     panels = [
         FieldPanel("service"),
@@ -432,10 +446,13 @@ class EpisodeContributor(Orderable):
     ROLE_CHOICES = CONTRIBUTOR_ROLE_CHOICES
 
     episode = ParentalKey("cast.Episode", related_name="contributor_assignments", on_delete=models.CASCADE)
-    contributor = models.ForeignKey(Contributor, on_delete=models.PROTECT, related_name="episode_assignments")
-    role = models.CharField(max_length=32, choices=ROLE_CHOICES, default=ROLE_GUEST)
+    contributor = models.ForeignKey(
+        Contributor, verbose_name=_("Contributor"), on_delete=models.PROTECT, related_name="episode_assignments"
+    )
+    role = models.CharField(_("role"), max_length=32, choices=ROLE_CHOICES, default=ROLE_GUEST)
     link = models.ForeignKey(
         ContributorLink,
+        verbose_name=_("Link"),
         null=True,
         blank=True,
         on_delete=models.PROTECT,

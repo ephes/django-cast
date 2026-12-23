@@ -617,6 +617,11 @@ class TestCustomPlayerTag:
         html = self._render(audio, episode, rf_request, extra=" transport_share=False")
         assert 'data-share="none"' in html
 
+    def test_compact_layout_on_phones_is_opt_in(self, audio, episode, rf_request, settings):
+        assert "data-compact-on-phones" not in self._render(audio, episode, rf_request)
+        settings.CAST_AUDIO_PLAYER_COMPACT_ON_PHONES = True
+        assert "data-compact-on-phones" in self._render(audio, episode, rf_request)
+
 
 @pytest.mark.django_db
 def test_subsecond_chapters_survive_audio_player_and_chapters_endpoint(client, episode, rf_request):

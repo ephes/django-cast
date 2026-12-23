@@ -187,6 +187,24 @@ cast-audio-player audio {
   transform: translateY(-1px);
 }
 
+/* Opt-in (CAST_AUDIO_PLAYER_COMPACT_ON_PHONES): the bar fits from 320px on, also
+   while an episode is longer than an hour. A phone has no use for the button
+   that explains the keyboard shortcuts. */
+@media (max-width: 30em) {
+  cast-audio-player[data-compact-on-phones] .cast-player__transport {
+    gap: 0.4rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.4rem;
+  }
+
+  cast-audio-player[data-compact-on-phones] .cast-player__seek {
+    min-width: 2rem;
+  }
+
+  cast-audio-player[data-compact-on-phones] .cast-player__shortcuts-btn {
+    display: none;
+  }
+}
+
 .cast-player__status {
   position: absolute;
   width: 1px;

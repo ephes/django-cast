@@ -724,6 +724,19 @@ When ``"custom"`` is selected, themes should load the custom player asset and
 use the ``use_custom_audio_player`` context flag; Podlove theme overrides are
 only used by the Podlove player.
 
+.. _cast_audio_player_compact_on_phones:
+
+CAST_AUDIO_PLAYER_COMPACT_ON_PHONES
+===================================
+
+Whether the custom player uses a tighter bar on screens up to ``30em`` wide.
+Defaults to ``False``. The bar then fits from 320 pixels on, also for episodes
+longer than an hour, whose times need more room, and leaves out the button that
+explains the keyboard shortcuts. It is off by default because it changes how
+existing sites look. A theme with its own player, or a page that creates a
+``<cast-audio-player>`` element itself, can set the attribute
+``data-compact-on-phones`` on the element.
+
 CAST_PODLOVE_PLAYER_THEMES
 ==========================
 

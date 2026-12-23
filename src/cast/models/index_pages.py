@@ -99,6 +99,7 @@ class Blog(Page):
     """
 
     author = models.CharField(
+        _("author"),
         max_length=255,
         default=None,
         null=True,
@@ -106,7 +107,7 @@ class Blog(Page):
         help_text=_("Freeform text that will be used in the feed."),
     )
     uuid: models.UUIDField = models.UUIDField(default=uuid.uuid4, editable=False)
-    email = models.EmailField(null=True, default=None, blank=True)
+    email = models.EmailField(_("email"), null=True, default=None, blank=True)
     comments_enabled: models.BooleanField = models.BooleanField(
         _("comments_enabled"),
         default=True,
@@ -114,13 +115,14 @@ class Blog(Page):
     )
     cover_image: models.ForeignKey = models.ForeignKey(
         Image,
+        verbose_name=_("cover image"),
         help_text=_("An optional cover image."),
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="+",
     )
-    cover_alt_text: models.CharField = models.CharField(max_length=255, blank=True, default="")
+    cover_alt_text: models.CharField = models.CharField(_("cover alt text"), max_length=255, blank=True, default="")
     noindex: models.BooleanField = models.BooleanField(
         "noindex",
         default=False,
@@ -131,6 +133,7 @@ class Blog(Page):
     )
     # callable choices defer evaluation until the app registry is ready (see theme.py)
     template_base_dir = models.CharField(
+        _("template base dir"),
         choices=get_template_base_dir_choices,
         max_length=128,
         default=None,
@@ -150,7 +153,7 @@ class Blog(Page):
         blank=True,
         help_text=_("The page subtitle as you'd like it to be seen by the public"),
     )
-    description = RichTextField(blank=True)
+    description = RichTextField(_("description"), blank=True)
     content_panels = Page.content_panels + [
         FieldPanel("subtitle", classname="collapsed"),
         FieldPanel("description", classname="full"),
@@ -406,7 +409,12 @@ class Podcast(Blog):
 
     # atm it's only used for podcast image
     itunes_artwork: models.ForeignKey = models.ForeignKey(
-        ItunesArtWork, null=True, blank=True, on_delete=models.SET_NULL, related_name="podcasts"
+        ItunesArtWork,
+        verbose_name=_("itunes artwork"),
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="podcasts",
     )
     itunes_categories: models.CharField = models.CharField(
         _("itunes_categories"),
@@ -445,16 +453,19 @@ class Podcast(Blog):
         help_text=_("Optional Apple Podcasts channel ordering type. Leave blank to omit the feed tag."),
     )
     automatic_episode_numbering_enabled: models.BooleanField = models.BooleanField(
+        _("automatic episode numbering enabled"),
         default=False,
         help_text=_("Assign the next podcast-scoped number to blank full episodes on their first publish."),
     )
     contributor_order = models.CharField(
+        _("contributor order"),
         max_length=16,
         default="guests_first",
         choices=(("guests_first", _("Guests, then hosts")), ("hosts_first", _("Hosts, then guests"))),
         help_text=_("Default contributor order for new episodes. Existing episode credits keep their order."),
     )
     next_episode_number: models.PositiveIntegerField = models.PositiveIntegerField(
+        _("next episode number"),
         default=1,
         validators=[MinValueValidator(1)],
         help_text=_("Next number to try when automatic episode numbering is enabled."),

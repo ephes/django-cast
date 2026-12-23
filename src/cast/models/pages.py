@@ -74,6 +74,9 @@ VISIBLE_DATE_HELP_TEXT = _(
     "The date shown for this page, also used for sorting. A date in the future does not delay "
     "publication: to publish later, set a schedule in the Status panel."
 )
+BODY_HELP_TEXT = _(
+    "The overview is shown in the list and on the page itself, the detail section only on the page itself."
+)
 
 
 comment_model = get_comment_model()
@@ -159,33 +162,38 @@ class HasPostDetails(Protocol):
 
 class Post(Page):
     class Meta:
+        verbose_name = _("post")
+        verbose_name_plural = _("posts")
         indexes = [models.Index(fields=["visible_date", "page_ptr"], name="cast_post_feed_boundary_idx")]
 
     uuid: models.UUIDField = models.UUIDField(default=uuid.uuid4, editable=False)
     visible_date: models.DateTimeField = models.DateTimeField(
+        _("visible date"),
         default=timezone.now,
         help_text=_("The visible date of the post which is used for sorting."),
         db_index=True,
     )
     comments_enabled: models.BooleanField = models.BooleanField(
+        _("comments enabled"),
         default=True,
         help_text=_("Whether comments are enabled for this post."),
     )
     cover_image: models.ForeignKey[Image | None] = models.ForeignKey(
         Image,
+        verbose_name=_("cover image"),
         help_text=_("An optional cover image."),
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
         related_name="+",
     )
-    cover_alt_text: models.CharField = models.CharField(max_length=255, blank=True, default="")
+    cover_alt_text: models.CharField = models.CharField(_("cover alt text"), max_length=255, blank=True, default="")
 
     images: models.ManyToManyField = models.ManyToManyField(Image, blank=True)  # FIXME mypy are you ok?
     videos: models.ManyToManyField = models.ManyToManyField("cast.Video", blank=True)
     galleries: models.ManyToManyField = models.ManyToManyField("cast.Gallery", blank=True)
     audios: models.ManyToManyField = models.ManyToManyField("cast.Audio", blank=True)
-    categories = ParentalManyToManyField("cast.PostCategory", blank=True)
+    categories = ParentalManyToManyField("cast.PostCategory", verbose_name=_("categories"), blank=True)
 
     # managers
     tags = ClusterTaggableManager(through=PostTag, blank=True, verbose_name=_("tags"))
@@ -199,6 +207,7 @@ class Post(Page):
             ("overview", ContentBlock(section="overview")),
             ("detail", ContentBlock(section="detail")),
         ],
+        verbose_name=_("body"),
         use_json_field=True,
     )
 
@@ -238,7 +247,7 @@ class Post(Page):
                 "in the twitter card and maybe on the blog index page."
             ),
         ),
-        FieldPanel("body"),
+        FieldPanel("body", help_text=BODY_HELP_TEXT),
     ]
     parent_page_types = ["cast.Blog", "cast.Podcast"]
     # A copy is a new feed item, so it gets a UUID of its own.
@@ -785,6 +794,7 @@ class Episode(Post):
 
     podcast_audio: models.ForeignKey = models.ForeignKey(
         "cast.Audio",
+        verbose_name=_("podcast audio"),
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
@@ -794,6 +804,7 @@ class Episode(Post):
         ),
     )
     keywords: models.CharField = models.CharField(
+        _("keywords"),
         max_length=255,
         blank=True,
         default="",
@@ -804,25 +815,28 @@ class Episode(Post):
     )
     EXPLICIT_CHOICES = ((1, _("yes")), (2, _("no")), (3, _("clean")))
     explicit: models.PositiveSmallIntegerField = models.PositiveSmallIntegerField(
+        _("explicit"),
         choices=EXPLICIT_CHOICES,
         help_text=_("Choose clean to mark the content as clean in podcast feeds."),
         default=1,
     )
     block: models.BooleanField = models.BooleanField(
+        _("block"),
         default=False,
         help_text=_(
-            "Check to block this episode from iTunes because <br />its "
-            "content might cause the entire show to be <br />removed from iTunes."
-            ""
+            "Check to block this episode from iTunes because its "
+            "content might cause the entire show to be removed from iTunes."
         ),
     )
     episode_number = models.PositiveIntegerField(
+        _("episode number"),
         null=True,
         blank=True,
         validators=[MinValueValidator(1)],
         help_text=_("Optional positive episode number used as podcast publishing metadata."),
     )
     episode_type: models.CharField = models.CharField(
+        _("episode type"),
         max_length=16,
         choices=EpisodeType.choices,
         blank=True,
@@ -831,6 +845,7 @@ class Episode(Post):
     )
     season: models.ForeignKey = models.ForeignKey(
         "cast.Season",
+        verbose_name=_("season"),
         null=True,
         blank=True,
         on_delete=models.SET_NULL,
@@ -892,7 +907,7 @@ class Episode(Post):
             classname="collapsed",
             help_text=_("Used on episode pages and social cards. Podcast feeds use the podcast artwork."),
         ),
-        FieldPanel("body"),
+        FieldPanel("body", help_text=BODY_HELP_TEXT),
         FieldPanel("keywords"),
         FieldPanel("explicit"),
         FieldPanel("block"),
@@ -1117,14 +1132,18 @@ class HomePage(Page):
         blank=True,
         default=None,
         on_delete=models.SET_NULL,
-        verbose_name="Redirect to another page",
-        help_text="Make this page an alias for another page, redirecting to it with a non permanent redirect.",
+        verbose_name=_("Redirect to another page"),
+        help_text=_("Make this page an alias for another page, redirecting to it with a non permanent redirect."),
     )
 
     content_panels = Page.content_panels + [
         FieldPanel("alias_for_page"),
         FieldPanel("body"),
     ]
+
+    class Meta:
+        verbose_name = _("home page")
+        verbose_name_plural = _("home pages")
 
     def serve(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         if self.alias_for_page is not None:

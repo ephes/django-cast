@@ -122,6 +122,9 @@ Set ``CAST_AUDIO_PLAYER`` to choose the player:
 
     CAST_AUDIO_PLAYER = "custom"
 
+Set :ref:`CAST_AUDIO_PLAYER_COMPACT_ON_PHONES <cast_audio_player_compact_on_phones>`
+for a bar that fits on narrow phones also with episodes longer than an hour.
+
 The custom player renders **only on the episode detail path**, at the
 StreamField ``audio`` block render location (where Podlove renders on
 server-rendered themes). List/overview cards render no audio player in custom

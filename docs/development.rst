@@ -370,9 +370,10 @@ Translations
 
 django-cast ships a German catalog in ``src/cast/locale/de/LC_MESSAGES``. Both
 ``django.po`` and the compiled ``django.mo`` are committed, so installed sites
-use the translations without running ``compilemessages``. The catalog covers the
-texts of the templates and the visitor-facing Python strings; other admin and
-model strings may stay untranslated and then show in English.
+use the translations without running ``compilemessages``. The catalog
+covers the templates, the editor forms and all other Python strings. The few that
+visitors of existing German sites know in English stay untranslated on purpose;
+``tests/translation_catalog_test.py`` lists them.
 
 After changing translatable strings, regenerate the catalog, translate the new
 entries in ``django.po``, and regenerate again to compile ``django.mo``:

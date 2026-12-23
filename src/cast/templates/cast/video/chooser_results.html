@@ -15,6 +15,8 @@
   {% include "cast/video/list.html" with choosing=1 %}
 
   {% include pagination_template with items=videos is_ajax=1 %}
-{% else %}
+{% elif is_searching %}
   <p>{% blocktrans %}Sorry, no media files match "<em>{{ query_string }}</em>"{% endblocktrans %}</p>
+{% else %}
+  <p>{% trans "No video files yet." %}</p>
 {% endif %}

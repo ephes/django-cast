@@ -196,7 +196,7 @@ class TagsSnippetViewSet(SnippetViewSet):
     model = Tag
     icon = "tag"  # change as required
     add_to_admin_menu = True
-    menu_label = "Tags"
+    menu_label = _("Tags")
     menu_order = 200  # will put in 3rd place (000 being 1st, 100 2nd)
     list_display = ["name", "slug"]
     search_fields = ("name",)

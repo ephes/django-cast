@@ -113,10 +113,12 @@ class TranscriptGlossaryTerm(TimeStampedModel):
         help_text=_("Podcast whose transcripts use this term."),
     )
     term = models.CharField(
+        _("term"),
         max_length=255,
         help_text=_('The correct spelling, for example "Gunicorn". Unique per podcast, ignoring case.'),
     )
     variants = models.TextField(
+        _("variants"),
         blank=True,
         help_text=_(
             'Misspellings speech recognition produces for this term, one per line, for example "Gunacorn". '
@@ -124,7 +126,7 @@ class TranscriptGlossaryTerm(TimeStampedModel):
             "phrases that are always wrong. Common words of the transcript language are refused."
         ),
     )
-    notes = models.TextField(blank=True, help_text=_("Internal notes, never shown publicly."))
+    notes = models.TextField(_("notes"), blank=True, help_text=_("Internal notes, never shown publicly."))
 
     class Meta:
         ordering = ["podcast_id", "term"]

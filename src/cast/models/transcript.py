@@ -7,6 +7,7 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import models, router, transaction
+from django.utils.translation import gettext_lazy as _
 from wagtail.models import CollectionMember
 from wagtail.search import index
 
@@ -45,24 +46,24 @@ class Transcript(CollectionMember, index.Indexed, models.Model):
         storage=get_transcript_storage,
         null=True,
         blank=True,
-        verbose_name="Podlove Transcript",
-        help_text="JSON for the web player. Upload Podlove JSON here, not DOTe or WebVTT.",
+        verbose_name=_("Podlove Transcript"),
+        help_text=_("JSON for the web player. Upload Podlove JSON here, not DOTe or WebVTT."),
     )
     vtt = models.FileField(
         upload_to="cast_transcript/",
         storage=get_transcript_storage,
         null=True,
         blank=True,
-        verbose_name="WebVTT Transcript",
-        help_text="WebVTT for podcast apps. Starts with WEBVTT.",
+        verbose_name=_("WebVTT Transcript"),
+        help_text=_("WebVTT for podcast apps. Starts with WEBVTT."),
     )
     dote = models.FileField(
         upload_to="cast_transcript/",
         storage=get_transcript_storage,
         null=True,
         blank=True,
-        verbose_name="DOTe Transcript",
-        help_text="DOTe JSON for podcast apps and the plain-text transcript. Contains lines with timestamps.",
+        verbose_name=_("DOTe Transcript"),
+        help_text=_("DOTe JSON for podcast apps and the plain-text transcript. Contains lines with timestamps."),
     )
     speakers = models.FileField(
         upload_to="cast_transcript_speakers/",

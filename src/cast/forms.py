@@ -228,7 +228,7 @@ class AudioForm(BaseCollectionMemberForm):
     files via ffprobe.
     """
 
-    chaptermarks = ChapterMarksField(widget=forms.Textarea, required=False)
+    chaptermarks = ChapterMarksField(label=_("Chaptermarks"), widget=forms.Textarea, required=False)
     permission_policy = audio_permission_policy
 
     class Meta:
