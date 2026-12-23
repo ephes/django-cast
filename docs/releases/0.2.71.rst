@@ -245,13 +245,13 @@ Security and hardening
 Fixes
 ~~~~~
 
-- Blogs, podcasts, posts and episodes with umlauts or other Unicode letters in their
-  slug work. Wagtail allows such slugs, but the addresses of the feeds, the feed page,
-  the transcript page and the Twitter player did not: a single episode with an umlaut
-  in its slug made its page, the episode list and every feed of the podcast a server
-  error. All existing addresses stay the same. The editor API accepts and finds such
-  slugs, too; for new slugs it follows ``WAGTAIL_ALLOW_UNICODE_SLUGS`` like Wagtail's
-  page editor.
+- Blogs, podcasts and episodes with umlauts or other Unicode letters in their slug
+  work. Wagtail allows such slugs, but the addresses of the feeds, the feed page, the
+  transcript page and the Twitter player did not: a single episode with an umlaut in
+  its slug made its page and every feed of the podcast a server error, and a blog or
+  podcast with one failed on all its pages. All existing addresses stay the same. The
+  editor API accepts and finds such slugs, too, also for posts; for new slugs it
+  follows ``WAGTAIL_ALLOW_UNICODE_SLUGS`` like Wagtail's page editor.
 
 - The documentation no longer claims that a post with a visible date in the future
   appears at that time. The visible date is only shown and used for sorting; such a post
