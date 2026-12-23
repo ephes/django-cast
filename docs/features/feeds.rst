@@ -28,8 +28,8 @@ Wagtail login, password, or group restrictions on the page or any ancestor.
 Restricted pages return 404; django-cast does not expose authenticated private
 feeds.
 
-In Django-model repository mode, a feed request returns 404 if its selected
-blog or podcast is deleted before the repository reloads it from the database.
+A feed request returns 404 if its selected blog or podcast is deleted before the
+repository reloads it from the database.
 
 The template receives the following context variables:
 
@@ -46,7 +46,7 @@ The template receives the following context variables:
 - ``youtube_url`` — YouTube URL from settings, or ``None`` (podcasts only)
 
 RSS and Atom entries use descending ``visible_date``, then descending primary
-key for equal dates, in both repository modes. Blog feed limits select entries
+key for equal dates. Blog feed limits select entries
 in this same order; podcast feeds retain the complete archive for the requested
 audio format.
 
@@ -87,8 +87,7 @@ Podcast feeds extend blog feeds with additional podcast-specific features:
 - Transcript URLs included in feeds (WebVTT and DOTE formats)
 
 Each RSS/Atom format feed omits episodes whose audio has no file name in that
-format, in both the default serialized repository and the Django-model mode.
-For example, an MP3-only episode remains in the MP3 subscription and is absent
+format. For example, an MP3-only episode remains in the MP3 subscription and is absent
 from the M4A subscription. A missing format does not break the entire feed;
 Wagtail view restrictions continue to exclude private episodes. Selection uses
 the stored file field without a storage existence request per entry. Size
@@ -170,10 +169,9 @@ Additional metadata for podcast feeds:
 - **Podcast Type**: Optional ``episodic`` or ``serial`` channel ordering value
   emitted as ``itunes:type`` only when explicitly configured.
 - **Episode Enclosures**: Audio files with proper MIME types
-- **Episode Author**: ``itunes:author`` of an episode is the full name of its
-  owner, falling back to the podcast's author. With neither, the element is
-  left out instead of being empty. The default serialized repository keeps
-  only the owner's username, so its feeds use the podcast's author.
+- **Episode Author**: ``itunes:author`` of an episode is the podcast's author,
+  whichever account owns the page. Without an author, the element is left out
+  instead of being empty.
 - **Episode Duration**: Calculated from audio files and emitted as
   ``itunes:duration`` in ``H:MM:SS``. An episode whose audio has no duration
   yet gets no ``itunes:duration`` element (never an empty one), and the feed
@@ -345,9 +343,11 @@ Feeds use the FeedContext pattern for optimized generation:
 
 .. code-block:: python
 
-    # Efficient feed generation with minimal queries
-    repository = FeedContext(blog)
-    # All posts and related data prefetched
+    from cast.models.repository import FeedContext, feed_posts
+
+    repository = FeedContext.create_from_django_models(
+        request=request, blog=podcast, post_queryset=feed_posts(podcast, is_podcast=True)
+    )
 
 Performance Features
 --------------------
@@ -519,8 +519,4 @@ feeds in the HTML head. Podcasts list the MP3 and M4A enclosure feeds first,
 in that order. The built-in themes omit links for restricted blogs and slugs
 that cannot resolve uniquely on the current site. With a custom URLconf, only
 the feed routes it exposes are advertised. Blog index and post detail pages
-compute the links together with their cached render data, so rendering from
-the cache needs no database query; blog index data cached before the upgrade
-renders without feed links until it is rebuilt. django-cast builds this data
-per request; a site that caches it longer must rebuild it when a blog's
-visibility changes, as for the rest of the page content.
+compute the links together with the rest of their render data, once per request.

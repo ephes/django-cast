@@ -6,7 +6,6 @@ from xml.etree import ElementTree
 import pytest
 from django.urls import Resolver404, resolve, reverse
 
-from cast import appsettings
 from cast.devdata import create_transcript
 from cast.models import Blog, Post
 from cast.site_lookup import public_feed_alternates
@@ -42,13 +41,8 @@ def unicode_episode(request, episode):
     return type(episode).objects.get(pk=episode.pk)
 
 
-@pytest.fixture(params=["default", "django"])
-def repository(request, monkeypatch, use_dummy_cache_backend):
-    monkeypatch.setattr(appsettings, "CAST_REPOSITORY", request.param)
-
-
 @pytest.mark.parametrize("theme", ["plain", "bootstrap4"])
-def test_pages_with_unicode_slugs_render(client, unicode_episode, repository, theme):
+def test_pages_with_unicode_slugs_render(client, unicode_episode, theme):
     podcast = unicode_episode.podcast
     Blog.objects.filter(pk=podcast.pk).update(template_base_dir=theme)
 
@@ -64,7 +58,7 @@ def test_pages_with_unicode_slugs_render(client, unicode_episode, repository, th
 
 
 @pytest.mark.parametrize("route, kwargs", FEED_ROUTES)
-def test_feeds_with_unicode_slugs_list_the_episode(client, unicode_episode, repository, route, kwargs):
+def test_feeds_with_unicode_slugs_list_the_episode(client, unicode_episode, use_dummy_cache_backend, route, kwargs):
     podcast = unicode_episode.podcast
 
     response = client.get(reverse(f"cast:{route}", kwargs={"slug": podcast.slug, **kwargs}))

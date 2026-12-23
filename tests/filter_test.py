@@ -44,6 +44,27 @@ def test_active_pagination_is_removed_from_count_facet_filter():
     assert "page=3" not in option
 
 
+@pytest.mark.parametrize(
+    "query",
+    ["", "tag_facets=old", "a=1&tag_facets=old&b=x%26y&b=&page=2&search=%C3%BC+%2B", "o=-visible_date&page=3"],
+)
+@pytest.mark.parametrize("plain_dict", [False, True])
+def test_facet_link_replaces_its_own_value_in_place(query, plain_dict):
+    data = QueryDict(query)
+    expected = QueryDict(query, mutable=True)
+    if plain_dict:
+        data = data.dict()
+        expected = QueryDict("", mutable=True)
+        expected.update(data)
+    expected.pop("page", None)
+    cfw = CountFacetWidget()
+    cfw.data = data
+    for value in ("new & \u00fc", ""):  # the second option reuses the rest of the query string
+        expected["tag_facets"] = value
+        [link] = BeautifulSoup(cfw.render_option("tag_facets", set(), value, "label"), "html.parser").select("a")
+        assert link["href"] == f"?{expected.urlencode()}"
+
+
 def test_selected_count_facet_is_in_hidden_input():
     cfw = CountFacetWidget()
     cfw.data = QueryDict("date_facets=2018-12")

@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -58,6 +58,13 @@ def clear_cached_page_urls() -> None:
     from ...wagtail_hooks import PageLinkHandlerWithCache
 
     PageLinkHandlerWithCache.clear_cache()
+
+
+def prime_page_links(posts: Iterable[Any]) -> None:
+    """Resolve the internal links of these posts together before their paragraphs render one by one."""
+    from ...wagtail_hooks import PageLinkHandlerWithCache
+
+    PageLinkHandlerWithCache.prime(posts)
 
 
 def _site_for_database(site: Site | None, using: str | None) -> Site | None:
@@ -137,7 +144,7 @@ class PostQuerySnapshot:
 
     @classmethod
     def create_from_post_queryset(
-        cls, *, request: HttpRequest, site: Site | None, queryset: QuerySet["Post"]
+        cls, *, request: HttpRequest, site: Site | None, queryset: QuerySet["Post"], for_feed: bool = True
     ) -> "PostQuerySnapshot":
         """Build a ``PostQuerySnapshot`` instance from a post queryset.
 
@@ -145,6 +152,9 @@ class PostQuerySnapshot:
         database round-trips, then iterate the queryset to populate the
         primary post and media lookup dicts. Renditions are collected
         separately via ``Post.get_all_renditions_from_queryset``.
+
+        Without ``for_feed``, skip what only feeds use: chapters, transcripts
+        and the contributors of episodes.
         """
         from ..pages import Episode, Post
 
@@ -196,13 +206,14 @@ class PostQuerySnapshot:
         for specific_model, pks in pks_by_specific_model.items():
             specific_queryset = specific_model._default_manager.using(using).filter(pk__in=pks)
             if issubclass(specific_model, Episode):
-                specific_queryset = specific_queryset.select_related(
-                    "podcast_audio__transcript", "season"
-                ).prefetch_related("podcast_audio__chaptermarks")
+                specific_queryset = specific_queryset.select_related("podcast_audio__transcript", "season")
+                if for_feed:
+                    specific_queryset = specific_queryset.prefetch_related("podcast_audio__chaptermarks")
             specific_post_by_id.update(specific_queryset.in_bulk(pks))
 
         for post in posts:
             specific_post = specific_post_by_id[post.pk]
+            specific_post.cover_image = post.cover_image  # already loaded with the queryset
             post_by_id[post.pk] = specific_post
             owner_username_by_id[post.pk] = post.owner.username if post.owner is not None else ""
             audios_count = 0
@@ -233,7 +244,7 @@ class PostQuerySnapshot:
             for audio in post.audios.all():
                 audios[audio.pk] = audio
                 audios_by_post_id.setdefault(post.pk, set()).add(audio.pk)
-            if hasattr(specific_post, "podcast_audio"):
+            if for_feed and hasattr(specific_post, "podcast_audio"):
                 podcast_audio = specific_post.podcast_audio
                 if podcast_audio is not None:
                     podcast_audio_by_episode_id[post.pk] = podcast_audio
@@ -244,7 +255,7 @@ class PostQuerySnapshot:
                         transcript_by_audio_id[podcast_audio.pk] = podcast_audio.transcript
                     except ObjectDoesNotExist:
                         pass
-            if isinstance(specific_post, Episode):
+            if for_feed and isinstance(specific_post, Episode):
                 episode_by_id[post.pk] = specific_post
 
         if episode_by_id:

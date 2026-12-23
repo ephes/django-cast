@@ -12,9 +12,8 @@ from cast.models import Audio
 from tests.factories import EpisodeFactory, PostFactory
 
 
-@pytest.fixture(params=["default", "django"])
-def repository_mode(request, settings):
-    settings.CAST_REPOSITORY = request.param
+@pytest.fixture
+def empty_feed_cache():
     cache.clear()
     yield
     cache.clear()
@@ -22,7 +21,7 @@ def repository_mode(request, settings):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("ordering", ["", "visible_date", "-visible_date"])
-def test_equal_date_index_pages(client, blog, settings, repository_mode, ordering):
+def test_equal_date_index_pages(client, blog, settings, ordering):
     settings.POST_LIST_PAGINATION = 3
     now = timezone.now()
     posts = [
@@ -62,7 +61,7 @@ def publication_episode(podcast):
 @pytest.mark.django_db
 @pytest.mark.parametrize("podcast_feed", [False, True])
 @pytest.mark.parametrize("format", ["rss", "atom"])
-def test_equal_date_feed_order(client, blog, publication_episode, settings, repository_mode, podcast_feed, format):
+def test_equal_date_feed_order(client, blog, publication_episode, settings, empty_feed_cache, podcast_feed, format):
     episode = publication_episode
     now = timezone.now()
     parent = episode.blog if podcast_feed else blog

@@ -6,15 +6,13 @@ from django.core.cache import cache
 from django.urls import reverse
 from wagtail.models import PageViewRestriction
 
-from cast import appsettings
 from tests.factories import EpisodeFactory, PostFactory
 
 
-@pytest.fixture(params=["default", "django"])
-def feed_repository(request, monkeypatch):
-    monkeypatch.setattr(appsettings, "CAST_REPOSITORY", request.param)
+@pytest.fixture
+def empty_feed_cache():
     cache.clear()
-    yield request.param
+    yield
     cache.clear()
 
 
@@ -30,7 +28,7 @@ def feed_case(request, post, episode):
 
 
 @pytest.mark.django_db
-def test_full_feed_membership_and_identity(client, feed_repository, feed_case):
+def test_full_feed_membership_and_identity(client, empty_feed_cache, feed_case):
     url, entry, podcast = feed_case
     factory = EpisodeFactory if podcast else PostFactory
     extra = {"podcast_audio": entry.podcast_audio} if podcast else {}
@@ -60,7 +58,7 @@ def test_full_feed_membership_and_identity(client, feed_repository, feed_case):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("change", ["restrict", "unpublish", "delete"])
-def test_accepted_cached_child_visibility(client, feed_repository, feed_case, change):
+def test_accepted_cached_child_visibility(client, empty_feed_cache, feed_case, change):
     """Child changes become visible after cache expiry/invalidation, by accepted policy."""
     url, entry, _ = feed_case
     identity = str(entry.uuid)

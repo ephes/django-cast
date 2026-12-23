@@ -36,12 +36,6 @@ def vue_stand_in_theme(settings, tmp_path):
     settings.CAST_CUSTOM_THEMES = [("vue", "Vue")]
 
 
-@pytest.fixture(params=["default", "django"])
-def repository(request, settings):
-    settings.CAST_REPOSITORY = request.param
-    return request.param
-
-
 @pytest.fixture
 def episode_with_transcript(episode):
     create_transcript(
@@ -85,7 +79,7 @@ def set_noindex(page, value: bool) -> None:
 @pytest.mark.django_db
 @pytest.mark.parametrize("theme", THEMES)
 def test_html_pages_of_noindex_blog_carry_header_in_every_theme(
-    client, vue_stand_in_theme, repository, theme, post_with_audio, episode_with_transcript
+    client, vue_stand_in_theme, theme, post_with_audio, episode_with_transcript
 ):
     set_noindex(post_with_audio.blog, True)
     set_noindex(episode_with_transcript.blog, True)
@@ -100,7 +94,7 @@ def test_html_pages_of_noindex_blog_carry_header_in_every_theme(
 @pytest.mark.django_db
 @pytest.mark.parametrize("theme", THEMES)
 def test_html_pages_of_indexable_blog_have_no_header(
-    client, vue_stand_in_theme, repository, theme, post_with_audio, episode_with_transcript
+    client, vue_stand_in_theme, theme, post_with_audio, episode_with_transcript
 ):
     for name, url in blog_html_urls(post_with_audio, episode_with_transcript).items():
         response = client.get(url, {"theme": theme})

@@ -4,17 +4,13 @@ all queries happen in one place and there are no additional
 queries when rendering posts.
 """
 
-import json
 from contextvars import Context, copy_context
-from copy import deepcopy
 from datetime import time, timedelta
 
 import pytest
-from django.core.exceptions import ImproperlyConfigured
 from django.db import connection, reset_queries
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
-from wagtail.models import Page, Site as WagtailSite
 
 from cast.devdata import create_post, create_transcript
 from cast.models import (
@@ -30,18 +26,13 @@ from cast.models.repository import (
     FeedContext,
     PostDetailContext,
     PostQuerySnapshot,
-    add_queryset_data,
-    add_site_raw,
     apply_cover_fallback,
-    data_for_blog_cachable,
-    serialize_transcript,
 )
 from cast.models.repository.builders import _blog_url_from_referer
 from cast.wagtail_hooks import PageLinkHandlerWithCache
 from tests.factories import EpisodeFactory
 from tests.repository.helpers import (
     blocker,
-    queryset_data,
 )
 
 
@@ -121,99 +112,6 @@ def test_build_media_lookup_omits_empty_kinds_for_post_without_media():
         audios={},
     )
     assert media_lookup == {}
-
-
-@pytest.mark.django_db
-def test_data_for_blog_cachable_includes_blog_cover_image(rf, blog, image):
-    blog.cover_image = image
-    blog.cover_alt_text = "Blog cover alt"
-    blog.save()
-
-    request = rf.get("/blog/")
-    data = data_for_blog_cachable(
-        request=request,
-        blog=blog,
-        is_paginated=False,
-        post_queryset=blog.unfiltered_published_posts,
-    )
-
-    assert data["blog_cover_image_url"] == image.file.url
-    assert data["blog_cover_alt_text"] == blog.cover_alt_text
-
-
-@pytest.mark.django_db
-def test_data_for_blog_cachable_uses_request_site(rf, blog):
-    other_site = WagtailSite.objects.create(
-        hostname="example.com",
-        port=80,
-        root_page=blog.get_site().root_page,
-        is_default_site=False,
-    )
-    request = rf.get("/blog/", HTTP_HOST="example.com")
-    request.htmx = False
-    data = data_for_blog_cachable(
-        request=request,
-        blog=blog,
-        is_paginated=False,
-        post_queryset=blog.unfiltered_published_posts,
-    )
-    assert data["site"]["id"] == other_site.id
-
-
-def test_add_queryset_data_includes_page_url_maps():
-    data = add_queryset_data(
-        {},
-        queryset_data(
-            page_url_by_id={1: "/post/"},
-            absolute_page_url_by_id={1: "https://example.com/post/"},
-        ),
-    )
-    assert data["page_url_by_id"] == {1: "/post/"}
-    assert data["absolute_page_url_by_id"] == {1: "https://example.com/post/"}
-
-
-def test_add_site_raw_uses_blog_site_if_request_has_no_site(rf, blog, mocker):
-    request = rf.get("/blog/", HTTP_HOST="no-such-host.local")
-    mocker.patch("cast.models.repository.builders.Site.find_for_request", return_value=None)
-    data = add_site_raw({}, request=request, blog=blog)
-    assert data["site"]["id"] == blog.get_site().id
-
-
-@pytest.mark.django_db
-def test_add_site_raw_falls_back_to_orm_when_no_context():
-    data = add_site_raw({})
-    assert "site" in data
-    assert "id" in data["site"]
-
-
-@pytest.mark.django_db
-def test_add_site_raw_fallback_prefers_default_site_then_lowest_pk():
-    WagtailSite.objects.all().delete()
-    root_page = Page.get_first_root_node()
-    first = WagtailSite.objects.create(hostname="first.local", root_page=root_page)
-    WagtailSite.objects.create(hostname="second.local", root_page=root_page)
-
-    assert add_site_raw({})["site"]["id"] == first.id
-
-    default = WagtailSite.objects.create(hostname="default.local", root_page=root_page, is_default_site=True)
-
-    assert add_site_raw({})["site"] == {
-        "_database": "default",
-        "id": default.id,
-        "hostname": "default.local",
-        "port": 80,
-        "site_name": "",
-        "root_page_id": root_page.id,
-        "is_default_site": True,
-    }
-
-
-@pytest.mark.django_db
-def test_add_site_raw_raises_improperly_configured_on_empty_site_table():
-    WagtailSite.objects.all().delete()
-
-    with pytest.raises(ImproperlyConfigured, match="Site table is empty"):
-        add_site_raw({})
 
 
 def test_page_link_handler_expand_db_attributes_single():
@@ -327,40 +225,6 @@ def test_blog_index_context_create_from_django_models_clears_page_link_cache(rf,
     clear_cached_page_urls = mocker.patch("cast.models.repository.contexts.clear_cached_page_urls")
     request = rf.get("/blog/")
     BlogIndexContext.create_from_django_models(request=request, blog=blog)
-    clear_cached_page_urls.assert_called_once()
-
-
-@pytest.mark.django_db
-def test_blog_index_context_create_from_cachable_data_clears_page_link_cache(mocker):
-    clear_cached_page_urls = mocker.patch("cast.models.repository.contexts.clear_cached_page_urls")
-    data = {
-        "template_base_dir": "bootstrap4",
-        "blog": {"type": "blog", "id": 1, "title": "Some blog", "slug": "some-blog"},
-        "post_by_id": {1: {"type": "post", "pk": 1}},
-        "posts": [1],
-        "page_url_by_id": {1: "/foo-bar-baz/"},
-        "absolute_page_url_by_id": {1: "http://testserver/foo-bar-baz/"},
-        "pagination_context": {},
-        "audios": {},
-        "images": {},
-        "videos": {},
-        "renditions_for_posts": {},
-        "audios_by_post_id": {},
-        "videos_by_post_id": {},
-        "images_by_post_id": {},
-        "cover_by_post_id": {},
-        "cover_alt_by_post_id": {},
-        "owner_username_by_id": {1: "owner"},
-        "has_audio_by_id": {1: False},
-        "root_nav_links": [],
-        "filterset": {
-            "get_params": "",
-            "date_facets_choices": [],
-            "category_facets_choices": [],
-            "tag_facets_choices": [],
-        },
-    }
-    BlogIndexContext.create_from_cachable_data(data=data)
     clear_cached_page_urls.assert_called_once()
 
 
@@ -529,45 +393,6 @@ def test_feed_context_chapter_access_query_count_is_flat(rf, django_assert_num_q
         [{"start": "00:01:00", "title": "chapter 1.0"}],
         [{"start": "00:02:00", "title": "chapter 2.0"}],
         [{"start": "00:03:00", "title": "chapter 3.0"}],
-    ]
-
-
-@pytest.mark.django_db
-def test_feed_context_cachable_data_preserves_chapters_and_old_cache_entries_deserialize(rf, podcast, body):
-    episode = _create_chaptered_episode(podcast, body, 1, [time(0, 1, 0, 987654)])
-    request = rf.get(podcast.get_url())
-    request.htmx = False
-    data = data_for_blog_cachable(
-        request=request,
-        blog=podcast,
-        is_paginated=False,
-        post_queryset=Episode.objects.live().public().descendant_of(podcast).order_by("pk"),
-    )
-    data["blog_url"] = podcast.get_url(request=request)
-
-    repository = FeedContext.create_from_cachable_data(data=data)
-    old_data = deepcopy(data)
-    old_data.pop("chapters")
-    old_repository = FeedContext.create_from_cachable_data(data=old_data)
-
-    assert repository.get_episode_feed_detail_repository(episode).chapters == [
-        {"start": "00:01:00.987654", "title": "chapter 1.0"}
-    ]
-    assert old_repository.get_episode_feed_detail_repository(episode).chapters == []
-
-
-@pytest.mark.django_db
-def test_feed_context_cachable_data_json_string_chapter_keys_are_int_normalized(rf, podcast, body):
-    episode = _create_chaptered_episode(podcast, body, 1, [time(0, 1, 2, 345678)])
-    request = rf.get(podcast.get_url())
-    request.htmx = False
-    data = FeedContext.data_for_feed_cachable(request=request, blog=podcast, is_podcast=True)
-    json_data = json.loads(json.dumps(data, default=str))
-
-    repository = FeedContext.create_from_cachable_data(data=json_data)
-
-    assert repository.get_episode_feed_detail_repository(episode).chapters == [
-        {"start": "00:01:02.345678", "title": "chapter 1.0"}
     ]
 
 
@@ -755,25 +580,6 @@ def test_queryset_data_create_from_post_queryset_raises_attribute_error_for_brok
     fake_queryset = FakeQuerySet([FakePost()])
     with pytest.raises(AttributeError, match="broken transcript property"):
         PostQuerySnapshot.create_from_post_queryset(request=rf.get("/"), site=None, queryset=fake_queryset)
-
-
-def test_serialize_transcript_no_collection():
-    class Podlove:
-        name = "foo"
-
-    class TranscriptFile:
-        name = "blub"
-
-    class StubTranscript:
-        pk = 1
-        audio_id = 1
-        podlove = Podlove()
-        vtt = TranscriptFile()
-        dote = TranscriptFile()
-        collection_id = None
-
-    result = serialize_transcript(StubTranscript())
-    assert result["collection"] is None
 
 
 class TestBlogUrlFromReferer:

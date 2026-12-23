@@ -93,6 +93,24 @@ def check_cast_setting_types(
 
 
 @register("cast")
+def check_removed_settings(
+    app_configs: Sequence[AppConfig] | None = None,
+    databases: Sequence[str] | None = None,
+    **kwargs: Any,
+) -> list[Warning]:
+    """Name settings that no longer have any effect."""
+    if not hasattr(settings, "CAST_REPOSITORY"):
+        return []
+    return [
+        Warning(
+            "CAST_REPOSITORY was removed in django-cast 0.2.71 and has no effect.",
+            hint="Delete it from your settings. Blog lists and feeds are always built from the Django models.",
+            id="cast.W003",
+        )
+    ]
+
+
+@register("cast")
 def check_podlove_theme_settings(
     app_configs: Sequence[AppConfig] | None = None,
     databases: Sequence[str] | None = None,

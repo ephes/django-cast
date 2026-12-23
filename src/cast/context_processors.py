@@ -29,6 +29,10 @@ def site_template_base_dir(request: HttpRequest) -> SiteTemplateBaseDirContext:
     Also provide theme-switching context (form, choices, next_url) so that
     theme selectors work on every page, not only blog index pages.
     """
+    override = getattr(request, "cast_site_template_base_dir", None)
+    known = getattr(request, "_cast_theme_context", None)
+    if known is not None and known[0] == override:
+        return known[1]
     if hasattr(request, "cast_site_template_base_dir"):
         site_template_base_dir_name = request.cast_site_template_base_dir
     else:
@@ -54,7 +58,7 @@ def site_template_base_dir(request: HttpRequest) -> SiteTemplateBaseDirContext:
     assert isinstance(field, ChoiceField)
     choices: list[tuple[str, str]] = list(field.choices)  # type: ignore[arg-type]
 
-    return {
+    context: SiteTemplateBaseDirContext = {
         "cast_site_template_base_dir": site_template_base_dir_name,
         "cast_base_template": f"cast/{site_template_base_dir_name}/base.html",
         "template_base_dir": template_base_dir,
@@ -63,3 +67,5 @@ def site_template_base_dir(request: HttpRequest) -> SiteTemplateBaseDirContext:
         "next_url": request.get_full_path(),
         "has_selectable_themes": len(choices) > 1,
     }
+    request._cast_theme_context = (override, context)  # type: ignore[attr-defined]
+    return context

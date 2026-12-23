@@ -15,11 +15,10 @@ from cast.models import Audio
 from tests.factories import EpisodeFactory
 
 
-@pytest.fixture(params=["default", "django"])
-def feed_repository(request, settings):
-    settings.CAST_REPOSITORY = request.param
+@pytest.fixture
+def empty_feed_cache():
     cache.clear()
-    yield request.param
+    yield
     cache.clear()
 
 
@@ -56,7 +55,7 @@ def _render_feed(client, podcast, capture_on_commit):
 
 @pytest.mark.django_db
 def test_feed_reads_each_legacy_size_from_storage_only_once(
-    client, podcast, audio, feed_repository, mocker, django_capture_on_commit_callbacks
+    client, podcast, audio, empty_feed_cache, mocker, django_capture_on_commit_callbacks
 ):
     _legacy_sized_episodes(podcast, audio, 3)
     storage_size = mocker.spy(FileSystemStorage, "size")
@@ -73,7 +72,7 @@ def test_feed_reads_each_legacy_size_from_storage_only_once(
 
 @pytest.mark.django_db
 def test_healed_feed_query_count_does_not_grow_with_episodes(
-    client, podcast, audio, feed_repository, django_capture_on_commit_callbacks
+    client, podcast, audio, empty_feed_cache, django_capture_on_commit_callbacks
 ):
     _legacy_sized_episodes(podcast, audio, 2)
     _render_feed(client, podcast, django_capture_on_commit_callbacks)  # heals the legacy sizes

@@ -13,7 +13,6 @@ from django.urls import reverse
 from django.utils import timezone
 from wagtail.actions.create_alias import CreatePageAliasAction
 
-from cast import appsettings
 from cast.models import Audio, Episode
 from tests.factories import EpisodeFactory, PodcastFactory
 
@@ -27,11 +26,6 @@ FOREIGN_GUIDS = [
 ]
 
 pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture(params=["default", "django"])
-def feed_repository(request, monkeypatch, use_dummy_cache_backend):
-    monkeypatch.setattr(appsettings, "CAST_REPOSITORY", request.param)
 
 
 @pytest.fixture
@@ -59,7 +53,9 @@ def sibling(episode, **kwargs):
 
 @pytest.mark.parametrize("audio_format", list(Audio.mime_lookup))
 @pytest.mark.parametrize("external_guid", FOREIGN_GUIDS)
-def test_podcast_feeds_emit_external_guid_unchanged(client, all_formats, feed_repository, audio_format, external_guid):
+def test_podcast_feeds_emit_external_guid_unchanged(
+    client, all_formats, use_dummy_cache_backend, audio_format, external_guid
+):
     all_formats.external_guid = external_guid
     all_formats.save()
     kwargs = {"slug": all_formats.podcast.slug, "audio_format": audio_format}
@@ -74,7 +70,9 @@ def test_podcast_feeds_emit_external_guid_unchanged(client, all_formats, feed_re
 
 
 @pytest.mark.parametrize("audio_format", list(Audio.mime_lookup))
-def test_podcast_feeds_without_external_guid_keep_their_identity(client, all_formats, feed_repository, audio_format):
+def test_podcast_feeds_without_external_guid_keep_their_identity(
+    client, all_formats, use_dummy_cache_backend, audio_format
+):
     kwargs = {"slug": all_formats.podcast.slug, "audio_format": audio_format}
 
     guid = feed_root(client, "podcast_feed_rss", **kwargs).find("./channel/item/guid")
@@ -86,7 +84,7 @@ def test_podcast_feeds_without_external_guid_keep_their_identity(client, all_for
     assert (guid.text, guid.attrib) == (str(all_formats.uuid), {"isPermaLink": "false"})
 
 
-def test_latest_entries_feeds_of_a_podcast_use_the_same_guid(client, episode, feed_repository):
+def test_latest_entries_feeds_of_a_podcast_use_the_same_guid(client, episode, use_dummy_cache_backend):
     slug = episode.podcast.slug
     for external_guid in ("", "old-guid"):
         episode.external_guid = external_guid

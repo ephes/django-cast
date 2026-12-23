@@ -133,7 +133,7 @@ Test client, cache cleared before each request, content generated with `cast.dev
 Query counts do not grow with the number of posts: there is no N+1 on any key page. With
 `CAST_REPOSITORY = "django"` the index pages need 36 instead of 27 queries and the same time (17 ms / 31 ms), so the
 serialize/deserialize round trip of the `"default"` repository (finding D5 of the September review) saves nine
-sub-millisecond queries and no measurable time.
+sub-millisecond queries and no measurable time. (Both the setting and the round trip were removed on 2026-12-23.)
 
 ### Startup, wheel, frontend
 

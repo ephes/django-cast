@@ -1,9 +1,7 @@
-from collections.abc import Mapping
-from copy import deepcopy
-from typing import TYPE_CHECKING, Any, Optional, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Optional, cast
 
 from django.contrib.auth import get_user_model
-from django.db.models import QuerySet
+from django.db.models import QuerySet, prefetch_related_objects
 from django.http import Http404, HttpRequest
 from wagtail.images.models import Image
 from wagtail.models import Site
@@ -12,53 +10,54 @@ from cast import appsettings
 from cast.blog_index import (
     cover_image_context,
     create_blog_filterset,
-    create_cached_blog_filterset,
     pagination_context,
     public_posts,
     published_posts_for_index,
     unfiltered_published_posts,
 )
 
-from .builders import _blog_url_from_referer, apply_cover_fallback, build_media_lookup, data_for_blog_cachable
-from .serialization import (
-    _model_from_data,
-    deserialize_audio,
-    deserialize_blog,
-    deserialize_episode,
-    deserialize_image,
-    deserialize_post,
-    deserialize_renditions,
-    deserialize_transcript,
-    deserialize_video,
-)
+from .builders import _blog_url_from_referer, apply_cover_fallback, build_media_lookup
 from .snapshot import (
     PostQuerySnapshot,
     _site_for_database,
     cache_page_url,
     cache_page_urls,
     clear_cached_page_urls,
+    prime_page_links,
 )
-from .types import AudioById, CachableBlogData, ChaptersByAudioId, ImageById, LinkTuples, RenditionsForPosts, VideoById
+from .types import AudioById, ImageById, LinkTuples, RenditionsForPosts, VideoById
 
 if TYPE_CHECKING:
     from cast.http_types import HtmxHttpRequest
     from cast.models import Audio, Blog, Episode, Post, Transcript
 
 
-_Value = TypeVar("_Value")
+def root_navigation(site: Site | None, request: HttpRequest) -> LinkTuples:
+    """Links to the public pages below the site root; only what the links need is loaded."""
+    if site is None:
+        return []
+    pages = public_posts(site.root_page.get_children().using(site._state.db).live(), request)
+    return [(page.get_url(), page.title) for page in pages.only("title", "url_path")]
 
 
-def _int_keyed(mapping: Mapping[Any, _Value]) -> dict[int, _Value]:
-    """Return a copy of a serialized map with integer primary-key keys."""
-    result = {}
-    for key, value in mapping.items():
-        if type(key) is not int and not (isinstance(key, str) and key.isascii() and key.isdecimal()):
-            raise ValueError("Invalid cached primary key.")
-        identity = int(key)
-        if not 0 < identity <= 2**63 - 1 or str(identity) != str(key) or identity in result:
-            raise ValueError("Invalid or duplicate cached primary key.")
-        result[identity] = value
-    return result
+def as_list_item(post: "Post", snapshot: PostQuerySnapshot) -> "Post":
+    """Prepare a loaded post for the templates of lists and feeds.
+
+    Its media come from the snapshot. Like on the detail page, ``owner`` carries nothing but the account name.
+    """
+    username = snapshot.owner_username_by_id[post.pk]
+    post.owner = get_user_model()(username=username) if username else None
+    post.page_url = snapshot.page_url_by_id[post.pk]
+    post._media_lookup = build_media_lookup(
+        post.pk,
+        images_by_post_id=snapshot.images_by_post_id,
+        videos_by_post_id=snapshot.videos_by_post_id,
+        audios_by_post_id=snapshot.audios_by_post_id,
+        images=snapshot.images,
+        videos=snapshot.videos,
+        audios=snapshot.audios,
+    )
+    return post
 
 
 def _feed_alternates(request: HttpRequest, blog: "Blog") -> dict[str, Any] | None:
@@ -141,9 +140,14 @@ class PostDetailContext:
             renditions = media.renditions
             has_audio = bool(audio_by_id) or (isinstance(post, Episode) and post.podcast_audio is not None)
         else:
+            # The lookups below read these relations several times and the renditions once per image.
+            prefetch_related_objects([post], "audios", "videos", "images__renditions", "galleries__images__renditions")
             image_by_id = {image.pk: image for _, image in post.get_all_images()}
             audio_by_id = post.media_lookup.get("audio", {})
             video_by_id = post.media_lookup.get("video", {})
+            if isinstance(post, Episode) and post.podcast_audio_id in audio_by_id:
+                post.podcast_audio = audio_by_id[post.podcast_audio_id]
+            prime_page_links([post])
             renditions = post.get_all_renditions_from_queryset([post])
             has_audio = post.has_audio
         cover_image_url = ""
@@ -160,12 +164,7 @@ class PostDetailContext:
             post.get_transcript_or_none()
         # Like the other builders, navigate from the root page of the request's site.
         site = _site_for_database(Site.find_for_request(request) or blog.get_site(), post._state.db)
-        root_nav_links: LinkTuples = []
-        if site is not None:
-            root_nav_links = [
-                (p.get_url(), p.title)
-                for p in public_posts(site.root_page.get_children().using(site._state.db).live())
-            ]
+        root_nav_links = root_navigation(site, request)
         return cls(
             post_id=post.pk,
             template_base_dir=post.get_template_base_dir(request),
@@ -228,14 +227,14 @@ def reload_feed_page(blog: "Blog", *, using: str | None = None) -> None:
         raise Http404("The selected feed page no longer exists.") from exc
 
 
-def feed_posts(blog: "Blog", *, is_podcast: bool) -> QuerySet[Any]:
+def feed_posts(blog: "Blog", *, is_podcast: bool, request: HttpRequest | None = None) -> QuerySet[Any]:
     """Return what the feeds of ``blog`` list, newest first: its posts, or its episodes with audio."""
     if not is_podcast:
-        return limit_blog_feed_posts(unfiltered_published_posts(blog))
+        return limit_blog_feed_posts(unfiltered_published_posts(blog, request))
     from ..pages import Episode
 
     return (
-        public_posts(Episode.objects.using(blog._state.db).live())
+        public_posts(Episode.objects.using(blog._state.db).live(), request)
         .descendant_of(blog)
         .select_related("podcast_audio__transcript", "season")
         .filter(podcast_audio__isnull=False)
@@ -250,9 +249,7 @@ class FeedContext:
     helpers to derive a ``PostDetailContext`` or
     ``EpisodeFeedContext`` for individual items in the feed.
 
-    Can be constructed from live Django models
-    (``create_from_django_models``) or from a previously serialized
-    cachable dict (``create_from_cachable_data``).
+    Constructed from Django models by ``create_from_django_models``.
     """
 
     def __init__(
@@ -301,26 +298,15 @@ class FeedContext:
         clear_cached_page_urls()
         site = _site_for_database(Site.find_for_request(request), post_queryset.db)
         queryset_data = PostQuerySnapshot.create_from_post_queryset(request=request, site=site, queryset=post_queryset)
+        queryset_data.queryset = [
+            as_list_item(queryset_data.post_by_id[post.pk], queryset_data) for post in queryset_data.queryset
+        ]
         visible_dates = [post.visible_date for post in queryset_data.queryset]
         if visible_dates:
             # Avoid a lazy latest-post query when feed root metadata asks for lastBuildDate.
             blog._last_build_date = max(visible_dates)
-        root_nav_links: LinkTuples = []
-        if site is not None:
-            root_nav_links = [
-                (p.get_url(), p.title)
-                for p in public_posts(site.root_page.get_children().using(site._state.db).live())
-            ]
-        for post in queryset_data.queryset:
-            post._media_lookup = build_media_lookup(
-                post.pk,
-                images_by_post_id=queryset_data.images_by_post_id,
-                videos_by_post_id=queryset_data.videos_by_post_id,
-                audios_by_post_id=queryset_data.audios_by_post_id,
-                images=queryset_data.images,
-                videos=queryset_data.videos,
-                audios=queryset_data.audios,
-            )
+        root_nav_links = root_navigation(site, request)
+        prime_page_links(queryset_data.post_by_id.values())
 
         return cls(
             site=site,
@@ -329,118 +315,6 @@ class FeedContext:
             template_base_dir=template_base_dir,
             root_nav_links=root_nav_links,
             blog_url=blog.get_url(request=request, current_site=site),
-        )
-
-    @staticmethod
-    def data_for_feed_cachable(
-        *,
-        request: HttpRequest,
-        blog: "Blog",
-        is_podcast: bool = False,
-    ) -> "CachableBlogData":
-        reload_feed_page(blog)
-        post_queryset = feed_posts(blog, is_podcast=is_podcast)
-        data = data_for_blog_cachable(request=request, blog=blog, post_queryset=post_queryset, is_paginated=False)
-        data["blog_url"] = blog.get_url(request=request)
-        return data
-
-    @classmethod
-    def create_from_cachable_data(
-        cls,
-        *,
-        data: CachableBlogData,
-    ) -> "FeedContext":
-        """
-        This method recreates usable models from the cachable data.
-        """
-        # The page-link cache is request-scoped and repopulated by this repository.
-        clear_cached_page_urls()
-        site = _model_from_data(Site, data["site"])
-        blog = deserialize_blog(data["blog"])
-        if (last_build_date := data.get("last_build_date")) is not None:
-            blog._last_build_date = last_build_date
-        template_base_dir = data["template_base_dir"]
-        post_by_id = {}
-        for raw_post_pk, post_data in data["post_by_id"].items():
-            post_pk = int(raw_post_pk)
-            if post_data["type"] == "episode":
-                post_by_id[post_pk] = deserialize_episode(post_data)
-            else:
-                post_by_id[post_pk] = deserialize_post(post_data)
-        post_queryset = [post_by_id[int(post_pk)] for post_pk in data["posts"]]
-        audios = {
-            audio_pk: deserialize_audio(audio_data) for audio_pk, audio_data in _int_keyed(data["audios"]).items()
-        }
-        images = {
-            image_pk: deserialize_image(image_data) for image_pk, image_data in _int_keyed(data["images"]).items()
-        }
-        videos = {
-            video_pk: deserialize_video(video_data) for video_pk, video_data in _int_keyed(data["videos"]).items()
-        }
-        podcast_audios = {
-            episode_pk: deserialize_audio(audio_data)
-            for episode_pk, audio_data in _int_keyed(data.get("podcast_audio_by_episode_id", {})).items()
-        }
-        transcripts = {
-            audio_pk: deserialize_transcript(transcript_data)
-            for audio_pk, transcript_data in _int_keyed(data.get("transcripts", {})).items()
-        }
-        chapters: ChaptersByAudioId = {int(audio_pk): marks for audio_pk, marks in data.get("chapters", {}).items()}
-
-        renditions_for_posts = deserialize_renditions(_int_keyed(data["renditions_for_posts"]))
-        audios_by_post_id = _int_keyed(data["audios_by_post_id"])
-        videos_by_post_id = _int_keyed(data["videos_by_post_id"])
-        images_by_post_id = _int_keyed(data["images_by_post_id"])
-        owner_username_by_id = _int_keyed(data["owner_username_by_id"])
-        has_audio_by_id = _int_keyed(data["has_audio_by_id"])
-        page_url_by_id = _int_keyed(data["page_url_by_id"])
-        absolute_page_url_by_id = _int_keyed(data["absolute_page_url_by_id"])
-        cover_by_post_id = _int_keyed(data["cover_by_post_id"])
-        cover_alt_by_post_id = _int_keyed(data["cover_alt_by_post_id"])
-
-        user_model = get_user_model()
-        for post in post_queryset:
-            post._media_lookup = build_media_lookup(
-                post.pk,
-                images_by_post_id=images_by_post_id,
-                videos_by_post_id=videos_by_post_id,
-                audios_by_post_id=audios_by_post_id,
-                images=images,
-                videos=videos,
-                audios=audios,
-            )
-            username = owner_username_by_id[post.pk]
-            post.owner = user_model(username=username) if username else None
-            post.page_url = page_url_by_id[post.pk]
-
-        queryset_data = PostQuerySnapshot(
-            post_queryset=post_queryset,
-            post_by_id=post_by_id,
-            audios=audios,
-            images=images,
-            videos=videos,
-            audios_by_post_id=audios_by_post_id,
-            podcast_audio_by_episode_id=podcast_audios,
-            transcript_by_audio_id=transcripts,
-            chapters_by_audio_id=chapters,
-            videos_by_post_id=videos_by_post_id,
-            images_by_post_id=images_by_post_id,
-            owner_username_by_id=owner_username_by_id,
-            has_audio_by_id=has_audio_by_id,
-            renditions_for_posts=renditions_for_posts,
-            page_url_by_id=page_url_by_id,
-            absolute_page_url_by_id=absolute_page_url_by_id,
-            cover_by_post_id=cover_by_post_id,
-            cover_alt_by_post_id=cover_alt_by_post_id,
-        )
-        root_nav_links = data["root_nav_links"]
-        return cls(
-            site=site,
-            blog=blog,
-            blog_url=data["blog_url"],
-            template_base_dir=template_base_dir,
-            queryset_data=queryset_data,
-            root_nav_links=root_nav_links,
         )
 
     def get_post_detail_repository(self, post: "Post") -> PostDetailContext:
@@ -487,9 +361,8 @@ class BlogIndexContext:
     """Container for data needed to render a paginated blog index page.
 
     Holds the blog, filterset (date/category/tag facets), pagination
-    context, queryset data, and navigation links. Constructed either
-    from live Django models (``create_from_django_models``) or from
-    a cachable dict (``create_from_cachable_data``).
+    context, queryset data, and navigation links. Constructed from
+    Django models by ``create_from_django_models``.
     """
 
     def __init__(
@@ -527,159 +400,34 @@ class BlogIndexContext:
 
         cache_page_urls(self.page_url_by_id, self.absolute_page_url_by_id)
 
-    @staticmethod
-    def data_for_blog_index_cachable(
-        *,
-        request: HttpRequest,
-        blog: "Blog",
-    ) -> "CachableBlogData":
-        return data_for_blog_cachable(request=request, blog=blog, is_paginated=True, post_queryset=None)
-
-    @classmethod
-    def create_from_cachable_data(
-        cls,
-        *,
-        data: CachableBlogData,
-    ) -> "BlogIndexContext":
-        """
-        This method recreates usable models from the cachable data.
-        """
-        data = deepcopy(data)
-        data["post_by_id"] = _int_keyed(data["post_by_id"])
-        data["audios"] = _int_keyed(data["audios"])
-        data["images"] = _int_keyed(data["images"])
-        data["videos"] = _int_keyed(data["videos"])
-        data["renditions_for_posts"] = _int_keyed(data["renditions_for_posts"])
-        data["images_by_post_id"] = _int_keyed(data["images_by_post_id"])
-        data["videos_by_post_id"] = _int_keyed(data["videos_by_post_id"])
-        data["audios_by_post_id"] = _int_keyed(data["audios_by_post_id"])
-        data["owner_username_by_id"] = _int_keyed(data["owner_username_by_id"])
-        data["page_url_by_id"] = _int_keyed(data["page_url_by_id"])
-        data["absolute_page_url_by_id"] = _int_keyed(data["absolute_page_url_by_id"])
-        data["cover_by_post_id"] = _int_keyed(data["cover_by_post_id"])
-        data["cover_alt_by_post_id"] = _int_keyed(data["cover_alt_by_post_id"])
-        data["has_audio_by_id"] = _int_keyed(data["has_audio_by_id"])
-        # The page-link cache is request-scoped and repopulated by this repository.
-        clear_cached_page_urls()
-        template_base_dir = data["template_base_dir"]
-
-        post_by_id = {}
-        blog_cover_image_url = data.get("blog_cover_image_url", "")
-        blog_cover_alt_text = data.get("blog_cover_alt_text", "")
-        for post_pk, post_data in data["post_by_id"].items():
-            if post_data["type"] == "episode":
-                post_by_id[post_pk] = deserialize_episode(post_data)
-            else:
-                post_by_id[post_pk] = deserialize_post(post_data)
-        post_queryset = [post_by_id[post_pk] for post_pk in data["posts"]]
-        pagination_context = data["pagination_context"]
-        pagination_context["object_list"] = post_queryset
-        audios = {audio_pk: deserialize_audio(audio_data) for audio_pk, audio_data in data["audios"].items()}
-        images = {image_pk: deserialize_image(image_data) for image_pk, image_data in data["images"].items()}
-        videos = {video_pk: deserialize_video(video_data) for video_pk, video_data in data["videos"].items()}
-
-        renditions_for_posts = deserialize_renditions(data["renditions_for_posts"])
-
-        user_model = get_user_model()
-        use_audio_player = False
-        for post in post_queryset:
-            post._media_lookup = build_media_lookup(
-                post.pk,
-                images_by_post_id=data["images_by_post_id"],
-                videos_by_post_id=data["videos_by_post_id"],
-                audios_by_post_id=data["audios_by_post_id"],
-                images=images,
-                videos=videos,
-                audios=audios,
-            )
-            username = data["owner_username_by_id"][post.pk]
-            post.owner = user_model(username=username) if username else None
-            post.page_url = data["page_url_by_id"][post.pk]
-            cover_image_url = data["cover_by_post_id"].get(post.pk, "")
-            cover_alt_text = data["cover_alt_by_post_id"].get(post.pk, "")
-            cover_image_url, cover_alt_text = apply_cover_fallback(
-                cover_image_url, cover_alt_text, blog_cover_image_url, blog_cover_alt_text
-            )
-            post.cover_image_url = cover_image_url
-            post.cover_alt_text_display = cover_alt_text
-
-            if data["has_audio_by_id"][post.pk]:
-                use_audio_player = True
-
-        queryset_data = PostQuerySnapshot(
-            post_queryset=post_queryset,
-            post_by_id=post_by_id,
-            audios=audios,
-            images=images,
-            videos=videos,
-            audios_by_post_id=data["audios_by_post_id"],
-            podcast_audio_by_episode_id={},  # not needed for blog
-            transcript_by_audio_id={},  # not needed for blog
-            chapters_by_audio_id={},  # not needed for blog
-            videos_by_post_id=data["videos_by_post_id"],
-            images_by_post_id=data["images_by_post_id"],
-            owner_username_by_id=data["owner_username_by_id"],
-            has_audio_by_id=data["has_audio_by_id"],
-            renditions_for_posts=renditions_for_posts,
-            page_url_by_id=data["page_url_by_id"],
-            absolute_page_url_by_id=data["absolute_page_url_by_id"],
-            cover_by_post_id=data["cover_by_post_id"],
-            cover_alt_by_post_id=data["cover_alt_by_post_id"],
-        )
-        root_nav_links = data["root_nav_links"]
-
-        filterset = create_cached_blog_filterset(data["filterset"])
-
-        blog = deserialize_blog(data["blog"])
-        if (last_build_date := data.get("last_build_date")) is not None:
-            blog._last_build_date = last_build_date
-
-        return cls(
-            blog=blog,
-            template_base_dir=template_base_dir,
-            filterset=filterset,
-            pagination_context=pagination_context,
-            queryset_data=queryset_data,
-            root_nav_links=root_nav_links,
-            use_audio_player=use_audio_player,
-            feed_alternates=data.get("feed_alternates"),
-        )
-
     @classmethod
     def create_from_django_models(cls, request: HttpRequest, blog: "Blog") -> "BlogIndexContext":
         """Build a ``BlogIndexContext`` from a blog and the current request."""
         # The page-link cache is request-scoped and repopulated by this repository.
         clear_cached_page_urls()
         get_params = request.GET.copy()
-        filterset = create_blog_filterset(blog, get_params)
+        site = _site_for_database(Site.find_for_request(request) or blog.get_site(), blog._state.db)
+        root_nav_links = root_navigation(site, request)
+        template_base_dir = blog.get_template_base_dir(cast("HtmxHttpRequest", request))
+        filterset = create_blog_filterset(blog, get_params, request)
         pagination = pagination_context(published_posts_for_index(filterset.qs), get_params)
-        use_audio_player = False
+        # Rebuild the form on next use: the page shows a facet group even while it has no post.
+        filterset.__dict__.pop("_form", None)
         blog_cover_context = cover_image_context(blog)
-        for post in pagination["object_list"]:
-            post.page_url = post.get_url(request)
-            cover_image_url = ""
-            if post.cover_image is not None:
-                cover_image_url = cast(Image, post.cover_image).file.url
-            cover_alt_text = post.cover_alt_text
-            cover_image_url, cover_alt_text = apply_cover_fallback(
-                cover_image_url,
-                cover_alt_text,
+        queryset_data = PostQuerySnapshot.create_from_post_queryset(
+            request=request, site=site, queryset=pagination["object_list"], for_feed=False
+        )
+        posts = [as_list_item(queryset_data.post_by_id[post.pk], queryset_data) for post in queryset_data.queryset]
+        for post in posts:
+            post.cover_image_url, post.cover_alt_text_display = apply_cover_fallback(
+                queryset_data.cover_by_post_id[post.pk],
+                queryset_data.cover_alt_by_post_id[post.pk],
                 blog_cover_context["cover_image_url"],
                 blog_cover_context["cover_alt_text"],
             )
-            post.cover_image_url = cover_image_url
-            post.cover_alt_text_display = cover_alt_text
-            if post.has_audio:
-                use_audio_player = True
-        template_base_dir = blog.get_template_base_dir(cast("HtmxHttpRequest", request))
-        root_nav_links = []
-        site = _site_for_database(blog.get_site(), blog._state.db)
-        if site is not None:
-            for page in public_posts(site.root_page.get_children().using(site._state.db).live()):
-                root_nav_links.append((page.get_url(request), page.title))
-        queryset_data = PostQuerySnapshot.create_from_post_queryset(
-            request=request, site=site, queryset=pagination["object_list"]
-        )
+        queryset_data.queryset = pagination["object_list"] = posts
+        use_audio_player = any(queryset_data.has_audio_by_id.values())
+        prime_page_links(posts)
         return cls(
             blog=blog,
             filterset=filterset,

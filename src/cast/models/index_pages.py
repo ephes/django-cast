@@ -312,12 +312,7 @@ class Blog(Page):
     def get_repository(self, request: HtmxHttpRequest, kwargs: dict[str, Any]) -> BlogIndexContext:
         if "repository" in kwargs:
             return kwargs["repository"]
-        if appsettings.CAST_REPOSITORY == "default":
-            data = BlogIndexContext.data_for_blog_index_cachable(request=request, blog=self)
-            return BlogIndexContext.create_from_cachable_data(data=data)
-        else:
-            # fetch data using Django models as a fall back
-            return BlogIndexContext.create_from_django_models(request=request, blog=self)
+        return BlogIndexContext.create_from_django_models(request=request, blog=self)
 
     def _theme_lacks_paging_fragment(self, request: HtmxHttpRequest, *args: Any, **kwargs: Any) -> bool:
         """Whether htmx asks for the paging fragment of a theme that has none.

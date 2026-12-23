@@ -12,13 +12,10 @@ from cast import appsettings
 from tests.factories import EpisodeFactory, PostFactory
 
 
-# Use the settings fixture, not monkeypatch on cast.appsettings: undoing a module
-# monkeypatch leaves a real attribute behind that shadows appsettings.__getattr__.
-@pytest.fixture(params=["default", "django"])
-def feed_repository(request, settings):
-    settings.CAST_REPOSITORY = request.param
+@pytest.fixture
+def empty_feed_cache():
     cache.clear()
-    yield request.param
+    yield
     cache.clear()
 
 
@@ -40,7 +37,7 @@ def _dated_posts(factory, parent, owner, count, **extra):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("route_name", ["latest_entries_feed", "latest_entries_atom_feed"])
-def test_blog_feed_keeps_only_newest_posts(client, post, feed_repository, settings, route_name):
+def test_blog_feed_keeps_only_newest_posts(client, post, empty_feed_cache, settings, route_name):
     settings.CAST_BLOG_FEED_ITEM_LIMIT = 3
     posts = [post, *_dated_posts(PostFactory, post.blog, post.owner, 5)]
     newest = sorted(posts, key=lambda item: item.visible_date, reverse=True)[:3]
@@ -52,7 +49,7 @@ def test_blog_feed_keeps_only_newest_posts(client, post, feed_repository, settin
 
 
 @pytest.mark.django_db
-def test_blog_feed_is_complete_without_limit(client, post, feed_repository):
+def test_blog_feed_is_complete_without_limit(client, post, empty_feed_cache):
     assert appsettings.CAST_BLOG_FEED_ITEM_LIMIT is None
     _dated_posts(PostFactory, post.blog, post.owner, 5)
 
@@ -63,7 +60,7 @@ def test_blog_feed_is_complete_without_limit(client, post, feed_repository):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("route_name", ["podcast_feed_rss", "podcast_feed_atom"])
-def test_podcast_feed_ignores_blog_feed_limit(client, episode, feed_repository, settings, route_name):
+def test_podcast_feed_ignores_blog_feed_limit(client, episode, empty_feed_cache, settings, route_name):
     settings.CAST_BLOG_FEED_ITEM_LIMIT = 1
     _dated_posts(EpisodeFactory, episode.blog, episode.owner, 3, podcast_audio=episode.podcast_audio)
 

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 import django.forms.forms
@@ -22,12 +21,23 @@ if TYPE_CHECKING:
     from cast.models.repository import BlogIndexContext
 
 
-def public_posts(queryset: Any) -> Any:
-    """Apply Wagtail visibility restrictions from the queryset's own database."""
+def restricted_subtrees(using: str, request: Any = None) -> list[tuple[str, int]]:
+    """Return path and depth of every page with a view restriction, read once per request."""
     from wagtail.models import PageViewRestriction
 
-    for restriction in PageViewRestriction.objects.using(queryset.db).select_related("page"):
-        queryset = queryset.not_descendant_of(restriction.page, inclusive=True)
+    by_database: dict[str, list[tuple[str, int]]] = getattr(request, "_cast_restricted_subtrees", {})
+    if using not in by_database:
+        restrictions = PageViewRestriction.objects.using(using).order_by()
+        by_database[using] = list(restrictions.values_list("page__path", "page__depth"))
+        if request is not None:
+            request._cast_restricted_subtrees = by_database
+    return by_database[using]
+
+
+def public_posts(queryset: Any, request: Any = None) -> Any:
+    """Apply Wagtail visibility restrictions from the queryset's own database."""
+    for path, depth in restricted_subtrees(queryset.db, request):
+        queryset = queryset.exclude(path__startswith=path, depth__gte=depth)
     return queryset
 
 
@@ -41,37 +51,17 @@ def live_posts_below_blog(blog: Blog) -> models.QuerySet[Post]:
     return posts.live().descendant_of(blog).order_by("-visible_date", "-pk")
 
 
-def unfiltered_published_posts(blog: Blog) -> models.QuerySet[Post]:
+def unfiltered_published_posts(blog: Blog, request: Any = None) -> models.QuerySet[Post]:
     """Return the live public posts below ``blog`` in display order."""
     posts = live_posts_below_blog(blog)
-    return posts if blog.pk is None else public_posts(posts)
+    return posts if blog.pk is None else public_posts(posts, request)
 
 
-def create_blog_filterset(blog: Blog, get_params: QueryDict) -> PostFilterset:
+def create_blog_filterset(blog: Blog, get_params: QueryDict, request: Any = None) -> PostFilterset:
     """Build the facet-aware filterset for a blog index request."""
     from cast.filters import PostFilterset
 
-    return PostFilterset(data=get_params, queryset=unfiltered_published_posts(blog))
-
-
-def create_cached_blog_filterset(filterset_data: Mapping[str, Any]) -> PostFilterset:
-    """Rebuild the facet filterset stored at the blog-index cache boundary."""
-    from cast.filters import PostFilterset
-
-    raw_params = filterset_data["get_params"]
-    get_params: QueryDict
-    if isinstance(raw_params, str):
-        get_params = QueryDict(raw_params)
-    else:
-        # Accept previously serialized single-valued cache entries.
-        get_params = QueryDict("", mutable=True)
-        get_params.update(raw_params)
-    filterset = PostFilterset(get_params)
-    for name in ("date_facets", "category_facets", "tag_facets"):
-        if name in filterset.filters:  # CAST_FILTERSET_FACETS may leave it out
-            filterset.filters[name].set_field_choices(filterset_data[f"{name}_choices"])
-    filterset.__dict__.pop("_form", None)  # built before the choices were set
-    return filterset
+    return PostFilterset(data=get_params, queryset=unfiltered_published_posts(blog, request))
 
 
 def published_posts_for_index(filtered_posts: models.QuerySet[Post]) -> models.QuerySet[Post]:

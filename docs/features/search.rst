@@ -184,4 +184,4 @@ Publication ordering
 
 The blog index orders newest visible dates first by default. Equal dates use
 primary keys in descending order, including when ``o=visible_date`` requests
-ascending dates. This keeps pagination deterministic in both repository modes.
+ascending dates. This keeps pagination deterministic.

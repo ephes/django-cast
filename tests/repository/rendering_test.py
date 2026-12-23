@@ -4,8 +4,6 @@ all queries happen in one place and there are no additional
 queries when rendering posts.
 """
 
-import pickle
-from copy import deepcopy
 from xml.etree import ElementTree
 
 import pytest
@@ -25,7 +23,6 @@ from cast.models import (
     ContributorLink,
     Episode,
     EpisodeContributor,
-    Podcast,
     Post,
     Season,
     Video,
@@ -36,9 +33,8 @@ from cast.models.repository import (
     FeedContext,
     PostDetailContext,
     PostQuerySnapshot,
-    data_for_blog_cachable,
+    feed_posts,
 )
-from cast.wagtail_hooks import PageLinkHandlerWithCache
 from tests.factories import EpisodeFactory
 from tests.repository.helpers import (
     StubFile,
@@ -173,8 +169,7 @@ def test_feed_context_create_from_django_models_handles_missing_request_site(rf,
     assert repository.root_nav_links == []
 
 
-# Test render post detail, blog index and blog feed with cachable data
-# provided without hitting the database
+# Once the repository exists, rendering must not hit the database
 
 
 def test_render_post_detail_without_hitting_the_database(rf, post, renditions_for_post):
@@ -239,110 +234,12 @@ def test_render_post_detail_without_hitting_the_database(rf, post, renditions_fo
     assert len(connection.queries) == 0
 
 
-def test_render_blog_index_without_hitting_the_database(rf, blog_data):
-    """
-    Given a blog including a post with media which is not in the database. And a repository
-    containing the media needed to render the blog index page.
-
-    When we render the blog index page, then the media should be rendered and
-    the database should not be hit.
-    """
-    data = blog_data
-    reset_queries()
-    # with connection.execute_wrapper(blocker):
-    repository = BlogIndexContext.create_from_cachable_data(data=data)
-    blog = repository.blog
-    request = rf.get("/some-blog/")
-    request.htmx = False
-    # with connection.execute_wrapper(blocker):
-    response = blog.serve(request, repository=repository).render()
-    html = response.content.decode("utf-8")
-    assert "Owner" in html
-    assert "audio_1" in html
-    assert "<video" in html
-    assert '<section class="block-image">' in html
-    assert "1110w" in html
-    assert '<section class="block-gallery">' in html
-    context = response.context_data
-    assert context["template_base_dir"] == repository.template_base_dir
-    assert context["root_nav_links"] == repository.root_nav_links
-    assert len(connection.queries) == 0
-
-
-def test_render_podcast_index_without_hitting_the_database(rf, blog_data):
-    """
-    Given a podcast including a post with media which is not in the database. And a repository
-    containing the media needed to render the podcast index page.
-
-    When we render the podcast index page, then the media should be rendered and
-    the database should not be hit.
-    """
-    data = blog_data
-    # add podcast_audio
-    data["post_by_id"][1]["type"] = "episode"
-    data["post_by_id"][1]["podcast_audio"] = data["audios"][1]
-    reset_queries()
-    # with connection.execute_wrapper(blocker):
-    repository = BlogIndexContext.create_from_cachable_data(data=data)
-    podcast = Podcast(id=1, title="Some podcast", slug="some-podcast")
-    request = rf.get("/some-podcast/")
-    request.htmx = False
-    # with connection.execute_wrapper(blocker):
-    response = podcast.serve(request, repository=repository).render()
-    html = response.content.decode("utf-8")
-    assert "Owner" in html
-    assert "audio_1" in html
-    assert "<video" in html
-    assert '<section class="block-image">' in html
-    assert "1110w" in html
-    assert '<section class="block-gallery">' in html
-    context = response.context_data
-    assert context["template_base_dir"] == repository.template_base_dir
-    assert context["root_nav_links"] == repository.root_nav_links
-    assert len(connection.queries) == 0
-
-
-def test_render_feed_without_hitting_the_database(rf, blog_data):
-    """
-    Given a blog including a post with media which is not in the database. And a repository
-    containing the media needed to render the feed.
-
-    When we render the blog feed, then the database should not be hit.
-    """
-    data = deepcopy(blog_data)
-    data.update(
-        {
-            "site": {"id": 1},
-            "blog": {"type": "blog", "id": 1, "title": "Some blog", "slug": "some-blog"},
-            "blog_url": "/some-blog/",
-            "is_podcast": False,
-        }
-    )
-    reset_queries()
-    repository = FeedContext.create_from_cachable_data(data=data)
-    feed_url = reverse("cast:latest_entries_feed", kwargs={"slug": "some-blog"})
-    request = rf.get(feed_url)
-    view = LatestEntriesFeed(repository=repository)
-    django_site = DjangoSite(domain="testserver", name="testserver")
-    sites_models.SITE_CACHE[1] = django_site  # cache site to avoid db hit
-    reset_queries()
-    # When we render the feed
-    # with connection.execute_wrapper(blocker):
-    response = view(request, slug="some-blog")
-    html = response.content.decode("utf-8")
-    assert data["post_by_id"][1]["title"] in html
-    # And the database should be hit
-    assert len(connection.queries) == 0
-
-
-# Render post detail from cachable data is still missing
-
-
 @pytest.mark.django_db
-def test_render_blog_index_with_data_from_cache_without_hitting_the_database(rf, settings):
+@pytest.mark.parametrize("podcast", [False, True])
+def test_render_blog_index_without_hitting_the_database(rf, settings, podcast):
     # Given a post with media in a blog
     settings.DEFAULT_FILE_STORAGE = "django.core.files.storage.FileSystemStorage"
-    blog = generate_blog_with_media(number_of_posts=6)
+    blog = generate_blog_with_media(number_of_posts=6, podcast=podcast)
     post = blog.unfiltered_published_posts.first()
     author_name = post.owner.username.capitalize()
     post_detail_url = post.get_url()
@@ -351,11 +248,7 @@ def test_render_blog_index_with_data_from_cache_without_hitting_the_database(rf,
     # _ = post.serve(rf.get("/")).render()  # force renditions to be created
     create_missing_renditions_for_posts([post])  # force renditions to be created
 
-    # Set up the cache
-    cachable_data = BlogIndexContext.data_for_blog_index_cachable(request=request, blog=blog)
-    pickled = pickle.dumps(cachable_data)  # make sure it's really cachable by pickling it
-    cachable_data = pickle.loads(pickled)
-    repository = BlogIndexContext.create_from_cachable_data(data=cachable_data)
+    repository = BlogIndexContext.create_from_django_models(request=request, blog=blog)
 
     # When we render the blog index
     # call this once without blocker to populate SITE_CACHE
@@ -371,13 +264,14 @@ def test_render_blog_index_with_data_from_cache_without_hitting_the_database(rf,
     assert author_name in html
     assert post_detail_url in html
     assert response.context_data["is_paginated"] is True
+    assert '<link rel="alternate" type="application/rss+xml"' in html
     # And the database should not be hit
     show_queries(connection.queries)
     assert len(connection.queries) == 0
 
 
 @pytest.mark.django_db
-def test_render_blog_feed_with_data_from_cache_without_hitting_the_database(rf, settings):
+def test_render_blog_feed_without_hitting_the_database(rf, settings):
     # Given a post with media in a blog
     settings.DEFAULT_FILE_STORAGE = "django.core.files.storage.FileSystemStorage"
     blog = generate_blog_with_media(number_of_posts=6)
@@ -391,11 +285,9 @@ def test_render_blog_feed_with_data_from_cache_without_hitting_the_database(rf, 
     # _ = post.serve(rf.get("/")).render()  # force renditions to be created
     create_missing_renditions_for_posts([post])  # force renditions to be created
 
-    # Set up the cache
-    cachable_data = FeedContext.data_for_feed_cachable(request=request, blog=blog)
-    pickled = pickle.dumps(cachable_data)  # make sure it's really cachable by pickling it
-    cachable_data = pickle.loads(pickled)
-    repository = FeedContext.create_from_cachable_data(data=cachable_data)
+    repository = FeedContext.create_from_django_models(
+        request=request, blog=blog, post_queryset=feed_posts(blog, is_podcast=False)
+    )
 
     # When we render the blog index
     # call this once without blocker to populate SITE_CACHE
@@ -417,7 +309,7 @@ def test_render_blog_feed_with_data_from_cache_without_hitting_the_database(rf, 
 
 
 @pytest.mark.django_db
-def test_render_podcast_feed_with_data_from_cache_without_hitting_the_database(rf, settings):
+def test_render_podcast_feed_without_hitting_the_database(rf, settings):
     # Given a post with media in a blog
     settings.DEFAULT_FILE_STORAGE = "django.core.files.storage.FileSystemStorage"
     blog = generate_blog_with_media(number_of_posts=6, podcast=True)
@@ -437,11 +329,9 @@ def test_render_podcast_feed_with_data_from_cache_without_hitting_the_database(r
     # _ = post.serve(rf.get("/")).render()  # force renditions to be created
     create_missing_renditions_for_posts([post])  # force renditions to be created
 
-    # Set up the cache
-    cachable_data = FeedContext.data_for_feed_cachable(request=request, blog=blog, is_podcast=True)
-    pickled = pickle.dumps(cachable_data)  # make sure it's really cachable by pickling it
-    cachable_data = pickle.loads(pickled)
-    repository = FeedContext.create_from_cachable_data(data=cachable_data)
+    repository = FeedContext.create_from_django_models(
+        request=request, blog=blog, post_queryset=feed_posts(blog, is_podcast=True)
+    )
 
     # When we render the blog index
     # call this once without blocker to populate SITE_CACHE
@@ -467,50 +357,6 @@ def test_render_podcast_feed_with_data_from_cache_without_hitting_the_database(r
     # And the database should not be hit
     # show_queries(connection.queries)
     assert len(connection.queries) == 0
-
-
-@pytest.mark.django_db
-def test_render_podcast_feed_with_cached_episode_contributors(rf, settings, episode, image):
-    settings.DEFAULT_FILE_STORAGE = "django.core.files.storage.FileSystemStorage"
-    contributor = Contributor.objects.create(display_name="Cached Guest", slug="cached-guest", avatar=image)
-    link = ContributorLink.objects.create(
-        contributor=contributor,
-        service=ContributorLink.SERVICE_WEBSITE,
-        url="https://example.com/cached-guest",
-        sort_order=0,
-    )
-    EpisodeContributor.objects.create(
-        episode=episode,
-        contributor=contributor,
-        role=EpisodeContributor.ROLE_GUEST,
-        link=link,
-        sort_order=0,
-    )
-    request = rf.get(episode.podcast.get_url())
-    request.htmx = False
-    cachable_data = FeedContext.data_for_feed_cachable(request=request, blog=episode.podcast, is_podcast=True)
-    pickled = pickle.dumps(cachable_data)
-    cachable_data = pickle.loads(pickled)
-    repository = FeedContext.create_from_cachable_data(data=cachable_data)
-    feed_url = reverse("cast:podcast_feed_rss", kwargs={"slug": episode.podcast.slug, "audio_format": "m4a"})
-    request = rf.get(feed_url)
-    django_site = DjangoSite(domain="testserver", name="testserver")
-    sites_models.SITE_CACHE[1] = django_site
-
-    reset_queries()
-    response = RssPodcastFeed(repository=repository)(request, slug=episode.podcast.slug, audio_format="m4a")
-
-    html = response.content.decode("utf-8")
-    root = ElementTree.fromstring(html)
-    namespace = {"podcast": "https://podcastindex.org/namespace/1.0/"}
-    [person] = root.findall(".//podcast:person", namespace)
-    assert person.text == "Cached Guest"
-    assert person.attrib["role"] == "guest"
-    assert person.attrib["href"] == "https://example.com/cached-guest"
-    assert person.attrib["img"].startswith("http://testserver/media/")
-    assert "fill-80x80" in person.attrib["img"]
-    assert len(connection.queries) == 0
-    PageLinkHandlerWithCache.cache.clear()
 
 
 @pytest.mark.django_db
@@ -749,15 +595,8 @@ def test_feed_repository_last_build_date_uses_newest_visible_date(rf, episode):
         post_queryset=post_queryset,
         template_base_dir="bootstrap4",
     )
-    data = data_for_blog_cachable(
-        request=rf.get("/"),
-        blog=episode.podcast,
-        is_paginated=False,
-        post_queryset=post_queryset,
-    )
 
     assert repository.blog.last_build_date == newer_episode.visible_date
-    assert data["last_build_date"] == newer_episode.visible_date
 
 
 # Small tests for repository coverage
@@ -810,20 +649,6 @@ def test_published_ownerless_episode_renders_in_index_and_feeds(client, episode,
     assert item.find("{http://www.itunes.com/dtds/podcast-1.0.dtd}author") is None
 
 
-def test_cached_blog_index_renders_feed_links_without_hitting_the_database(rf, blog_data):
-    """Feed discovery comes from the repository data, so cached renders stay query-free."""
-    data = blog_data
-    data["feed_alternates"] = {"title": "Some blog", "feeds": [["application/rss+xml", "Blog, RSS", "/feed.xml"]]}
-    reset_queries()
-    repository = BlogIndexContext.create_from_cachable_data(data=data)
-    request = rf.get("/some-blog/")
-    request.htmx = False
-    html = repository.blog.serve(request, repository=repository).render().content.decode("utf-8")
-    assert '<link rel="alternate" type="application/rss+xml" title="Some blog (Blog, RSS)"' in html
-    assert 'href="http://testserver/feed.xml"' in html
-    assert len(connection.queries) == 0
-
-
 @pytest.mark.django_db
 def test_repositories_compute_feed_links_for_public_blogs(rf, post_in_blog):
     """Every repository built from Django models carries the public feed links."""
@@ -840,4 +665,3 @@ def test_repositories_compute_feed_links_for_public_blogs(rf, post_in_blog):
     }
     assert PostDetailContext.create_from_django_models(request=request, post=post_in_blog).feed_alternates == expected
     assert Index.create_from_django_models(request=request, blog=blog).feed_alternates == expected
-    assert Index.data_for_blog_index_cachable(request=request, blog=blog)["feed_alternates"] == expected

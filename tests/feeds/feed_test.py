@@ -19,7 +19,6 @@ from django.utils import translation
 from django.utils.feedgenerator import rfc2822_date
 from wagtail.models import PageViewRestriction
 
-from cast import appsettings
 from cast.admin import PodcastModelAdmin
 from cast.devdata import create_transcript
 from cast.feeds import (
@@ -220,17 +219,13 @@ def test_legacy_itunes_categories_do_not_block_internal_podcast_saves(podcast, a
     assert podcast.itunes_categories == "Technology"
 
 
-@pytest.mark.parametrize("repository", ["default", "django"])
 @pytest.mark.parametrize("has_publication_date", [False, True])
-def test_empty_podcast_rss_build_date_is_stable(
-    client, episode, monkeypatch, mocker, repository, has_publication_date
-):
+def test_empty_podcast_rss_build_date_is_stable(client, episode, monkeypatch, mocker, has_publication_date):
     podcast = episode.podcast
     published = datetime(2024, 1, 1, tzinfo=timezone.utc) if has_publication_date else None
     Podcast.objects.filter(pk=podcast.pk).update(first_published_at=published, last_published_at=published)
     Episode.objects.filter(pk=episode.pk).update(live=False)
     episode.refresh_from_db()
-    monkeypatch.setattr(appsettings, "CAST_REPOSITORY", repository)
     now = mocker.patch("django.utils.timezone.now", return_value=datetime(2025, 1, 1, tzinfo=timezone.utc))
     monkeypatch.setattr(RssPodcastFeed, "ttl", 5, raising=False)
     monkeypatch.setattr(RssPodcastFeed, "feed_copyright", "Synthetic copyright", raising=False)
@@ -276,21 +271,7 @@ def test_podcast_rss_can_omit_optional_channel_metadata(podcast):
     assert channel.find("language") is None
 
 
-@pytest.fixture(params=["default", "django"])
-def repository_mode(request, monkeypatch):
-    monkeypatch.setattr(appsettings, "CAST_REPOSITORY", request.param)
-    return request.param
-
-
-@pytest.fixture()
-def use_django_repository():
-    previous = appsettings.CAST_REPOSITORY
-    appsettings.CAST_REPOSITORY = "django"
-    yield appsettings.CAST_REPOSITORY
-    appsettings.CAST_REPOSITORY = previous
-
-
-def test_feed_returns_404_when_selected_blog_disappears(client, blog, monkeypatch, repository_mode):
+def test_feed_returns_404_when_selected_blog_disappears(client, blog, monkeypatch):
     url = reverse("cast:latest_entries_feed", kwargs={"slug": blog.slug})
     assert client.get(url).status_code == 200
     rotate_feed_cache_generation()
@@ -307,8 +288,7 @@ def test_feed_returns_404_when_selected_blog_disappears(client, blog, monkeypatc
     disappeared = client.get(url)
     initially_absent = client.get(url)
     assert disappeared.status_code == initially_absent.status_code == 404
-    # The default mode leaves the choice to the database router.
-    assert refresh_aliases == [blog._state.db if repository_mode == "django" else None]
+    assert refresh_aliases == [blog._state.db]
 
 
 class TestGeneratedFeeds:
@@ -475,30 +455,10 @@ class TestGeneratedFeeds:
         assert "xml" in content
         assert post.title in content
 
-    def test_get_latest_entries_feed_from_django_models(
-        self, client, post, use_dummy_cache_backend, use_django_repository
-    ):
-        feed_url = reverse("cast:latest_entries_feed", kwargs={"slug": post.blog.slug})
-
-        r = client.get(feed_url)
-        assert r.status_code == 200
-
-        content = r.content.decode("utf-8")
-        assert "xml" in content
-        assert post.title in content
-
-    @pytest.mark.parametrize("repository", ["default", "django"])
-    def test_get_latest_entries_feed_excludes_restricted_posts(
-        self, client, post, use_dummy_cache_backend, repository
-    ):
-        previous_repository = appsettings.CAST_REPOSITORY
-        appsettings.CAST_REPOSITORY = repository
+    def test_get_latest_entries_feed_excludes_restricted_posts(self, client, post, use_dummy_cache_backend):
         PageViewRestriction.objects.create(page=post, restriction_type=PageViewRestriction.LOGIN)
         feed_url = reverse("cast:latest_entries_feed", kwargs={"slug": post.blog.slug})
-        try:
-            response = client.get(feed_url)
-        finally:
-            appsettings.CAST_REPOSITORY = previous_repository
+        response = client.get(feed_url)
 
         assert response.status_code == 200
         assert post.title not in response.content.decode("utf-8")
@@ -517,18 +477,6 @@ class TestGeneratedFeeds:
         assert "A & B < C" not in xml_content
 
     def test_get_latest_entries_atom_feed(self, client, post, use_dummy_cache_backend):
-        feed_url = reverse("cast:latest_entries_atom_feed", kwargs={"slug": post.blog.slug})
-
-        r = client.get(feed_url)
-        assert r.status_code == 200
-
-        content = r.content.decode("utf-8")
-        assert "xml" in content
-        assert post.title in content
-
-    def test_get_latest_entries_atom_feed_from_django_models(
-        self, client, post, use_dummy_cache_backend, use_django_repository
-    ):
         feed_url = reverse("cast:latest_entries_atom_feed", kwargs={"slug": post.blog.slug})
 
         r = client.get(feed_url)
@@ -568,10 +516,8 @@ class TestGeneratedFeeds:
         assert entry.findtext("atom:updated", namespaces=namespace) is not None
         assert entry.findtext("atom:id", namespaces=namespace) == str(post.uuid)
 
-    def test_podcast_atom_feed_entry_has_updated(self, client, episode, use_dummy_cache_backend, monkeypatch):
-        # Twin of test_latest_entries_atom_feed_entry_has_updated_and_uuid_id for the podcast feed,
-        # pinned to the serializing repository path where <updated> used to go missing.
-        monkeypatch.setattr(appsettings, "CAST_REPOSITORY", "default")
+    def test_podcast_atom_feed_entry_has_updated(self, client, episode, use_dummy_cache_backend):
+        # Twin of test_latest_entries_atom_feed_entry_has_updated_and_uuid_id for the podcast feed.
         episode.last_published_at = episode.visible_date
         episode.save(update_fields=["last_published_at"])
         feed_url = reverse(
@@ -588,11 +534,8 @@ class TestGeneratedFeeds:
         assert entry is not None
         assert entry.findtext("atom:updated", namespaces=namespace) is not None
 
-    def test_feeds_do_not_crash_for_episode_without_podcast_audio(
-        self, client, episode, use_dummy_cache_backend, monkeypatch
-    ):
+    def test_feeds_do_not_crash_for_episode_without_podcast_audio(self, client, episode, use_dummy_cache_backend):
         # podcast_audio is nullable, so deleting the audio leaves a live episode without it.
-        monkeypatch.setattr(appsettings, "CAST_REPOSITORY", "default")
         episode.podcast_audio = None
         episode.save(update_fields=["podcast_audio"])
 
@@ -786,19 +729,13 @@ class TestGeneratedFeeds:
         assert "podcast:chapters" not in content
         assert _root_start_tag(content, root_name) == root_baseline
 
-    @pytest.mark.parametrize("repository", ["default", "django"])
-    def test_get_podcast_feed_excludes_restricted_episodes(self, client, episode, use_dummy_cache_backend, repository):
-        previous_repository = appsettings.CAST_REPOSITORY
-        appsettings.CAST_REPOSITORY = repository
+    def test_get_podcast_feed_excludes_restricted_episodes(self, client, episode, use_dummy_cache_backend):
         PageViewRestriction.objects.create(page=episode, restriction_type=PageViewRestriction.LOGIN)
         feed_url = reverse(
             "cast:podcast_feed_rss",
             kwargs={"slug": episode.blog.slug, "audio_format": "m4a"},
         )
-        try:
-            response = client.get(feed_url)
-        finally:
-            appsettings.CAST_REPOSITORY = previous_repository
+        response = client.get(feed_url)
 
         assert response.status_code == 200
         content = response.content.decode("utf-8")
@@ -887,9 +824,7 @@ class TestGeneratedFeeds:
         assert "<p>with a break</p>" in description
         assert "<pre>a = 1\nb = 2</pre>" in description
 
-    def test_podcast_feed_from_django_models_includes_transcript(
-        self, client, episode, use_dummy_cache_backend, use_django_repository
-    ):
+    def test_podcast_feed_includes_transcript_of_new_audio(self, client, episode, use_dummy_cache_backend):
         create_transcript(audio=episode.podcast_audio)
         feed_url = reverse(
             "cast:podcast_feed_rss",
@@ -1263,7 +1198,7 @@ def test_itunes_elements_add_item_elements_post_block(rf, mocker):
     post.block = True
     post.podcast_audio.transcript = None  # no transcript
     handler = mocker.MagicMock()
-    atom_itunes_feed_generator = AtomITunesFeedGenerator("title", "link", "description")
+    atom_itunes_feed_generator = AtomITunesFeedGenerator("title", "link", "description", blog=mocker.MagicMock())
     request = rf.get("/")
     atom_itunes_feed_generator.request = request
     atom_itunes_feed_generator.add_item_elements(handler, {"post": post})
@@ -1287,7 +1222,7 @@ def test_podcast_index_add_item_elements_post_block(rf, mocker):
     post.get_podcastindex_transcript_url.return_value = json_url
     post.get_chapters_url.return_value = None
 
-    atom_itunes_feed_generator = AtomITunesFeedGenerator("title", "link", "description")
+    atom_itunes_feed_generator = AtomITunesFeedGenerator("title", "link", "description", blog=mocker.MagicMock())
     atom_itunes_feed_generator.request = request
     atom_itunes_feed_generator.add_item_elements(handler, {"post": post})
     handler.addQuickElement.assert_any_call("podcast:transcript", attrs={"type": "text/vtt", "url": vtt_url})
@@ -1461,20 +1396,15 @@ def test_get_repository_uses_predefined_repository(mocker):
     assert returned is repository
 
 
-def test_get_repository_replaces_used_predefined_repository(mocker):
-    repository = mocker.MagicMock(used=True)
-    replacement = mocker.MagicMock()
-    cachable_data = mocker.patch.object(FeedContext, "data_for_feed_cachable", return_value={})
-    create_repository = mocker.patch.object(FeedContext, "create_from_cachable_data", return_value=replacement)
-    feed = LatestEntriesFeed(repository=repository)
-    request = mocker.MagicMock()
-    blog = mocker.MagicMock()
+@pytest.mark.django_db
+def test_get_repository_replaces_used_predefined_repository(rf, post, mocker):
+    used = mocker.MagicMock(used=True)
+    feed = LatestEntriesFeed(repository=used)
 
-    returned = feed.get_repository(request, blog)
+    returned = feed.get_repository(rf.get("/"), post.blog)
 
-    assert returned is replacement
-    cachable_data.assert_called_once_with(request=request, blog=blog, is_podcast=False)
-    create_repository.assert_called_once_with(data={})
+    assert returned is not used
+    assert [item.pk for item in returned.post_queryset] == [post.pk]
 
 
 @pytest.mark.django_db
@@ -1732,6 +1662,7 @@ class TestFeedStylesheets:
 def test_podcast_index_elements_catch_no_super_add_item_elements(mocker):
     elements = PodcastIndexElements()
     elements.request = mocker.MagicMock()
+    elements.feed = {"blog": mocker.MagicMock()}
     handler = mocker.MagicMock()
     result = elements.add_item_elements(handler, {"post": mocker.MagicMock()})
     assert result is None

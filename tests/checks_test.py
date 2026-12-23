@@ -19,6 +19,7 @@ from cast.checks import (
     check_cast_setting_types,
     check_post_body_block_setting,
     check_publication_policy_installed,
+    check_removed_settings,
     check_voxhelm_transcripts_task_backend,
 )
 
@@ -204,6 +205,21 @@ class TestCheckAssetFreshness:
         assert warnings == []
 
 
+class TestCheckRemovedSettings:
+    def test_silent_without_removed_settings(self):
+        assert check_removed_settings(None) == []
+
+    @pytest.mark.parametrize("value", ["default", "django", None])
+    def test_cast_repository_is_reported_whatever_its_value(self, settings, value):
+        settings.CAST_REPOSITORY = value
+
+        [message] = check_removed_settings(None)
+
+        assert message.id == "cast.W003"
+        assert "CAST_REPOSITORY was removed" in message.msg
+        assert "Delete it from your settings" in message.hint
+
+
 class TestCheckCastSettingTypes:
     def test_cast_setting_types_are_derived_from_registry(self):
         expected = (
@@ -219,7 +235,6 @@ class TestCheckCastSettingTypes:
             ("CAST_GALLERY_IMAGE_SLOT_DIMENSIONS", list),
             ("CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB", bool),
             ("CAST_RENDITION_TASK_BACKEND", str),
-            ("CAST_REPOSITORY", str),
             ("CAST_FEED_ITUNES_SUMMARY", bool),
             ("CAST_PODLOVE_PLAYER_THEMES", dict),
             ("CAST_AUDIO_PLAYER", str),
@@ -253,7 +268,6 @@ class TestCheckCastSettingTypes:
         settings.CAST_REGULAR_IMAGE_SLOT_DIMENSIONS = [(1110, 740)]
         settings.CAST_GALLERY_IMAGE_SLOT_DIMENSIONS = [(1110, 740), (120, 80)]
         settings.CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB = True
-        settings.CAST_REPOSITORY = "default"
         settings.CAST_PODLOVE_PLAYER_THEMES = {"default": {"main": "#333"}}
 
         assert check_cast_setting_types(None) == []

@@ -271,7 +271,11 @@ class Post(Page):
         attributes like blog.comments_enabled etc.
         """
         if self._blog is None:
-            self._blog = self.get_parent().blog
+            from .index_pages import Blog
+
+            parent = self.get_parent()
+            # Wagtail's routing leaves the specific parent behind, which needs no further query.
+            self._blog = parent if isinstance(parent, Blog) else parent.blog
         return self._blog
 
     def get_template_base_dir(self, request: HttpRequest) -> str:
@@ -345,7 +349,7 @@ class Post(Page):
     def has_audio(self) -> bool:
         audios_count = 0
         try:
-            audios_count = self.audios.count()
+            audios_count = len(self.audios.all())
         except ValueError:
             # will be raised on wagtail preview because page_ptr is not set
             pass
@@ -438,7 +442,9 @@ class Post(Page):
         context["page"] = context_page
         context["self"] = context_page
         context.update(self.get_cover_image_context(context, blog=context["blog"]))
-        context.update(self.get_social_cover_image_context(request=request, blog=context["blog"]))
+        if not context["render_for_feed"]:
+            # Social meta tags are part of the page; for feeds this would make a rendition per entry.
+            context.update(self.get_social_cover_image_context(request=request, blog=context["blog"]))
         # Enable theme selector on post detail pages
         context["has_selectable_themes"] = True
         context["follow_links"] = get_follow_links(context.get("blog"))

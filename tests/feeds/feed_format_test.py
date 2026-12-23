@@ -9,18 +9,14 @@ from django.core.files.base import ContentFile
 from django.urls import reverse
 from wagtail.models import PageViewRestriction
 
-from cast import appsettings
 from cast.models import Audio, ChapterMark, Contributor, EpisodeContributor
-from cast.models.repository import serialize_audio
 from tests.factories import EpisodeFactory
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("repository", ["default", "django"])
 @pytest.mark.parametrize("route", ["podcast_feed_rss", "podcast_feed_atom"])
 @pytest.mark.parametrize("audio_format", ["mp3", "m4a"])
-def test_feed_only_lists_requested_format(client, episode, monkeypatch, repository, route, audio_format):
-    monkeypatch.setattr(appsettings, "CAST_REPOSITORY", repository)
+def test_feed_only_lists_requested_format(client, episode, route, audio_format):
     expected = set()
     for title, formats, restricted in [
         ("Synthetic MP3", ["mp3"], False),
@@ -52,10 +48,8 @@ def test_feed_only_lists_requested_format(client, episode, monkeypatch, reposito
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("change", ["clear", "replace", "missing", "unreadable"])
-@pytest.mark.parametrize("repository", ["default", "django"])
 @pytest.mark.parametrize("route", ["podcast_feed_rss", "podcast_feed_atom"])
-def test_size_derivation_reconciles_current_formats(episode, client, monkeypatch, repository, route, change, mocker):
-    monkeypatch.setattr(appsettings, "CAST_REPOSITORY", repository)
+def test_size_derivation_reconciles_current_formats(episode, client, route, change, mocker):
     audio = episode.podcast_audio
     audio.mp3.save("synthetic.mp3", ContentFile(b"unchanged"), save=False)
     audio.data = {"custom": {"keep": True}}
@@ -85,7 +79,6 @@ def test_size_derivation_reconciles_current_formats(episode, client, monkeypatch
     assert audio.data["size"]["mp3"] == len(b"unchanged")
     if change != "replace":
         assert "m4a" not in audio.data["size"]
-    assert serialize_audio(audio)["data"]["size"] == audio.data["size"]
     assert next(item for item in audio.audio if item["mimeType"] == Audio.mime_lookup["mp3"])["size"] == str(
         len(b"unchanged")
     )

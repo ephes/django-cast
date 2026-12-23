@@ -12,17 +12,15 @@ Architecture Overview
 Repository Pattern
 ------------------
 
-Django Cast uses a sophisticated repository pattern that sits between the database and Django's ORM:
+A repository loads everything a page or feed needs from the Django models, and the
+templates render from it:
 
 .. code-block:: text
 
-    Database → Django ORM/Raw SQL → Repository → Dict → JSON Cache → Dict → Django Models → Template
+    Database → Django ORM → Repository → Template
 
-This architecture enables:
-
-- Caching between database queries and model instantiation
-- Minimal database queries through aggressive prefetching
-- JSON-serialized cache storage for complex querysets
+The number of queries does not grow with the number of posts, images or internal
+links on a page. Repositories live for one request and are not cached.
 
 Key Components
 --------------
@@ -83,21 +81,14 @@ Multi-Level Caching
 
 Django Cast implements caching at multiple levels:
 
-1. **Repository Cache**
-
-   - JSON-serialized query results
-   - Filesystem-based storage
-   - Automatic invalidation
-   - Configurable timeout
-
-2. **Rendition Cache**
+1. **Rendition Cache**
 
    - Generated image sizes
    - AVIF and JPEG formats
    - Lazy generation
    - Persistent storage
 
-3. **Feed Cache**
+2. **Feed Cache**
 
    - Complete RSS/Atom feeds
    - Reduces XML generation
@@ -109,7 +100,7 @@ Cache Configuration
 
 .. code-block:: python
 
-    # Repository cache settings
+    # Feed responses, code blocks and Wagtail's image renditions
     CACHES = {
         'default': {
             'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',

@@ -251,7 +251,7 @@ class TestVoiceReferencePrivacy:
     """Voice references must never leak into public-facing serialized output."""
 
     def test_serialize_contributor_excludes_voice_references(self):
-        from cast.models.repository.serialization import serialize_contributor
+        from cast.api.editor.contributors import serialize_contributor
 
         contributor = Contributor.objects.create(display_name="Johannes", slug="johannes")
         ContributorVoiceReference.objects.create(contributor=contributor, clip=make_clip())
@@ -262,7 +262,7 @@ class TestVoiceReferencePrivacy:
         assert "cast_voice_references" not in serialized
 
     def test_serialize_contributor_excludes_source_range_voice_references(self, audio):
-        from cast.models.repository.serialization import serialize_contributor
+        from cast.api.editor.contributors import serialize_contributor
 
         contributor = Contributor.objects.create(display_name="Johannes", slug="johannes-source")
         ContributorVoiceReference.objects.create(

@@ -2,7 +2,7 @@ import pytest
 from django.test import override_settings
 from wagtail.models import Page, PageViewRestriction, Site
 
-from cast.models.repository import BlogIndexContext, FeedContext, PostDetailContext, data_for_blog_cachable
+from cast.models.repository import BlogIndexContext, FeedContext, PostDetailContext
 from tests.factories import BlogFactory, HomePageFactory, PostFactory
 from tests.multisite_helpers import create_site_root
 
@@ -12,7 +12,7 @@ from tests.multisite_helpers import create_site_root
     "restriction", [PageViewRestriction.LOGIN, PageViewRestriction.PASSWORD, PageViewRestriction.GROUPS]
 )
 @pytest.mark.parametrize("restricted_root", [False, True])
-@pytest.mark.parametrize("builder", ["cached", "blog", "post", "feed"])
+@pytest.mark.parametrize("builder", ["blog", "post", "feed"])
 def test_root_navigation_only_contains_public_pages(rf, post, site, builder, restriction, restricted_root):
     public = BlogFactory(parent=site.root_page, title="Public navigation", slug="public-nav")
     private = BlogFactory(parent=site.root_page, title="Restricted navigation", slug="private-nav")
@@ -20,16 +20,7 @@ def test_root_navigation_only_contains_public_pages(rf, post, site, builder, res
         page=site.root_page if restricted_root else private, restriction_type=restriction, password="secret"
     )
     request = rf.get(post.url)
-    if builder == "cached":
-        links = data_for_blog_cachable(request=request, blog=post.blog)["root_nav_links"]
-    elif builder == "blog":
-        links = BlogIndexContext.create_from_django_models(request, post.blog).root_nav_links
-    elif builder == "post":
-        links = PostDetailContext.create_from_django_models(request, post).root_nav_links
-    else:
-        links = FeedContext.create_from_django_models(
-            request=request, blog=post.blog, post_queryset=post.blog.unfiltered_published_posts
-        ).root_nav_links
+    links = _root_nav_links(builder, request, post)
     if restricted_root:
         assert links == []
     else:
@@ -38,8 +29,6 @@ def test_root_navigation_only_contains_public_pages(rf, post, site, builder, res
 
 
 def _root_nav_links(builder, request, post):
-    if builder == "cached":
-        return data_for_blog_cachable(request=request, blog=post.blog)["root_nav_links"]
     if builder == "blog":
         return BlogIndexContext.create_from_django_models(request, post.blog).root_nav_links
     if builder == "post":
@@ -50,7 +39,7 @@ def _root_nav_links(builder, request, post):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("builder", ["cached", "blog", "post", "feed"])
+@pytest.mark.parametrize("builder", ["blog", "post", "feed"])
 def test_root_navigation_uses_site_root_below_tree_root(rf, user, site, body, builder):
     # The usual Wagtail tree: the site's root page is a home page below the page tree root.
     home = HomePageFactory(owner=user, title="Home", slug="nav-home", parent=Page.get_first_root_node())
@@ -66,7 +55,7 @@ def test_root_navigation_uses_site_root_below_tree_root(rf, user, site, body, bu
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("builder", ["cached", "blog", "post", "feed"])
+@pytest.mark.parametrize("builder", ["blog", "post", "feed"])
 def test_root_navigation_uses_the_requested_site(rf, user, body, builder):
     _site1, site1_root = create_site_root(owner=user, hostname="nav-site1.local", slug="nav-site1", title="Site 1")
     site2, site2_root = create_site_root(owner=user, hostname="nav-site2.local", slug="nav-site2", title="Site 2")

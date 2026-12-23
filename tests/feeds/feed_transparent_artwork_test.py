@@ -203,12 +203,8 @@ def test_migration_keeps_artwork_that_is_saved_during_the_copy(monkeypatch):
     assert not migration.Migration.atomic  # or a slow storage would hold row locks and a snapshot
 
 
-@pytest.mark.parametrize("repository", ["default", "django"])
 @pytest.mark.parametrize("route", ["podcast_feed_rss", "podcast_feed_atom"])
-def test_podcast_feeds_offer_the_transparent_image(
-    client, podcast, settings, use_dummy_cache_backend, route, repository
-):
-    settings.CAST_REPOSITORY = repository
+def test_podcast_feeds_offer_the_transparent_image(client, podcast, use_dummy_cache_backend, route):
     podcast.itunes_artwork = _artwork(_logo())
     podcast.save()
 

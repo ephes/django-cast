@@ -27,11 +27,11 @@
           data-load-mode="click"
         {% endif %}
       >
-        {% if podlove_load_mode == "facade" %}
-          <div class="podlove-player-container podlove-facade{% if page.cover_image or blog.cover_image %} podlove-facade-has-cover{% endif %}">
+        {% if podlove_load_mode == "facade" %}{# Lists show cover_image_url instead of making another rendition. #}
+          <div class="podlove-player-container podlove-facade{% if page.cover_image and not page.cover_image_url or blog.cover_image %} podlove-facade-has-cover{% endif %}">
             <div class="podlove-facade-inner">
               <div class="podlove-facade-header">
-                {% if page.cover_image %}
+                {% if page.cover_image and not page.cover_image_url %}
                   {% image page.cover_image fill-400x400 alt=page.cover_alt_text class="podlove-facade-cover" %}
                 {% elif blog.cover_image %}
                   {% image blog.cover_image fill-400x400 alt=blog.cover_alt_text class="podlove-facade-cover" %}

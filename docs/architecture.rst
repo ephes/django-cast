@@ -58,22 +58,20 @@ Cast uses Wagtail's page tree to organize content:
 Repository Pattern
 ------------------
 
-The repository pattern sits between the database and Django models. It provides an abstraction layer that returns dictionaries (not model instances) that are JSON-serializable, so query results could be cached between the database queries and model instantiation.
+The repositories sit between the Django models and the templates. A repository
+loads everything a page or feed shows with a fixed number of queries: posts,
+media, image renditions, internal links and navigation. The templates then
+render without further queries.
 
-No cache is wired in today. With ``CAST_REPOSITORY = "default"`` the blog
-index and feeds build these dictionaries and immediately rebuild models from
-them within the same request; ``"django"`` builds the contexts from Django
-models directly.
+Flow::
 
-Flow (``"default"``)::
-
-    Database → Django ORM → Repository → Dict → Django Models → Template
+    Database → Django ORM → Repository → Template
 
 Key Repository Classes
 ~~~~~~~~~~~~~~~~~~~~~~
 
 **PostQuerySnapshot**
-  Base class that converts querysets to dictionaries with prefetch optimization.
+  Loads a queryset of posts with their media and renditions, keyed by primary key.
   The base queryset stays on the database alias selected at snapshot creation,
   including when a caller explicitly selects an alias with ``using()``.
   Posts whose Wagtail owner has been removed remain in listings and feeds
@@ -87,12 +85,6 @@ Key Repository Classes
 
 **BlogIndexContext**
   Handles blog index pages with pagination.
-
-The repositories:
-
-- Execute prefetching ORM queries
-- Return JSON-serializable dictionary structures
-- Allow model reconstruction from those dictionaries
 
 Models Architecture
 -------------------
@@ -239,7 +231,6 @@ The repository pattern minimizes database queries through:
 Caching
 ~~~~~~~
 
-- **Repository-ready data**: repositories can produce JSON-serializable dicts (useful for caching, if configured)
 - **Rendition cache**: Generated image sizes
 - **Feed cache**: Feed endpoints are wrapped with
   ``cast.feeds.restriction_aware_cache_page`` (see ``src/cast/urls.py``), a
@@ -501,7 +492,7 @@ Typical deployment:
 - **Static files**: Collected and served via your preferred static pipeline (e.g. nginx/CDN; whitenoise optional)
 - **Media files**: CDN or Django direct serving
 - **Database**: PostgreSQL (recommended) or SQLite
-- **Caching**: Django cache backend (for ``cache_page`` and any optional repository caching)
+- **Caching**: Django cache backend (for ``cache_page`` and Wagtail's renditions)
 
 Security
 --------

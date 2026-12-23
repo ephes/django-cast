@@ -52,8 +52,8 @@ Most valuable first: code that changes often and where a missed copy is a defect
 ## Left alone
 
 - **Scope errors of the legacy media endpoints** (rest of V4): the body would change for clients.
-- **The serialize/deserialize round trip of the read models** (D5): keeping or dropping `CAST_REPOSITORY` is a product
-  decision, not a refactoring.
+- **The serialize/deserialize round trip of the read models** (D5): left to a product decision at the time. It was
+  removed together with `CAST_REPOSITORY` on 2026-12-23.
 - **A shared media base model** (D9) and moving `get_context` off the page models (D2, D3): themes and sites override
   or call these, and the current code causes few changes.
 - **Open owner decisions** (what happens to media when a user is deleted, public speaker names after withdrawal or
@@ -69,6 +69,3 @@ What remains is either cohesive already or would only move code:
   the page models (D2, D3) is API for themes and sites.
 - `views/transcript.py` now holds only the transcript admin. Its edit view dispatches five form actions, one function
   each.
-
-The next step with a clear gain is the decision on `CAST_REPOSITORY` (D5): without the second repository mode, the
-`create_from_*` pairs and the serialize/deserialize round trip could go.

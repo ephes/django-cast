@@ -1148,23 +1148,6 @@ Practical recommendations:
   constraints when computing its counts.
 
 
-**********
-Repository
-**********
-
-CAST_REPOSITORY
-===============
-
-How the blog index and feeds fetch their data. Both values use the Django ORM.
-Defaults to ``"default"``, which collects the query results into a
-JSON-serializable dictionary and rebuilds the page context from it in the same
-request. No cache sits between the two steps. Set ``CAST_REPOSITORY`` to
-``"django"`` to build the context from Django models directly.
-
-.. code-block:: python
-
-    CAST_REPOSITORY = "django"
-
 *****
 Feeds
 *****

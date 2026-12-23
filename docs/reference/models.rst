@@ -560,29 +560,18 @@ Database identity
 
 ``PostQuerySnapshot`` binds subtype hydration, visible contributor assignments,
 avatars and media prefetches to the source queryset's database. Feed and index
-selection (including feeds built with ``CAST_REPOSITORY = "django"`` and the
-``Blog.last_build_date`` fallback), visibility restrictions and navigation use the
+selection (including the ``Blog.last_build_date`` fallback), visibility restrictions and navigation use the
 blog/site database. A site resolved on another alias, for example by a
 read-replica router, is re-resolved by hostname and port on the source database;
 it is refused only when that database has no matching site. Wagtail's global site
 discovery and URL registry still require the site's normal routing configuration.
 
-Request-scoped serialized projections retain a trusted ``_database`` alias.
-Use the matching ``deserialize_*`` helpers rather than passing these dictionaries
-to model constructors. Django's ``from_db()`` restores database affinity for
-pages, media, sites, renditions and nested seasons/contributors/artwork, including
-later related lookups. Unknown aliases fail instead of falling back. Projection
-payloads are internal read models, not client input or objects intended for saving.
-Concrete built-in Wagtail image support is unchanged.
-
 Public import surface
 =====================
 
-Import repository helpers from ``cast.models.repository``.
-The package exports the supported public names for repository classes,
-serialization helpers, selected builder helpers, and repository type aliases.
-The example below is a curated subset showing the most common imports, not the
-full ``__all__`` surface.
+Import repository classes from ``cast.models.repository``. The package also
+exports helpers such as ``feed_posts`` and ``cache_page_url`` and type aliases
+such as ``PostByID``, ``AudioById``, and ``RenditionsForPosts``.
 
 .. code-block:: python
 
@@ -592,31 +581,9 @@ full ``__all__`` surface.
         FeedContext,
         PostDetailContext,
         PostQuerySnapshot,
-        deserialize_audio,
-        deserialize_blog,
-        deserialize_episode,
-        deserialize_image,
-        deserialize_post,
-        deserialize_renditions,
-        deserialize_transcript,
-        deserialize_video,
-        serialize_audio,
-        serialize_blog,
-        serialize_episode,
-        serialize_image,
-        serialize_post,
-        serialize_renditions,
-        serialize_transcript,
-        serialize_video,
     )
 
-Additional public exports include builder helpers such as
-``add_queryset_data``, ``data_for_blog_cachable``, and ``get_facet_choices``;
-utility helpers such as ``cache_page_url`` and ``rendition_to_dict``; and type
-aliases such as ``PostByID``, ``AudioById``, and ``RenditionsForPosts``.
-
-The 0.2.54 cleanup removed the older alias names. Use the canonical names below
-when upgrading existing code:
+The 0.2.54 cleanup removed older alias names:
 
 =========================  ==========================
 Removed                    Replacement
@@ -626,18 +593,12 @@ Removed                    Replacement
 ``BlogIndexRepository``    ``BlogIndexContext``
 ``FeedRepository``         ``FeedContext``
 ``EpisodeFeedRepository``  ``EpisodeFeedContext``
-``audio_to_dict``          ``serialize_audio``
-``video_to_dict``          ``serialize_video``
-``image_to_dict``          ``serialize_image``
-``blog_to_dict``           ``serialize_blog``
-``blog_from_data``         ``deserialize_blog``
-``post_to_dict``           ``serialize_post``
-``episode_to_dict``        ``serialize_episode``
-``transcript_to_dict``     ``serialize_transcript``
 =========================  ==========================
 
-The removed aliases are not kept as compatibility shims. Importing them now
-raises ``ImportError`` or ``AttributeError`` depending on how they are accessed.
+0.2.71 removed the JSON-serializable projection of these classes without a
+replacement: the ``serialize_*`` and ``deserialize_*`` functions, the
+``*_cachable`` and ``create_from_cachable_data`` methods and the builder helpers
+behind them. Use the ``create_from_django_models`` class methods.
 
 PostQuerySnapshot
 =================
@@ -667,11 +628,9 @@ BlogIndexContext
 
 Repository for blog index pages with filtering.
 
-Cached reconstruction accepts integer primary keys and their canonical JSON
-string equivalents in every ID-keyed map, including media, renditions, owner,
-URL and cover maps. Invalid or duplicate identities are refused. Hydration
-copies the snapshot before attaching live models and request state, so the same
-serialized snapshot can be reused without cross-request mutation.
+Listed posts carry the account name of their owner, but no other account data.
+``cover_image_url`` is the address of their cover image, including the fallback to
+the blog's cover.
 
 The return-to-blog link preserves a same-blog Referer query. Missing, malformed
 or foreign-host Referer values fall back to the base blog URL.

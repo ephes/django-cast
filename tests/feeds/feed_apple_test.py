@@ -261,9 +261,7 @@ def test_item_author_falls_back_to_the_podcast_author(client, episode, use_dummy
     assert item.findtext(f"{ITUNES}author") == "Podcast Author"
 
 
-def test_item_author_prefers_the_owner_name(client, episode, use_dummy_cache_backend, settings):
-    # Only the Django repository loads the owner's name; the cached default repository keeps the username.
-    settings.CAST_REPOSITORY = "django"
+def test_item_author_is_the_podcast_author_whoever_owns_the_page(client, episode, use_dummy_cache_backend):
     podcast = episode.podcast
     podcast.author = "Podcast Author"
     podcast.save()
@@ -272,7 +270,7 @@ def test_item_author_prefers_the_owner_name(client, episode, use_dummy_cache_bac
 
     item = _rss_item(client, podcast)
 
-    assert item.findtext(f"{ITUNES}author") == "Jane Doe"
+    assert item.findtext(f"{ITUNES}author") == "Podcast Author"
 
 
 def test_item_author_is_left_out_when_no_name_is_known(client, episode, use_dummy_cache_backend):

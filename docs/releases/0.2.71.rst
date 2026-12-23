@@ -7,6 +7,23 @@ Upgrade actions
 - Run ``python manage.py update_index`` once, so that the audio search finds the
   tags and subtitles of existing audio files (see the fix below).
 
+- Delete ``CAST_REPOSITORY`` from your settings. Blog lists and feeds are always
+  built from the Django models now; the system check ``cast.W003`` reports a
+  leftover setting, which has no effect. For sites that never set it, only two
+  things change: images in lists and feeds get their alternative text, and themes
+  can show tags and categories in podcast lists (see Fixes). With ``"django"``,
+  ``<itunes:author>`` of an episode changes from the full name of the account that
+  owns the page to the author of the podcast, as with the default before.
+- Code that imported the JSON-serializable projection from
+  ``cast.models.repository`` has to go: ``serialize_*`` and ``deserialize_*``,
+  ``data_for_blog_cachable``, ``data_for_feed_cachable``,
+  ``data_for_blog_index_cachable``, ``create_from_cachable_data``,
+  ``add_queryset_data``, ``add_site_raw``, ``add_root_nav_links``,
+  ``get_facet_choices`` and ``rendition_to_dict``. Build the contexts with
+  ``create_from_django_models`` instead. ``create_cached_blog_filterset`` in
+  ``cast.blog_index`` and ``CountChoicesMixin.fetch_facet_counts`` in
+  ``cast.filters`` are gone as well.
+
 - Configure disjoint directories for local ``production`` and ``backup``
   storages. Backup and restore now refuse identical or nested roots,
   including paths that overlap through symlinks.
@@ -245,6 +262,15 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Images in blog lists and feeds carry their description as alternative text, as on the
+  page of the post. Before, their ``alt`` was empty or held only the title of the image,
+  because lists and feeds lost the description. For the same reason, a theme of
+  your own can now show the tags and categories of episodes in podcast lists.
+- Pages and feeds need fewer database queries and less computing time, because media,
+  internal links, view restrictions and the theme are looked up once per page. With
+  1,000 posts, 100 episodes and the Bootstrap 5 theme, an episode takes 26 instead of
+  39 queries, a post with 14 images 26 instead of 59, a list 27 instead of 38 and a
+  podcast feed 27 instead of 275.
 - Blogs, podcasts and episodes with umlauts or other Unicode letters in their slug
   work. Wagtail allows such slugs, but the addresses of the feeds, the feed page, the
   transcript page and the Twitter player did not: a single episode with an umlaut in
@@ -610,10 +636,9 @@ Fixes
   JPEG is made when the artwork is saved and kept in the new
   ``ItunesArtWork.feed_image`` field (under ``cast_images/itunes_artwork/feed/``,
   so ``media_stale`` keeps it); every upload gets a new one, and an unreadable
-  original keeps its own URL with a warning. An episode's ``itunes:author`` falls back to the
-  podcast's author when its owner has no full name (the default serialized
-  repository only keeps the username, so live feeds wrote an empty element for
-  every episode) and is left out when neither is known. An episode without an
+  original keeps its own URL with a warning. An episode's ``itunes:author`` is the
+  podcast's author, instead of an empty element, and is left out when the podcast
+  names none. An episode without an
   audio duration no longer gets an empty ``itunes:duration``; the element is
   left out and the feed render logs a warning naming the episode
   (:doc:`/features/feeds`).
@@ -632,7 +657,7 @@ Fixes
   Django 6.1 no longer warns that the ``salted_hmac()`` default changes from
   SHA-1 to SHA-256.
 - A feed whose blog or podcast is deleted while the feed is being built answers
-  404. In the default repository mode it was a server error.
+  404 instead of a server error.
 - The date facets of the filter form and of the facet counts API pad the year
   to four digits on every platform, as the modal facets already did. Where
   ``strftime`` leaves the year unpadded, a post dated before the year 1000 got
@@ -690,8 +715,9 @@ Internal
   has none share one helper.
 - The Ajax and the stock comment post view fill in author defaults, moderate,
   lock and check target and reply parent, and save through the same functions.
-- Both repository modes build their feed posts in ``feed_posts`` of
-  ``cast.models.repository``, instead of one copy of the query each.
+- Feeds select their posts in ``feed_posts`` of ``cast.models.repository``.
+- ``scripts/compare_output.py`` compares the pages and feeds of the working tree
+  with those of a Git revision, byte for byte (:doc:`/development`).
 - The styleguide lives in the ``cast.styleguide`` package (``scraping``,
   ``remote_media``, ``themes``, ``seed``, ``preview``); ``cast.views.styleguide``
   only checks access and renders. The ``styleguide_prefetch`` and

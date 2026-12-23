@@ -207,7 +207,7 @@ def test_custom_block_renders_through_detail_page_and_description(rf, blog):
     assert "Detail custom block" in html_detail
 
 
-def test_repository_serialization_round_trips_custom_block_with_importable_setting():
+def test_custom_block_with_importable_setting_reaches_the_body_field():
     code = """
 import json
 import django
@@ -215,7 +215,6 @@ import django
 django.setup()
 
 from cast.models import Post
-from cast.models.repository import deserialize_post, serialize_post
 
 field = Post._meta.get_field("body")
 assert "detail_callout" in field.stream_block.child_blocks["detail"].child_blocks
@@ -230,11 +229,9 @@ post = Post(
     slug="round-trip",
     body=json.dumps(raw_body),
 )
-data = serialize_post(post)
-reconstructed = deserialize_post(data)
-inner_block = list(list(reconstructed.body)[0].value)[0]
+inner_block = list(list(post.body)[0].value)[0]
 
-assert json.loads(serialize_post(reconstructed)["body"]) == raw_body
+assert list(post.body.raw_data) == raw_body
 assert inner_block.block_type == "detail_callout"
 assert str(inner_block) == "round trip custom block"
 """

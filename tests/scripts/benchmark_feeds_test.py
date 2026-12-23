@@ -171,7 +171,6 @@ def test_render_failure_restores_configuration_and_tracing(
     blog.add_child(instance=Post(title="Fixture post", visible_date=timezone.now()))
     monkeypatch.setattr(feed, "ARCHIVE_SIZES", (1,))
     monkeypatch.setattr(feed, "feed_selections", lambda *args: [])
-    monkeypatch.setattr(feed.appsettings, "CAST_REPOSITORY", "django")
     monkeypatch.setattr(feed.RepositoryMixin, "item_description", lambda self, item: "")
     description = feed.RepositoryMixin.item_description
     requests = 0
@@ -179,7 +178,6 @@ def test_render_failure_restores_configuration_and_tracing(
     def get(*args, **kwargs):
         nonlocal requests
         assert tracemalloc.is_tracing()
-        assert feed.appsettings.CAST_REPOSITORY == "default"
         if not fail_prototype:
             raise RuntimeError("injected client failure")
         if requests == 0:
@@ -189,11 +187,10 @@ def test_render_failure_restores_configuration_and_tracing(
 
     def fail(*args, **kwargs):
         assert tracemalloc.is_tracing()
-        assert feed.appsettings.CAST_REPOSITORY == "default"
         raise RuntimeError("injected prototype failure")
 
     monkeypatch.setattr(feed.Client, "get", get)
-    monkeypatch.setattr(feed, "data_for_blog_cachable", fail)
+    monkeypatch.setattr(feed.FeedContext, "create_from_django_models", fail)
 
     assert not tracemalloc.is_tracing()
     if prior_tracing:
@@ -204,7 +201,6 @@ def test_render_failure_restores_configuration_and_tracing(
         assert tracemalloc.is_tracing() is prior_tracing
         if prior_tracing:
             assert tracemalloc.get_traceback_limit() == 4
-        assert feed.appsettings.CAST_REPOSITORY == "django"
         assert feed.RepositoryMixin.item_description is description
     finally:
         tracemalloc.stop()

@@ -102,19 +102,13 @@ class RepositoryMixin(Feed):
                 # don't use the same repository twice
                 return self.repository  # use predefined repository
         # create new repository
-        if appsettings.CAST_REPOSITORY == "default":
-            # default repository from cachable data
-            cachable_data = FeedContext.data_for_feed_cachable(request=request, blog=blog, is_podcast=self.is_podcast)
-            return FeedContext.create_from_cachable_data(data=cachable_data)
-        else:
-            # create repository from django models
-            reload_feed_page(blog, using=blog._state.db)
-            return FeedContext.create_from_django_models(
-                request=request,
-                blog=blog,
-                post_queryset=feed_posts(blog, is_podcast=self.is_podcast),
-                template_base_dir=get_default_template_base_dir(request, blog.template_base_dir),
-            )
+        reload_feed_page(blog, using=blog._state.db)
+        return FeedContext.create_from_django_models(
+            request=request,
+            blog=blog,
+            post_queryset=feed_posts(blog, is_podcast=self.is_podcast, request=request),
+            template_base_dir=get_default_template_base_dir(request, blog.template_base_dir),
+        )
 
     def items(self) -> Iterable[Post]:
         assert self.repository is not None
@@ -480,8 +474,8 @@ class ITunesElements(SyndicationFeed):
         # Maybe add license later
         # year = timezone.now().year
         # haqe("copyright", "{0} {1}".format("insert license", year))
-        owner_name = post.owner.get_full_name() if post.owner is not None else ""
-        if author := owner_name or self.feed["blog"].author_name:
+        # The podcast speaks for its episodes: the account that wrote the page stays out of the feed.
+        if author := self.feed["blog"].author_name:
             haqe("itunes:author", author)
         haqe("itunes:subtitle", post.title)
         if appsettings.CAST_FEED_ITUNES_SUMMARY:

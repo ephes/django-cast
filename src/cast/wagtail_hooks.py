@@ -6,6 +6,7 @@ registers a Tags snippet viewset for CRUD operations on ``taggit.Tag``
 from the Wagtail admin sidebar.
 """
 
+import re
 from collections.abc import Iterable, Iterator, Mapping, MutableMapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -379,6 +380,28 @@ def register_post_newsletter_menu_item() -> PostNewsletterMenuItem:
     return PostNewsletterMenuItem(order=75)
 
 
+_PAGE_LINK = re.compile(r'<a\b[^>]*\blinktype="page"[^>]*>')
+_LINK_ID = re.compile(r'\bid="(\d+)"')
+
+
+def _raw_texts(value: Any) -> Iterator[str]:
+    """Yield the strings of stored StreamField data that may contain page links."""
+    if isinstance(value, str):
+        if 'linktype="page"' in value:
+            yield value
+    elif isinstance(value, Mapping):
+        for item in value.values():
+            yield from _raw_texts(item)
+    elif isinstance(value, Iterable):
+        for item in value:
+            yield from _raw_texts(item)
+
+
+def _page_link_ids(html: str) -> Iterator[str]:
+    for tag in _PAGE_LINK.findall(html):
+        yield from _LINK_ID.findall(tag)
+
+
 class PageLinkHandlerWithCache(PageLinkHandler):
     """
     This is a custom PageLinkHandler that has a cache to store urls
@@ -487,6 +510,14 @@ class PageLinkHandlerWithCache(PageLinkHandler):
             cls._render_absolute_urls.reset(token)
 
     @classmethod
+    def prime(cls, posts: Iterable[Any]) -> None:
+        """Resolve the internal links of all bodies with one lookup instead of one per paragraph."""
+        ids = {int(pk) for post in posts for text in _raw_texts(post.body.raw_data) for pk in _page_link_ids(text)}
+        missing = [pk for pk in ids if pk not in cls.cache or pk not in cls.absolute_cache]
+        if missing:
+            cls.expand_db_attributes_many([{"id": pk} for pk in missing])
+
+    @classmethod
     def expand_db_attributes(cls, attrs: dict[str, Any]) -> str:
         return cls.expand_db_attributes_many([attrs])[0]
 
@@ -497,16 +528,19 @@ class PageLinkHandlerWithCache(PageLinkHandler):
         cache = cls.absolute_cache if absolute else cls.cache
         missing_attrs = [attrs for attrs in attrs_list if int(attrs["id"]) not in cache]
         if missing_attrs:
+            relative_urls: dict[int, str | None] = {}
+            absolute_urls: dict[int, str | None] = {}
             for attrs, page in zip(missing_attrs, cls.get_many(missing_attrs), strict=True):
                 page_id = int(attrs["id"])
                 if page is None:
-                    cls.cache.setdefault(page_id, None)
-                    cls.absolute_cache.setdefault(page_id, None)
+                    relative_urls[page_id] = absolute_urls[page_id] = None
                 else:
                     localized = page.localized
                     relative_url = localized.url
-                    cls.cache.setdefault(page_id, str(relative_url))
-                    cls.absolute_cache.setdefault(page_id, str(localized.full_url or relative_url))
+                    relative_urls[page_id] = str(relative_url)
+                    absolute_urls[page_id] = str(localized.full_url or relative_url)
+            cls.cache.publish_many({k: v for k, v in relative_urls.items() if k not in cls.cache})
+            cls.absolute_cache.publish_many({k: v for k, v in absolute_urls.items() if k not in cls.absolute_cache})
         return [
             "<a>" if (url := cache[int(attrs["id"])]) is None else f'<a href="{escape(url)}">' for attrs in attrs_list
         ]

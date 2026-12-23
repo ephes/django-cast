@@ -57,11 +57,9 @@ from django.test import Client, RequestFactory, override_settings  # noqa: E402
 from django.test.utils import CaptureQueriesContext  # noqa: E402
 from django.urls import reverse  # noqa: E402
 
-from cast import appsettings  # noqa: E402
 from cast.feeds import LatestEntriesFeed, RepositoryMixin  # noqa: E402
 from cast.models import Post  # noqa: E402
 from cast.models.repository import FeedContext  # noqa: E402
-from cast.models.repository.builders import data_for_blog_cachable  # noqa: E402
 from scripts import benchmark_typeahead as seed  # noqa: E402
 
 
@@ -218,66 +216,54 @@ def measure_archives(selection_only: bool, candidate_index: bool) -> None:
             )
         if selection_only:
             continue
-        for repository in ["default", "django"]:
-            with patch.object(appsettings, "CAST_REPOSITORY", repository):
-                url = reverse("cast:latest_entries_feed", kwargs={"slug": blog.slug})
-                cache.clear()
-                for mode in ["cold", "warm", "selected-prototype"]:
-                    rendered = 0
-                    original = RepositoryMixin.item_description
+        url = reverse("cast:latest_entries_feed", kwargs={"slug": blog.slug})
+        cache.clear()
+        for mode in ["cold", "warm", "selected-prototype"]:
+            rendered = 0
+            original = RepositoryMixin.item_description
 
-                    def description(self, item):
-                        nonlocal rendered
-                        rendered += 1
-                        return original(self, item)
+            def description(self, item):
+                nonlocal rendered
+                rendered += 1
+                return original(self, item)
 
-                    with ExitStack() as tracing:
-                        if not tracemalloc.is_tracing():
-                            tracemalloc.start()
-                            tracing.callback(tracemalloc.stop)
-                        started = time.perf_counter()
-                        with (
-                            CaptureQueriesContext(connection) as queries,
-                            patch.object(RepositoryMixin, "item_description", description),
-                        ):
-                            if mode == "selected-prototype":
-                                request = RequestFactory().get(url, HTTP_HOST="localhost")
-                                selected_ids = list(queryset.values_list("pk", flat=True)[:101])
-                                page = queryset.filter(pk__in=selected_ids[:100])
-                                if repository == "default":
-                                    data = data_for_blog_cachable(
-                                        request=request, blog=blog, post_queryset=page, is_paginated=False
-                                    )
-                                    data["blog_url"] = blog.get_url(request=request)
-                                    context = FeedContext.create_from_cachable_data(data=data)
-                                else:
-                                    context = FeedContext.create_from_django_models(
-                                        request=request, blog=blog, post_queryset=page
-                                    )
-                                response = LatestEntriesFeed(repository=context)(request, slug=blog.slug)
-                            else:
-                                response = client.get(url, HTTP_HOST="localhost")
-                        elapsed = time.perf_counter() - started
-                        _, peak = tracemalloc.get_traced_memory()
-                    assert response.status_code == 200
-                    assert response.content.count(b"<item>") == (100 if mode == "selected-prototype" else size)
-                    assert rendered == (100 if mode == "selected-prototype" else 0 if mode == "warm" else size)
-                    print(
-                        json.dumps(
-                            {
-                                "db": connection.vendor,
-                                "size": size,
-                                "repository": repository,
-                                "cache": mode,
-                                "seconds": round(elapsed, 3),
-                                "queries": len(queries),
-                                "rendered": rendered,
-                                "bytes": len(response.content),
-                                "python_peak_mib": round(peak / 1024**2, 2),
-                            }
-                        ),
-                        flush=True,
-                    )
+            with ExitStack() as tracing:
+                if not tracemalloc.is_tracing():
+                    tracemalloc.start()
+                    tracing.callback(tracemalloc.stop)
+                started = time.perf_counter()
+                with (
+                    CaptureQueriesContext(connection) as queries,
+                    patch.object(RepositoryMixin, "item_description", description),
+                ):
+                    if mode == "selected-prototype":
+                        request = RequestFactory().get(url, HTTP_HOST="localhost")
+                        selected_ids = list(queryset.values_list("pk", flat=True)[:101])
+                        page = queryset.filter(pk__in=selected_ids[:100])
+                        context = FeedContext.create_from_django_models(request=request, blog=blog, post_queryset=page)
+                        response = LatestEntriesFeed(repository=context)(request, slug=blog.slug)
+                    else:
+                        response = client.get(url, HTTP_HOST="localhost")
+                elapsed = time.perf_counter() - started
+                _, peak = tracemalloc.get_traced_memory()
+            assert response.status_code == 200
+            assert response.content.count(b"<item>") == (100 if mode == "selected-prototype" else size)
+            assert rendered == (100 if mode == "selected-prototype" else 0 if mode == "warm" else size)
+            print(
+                json.dumps(
+                    {
+                        "db": connection.vendor,
+                        "size": size,
+                        "cache": mode,
+                        "seconds": round(elapsed, 3),
+                        "queries": len(queries),
+                        "rendered": rendered,
+                        "bytes": len(response.content),
+                        "python_peak_mib": round(peak / 1024**2, 2),
+                    }
+                ),
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

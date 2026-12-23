@@ -94,14 +94,6 @@ class TestGalleryModel:
         assert image.pk in other_gallery.image_ids
 
 
-@pytest.fixture()
-def use_django_blog_index_repo():
-    previous = appsettings.CAST_REPOSITORY
-    appsettings.CAST_REPOSITORY = "django"
-    yield appsettings.CAST_REPOSITORY
-    appsettings.CAST_REPOSITORY = previous
-
-
 class TestBlogModel:
     pytestmark = pytest.mark.django_db
 
@@ -213,7 +205,7 @@ class TestBlogModel:
         template = blog.get_template(simple_request, template_base_dir="foobar")
         assert template == "cast/foobar/blog_list_of_posts.html"
 
-    def test_get_django_repository(self, blog, simple_request, use_django_blog_index_repo):
+    def test_get_repository_builds_the_blog_index_context(self, blog, simple_request):
         repository = blog.get_repository(simple_request, {})
         assert isinstance(repository, BlogIndexContext)
 

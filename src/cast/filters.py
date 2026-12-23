@@ -2,6 +2,7 @@ import re
 from collections.abc import Iterable, Mapping
 from datetime import MAXYEAR, MINYEAR, datetime
 from typing import Any, Literal, cast
+from urllib.parse import quote_plus
 
 import django_filters
 from django.core import validators
@@ -22,11 +23,9 @@ from django.utils.html import format_html
 from django.utils.safestring import SafeText, mark_safe
 from django.utils.translation import gettext as _, gettext_lazy
 from django_filters.fields import ChoiceField as FilterChoiceField
-from taggit.models import Tag
 from wagtail.models import PageQuerySet
 
 from cast import appsettings
-from cast.models.snippets import PostCategory
 from cast.search_utils import safe_fulltext_queryset
 
 
@@ -43,6 +42,7 @@ class CountFacetWidget(Widget):
     def __init__(self, attrs: dict[str, str] | None = None):
         super().__init__(attrs)
         self.choices: list[tuple[str, str]] = []
+        self._query_around: tuple[Any, str, str, str] | None = None
 
     def id_for_label(self, id_: str | None) -> str:
         return ""
@@ -79,22 +79,40 @@ class CountFacetWidget(Widget):
                 output.append(self.render_option(name, selected_choices_set, option_value, option_label))
         return "\n".join(output)
 
+    def query_around(self, name: str) -> tuple[str, str]:
+        """
+        Return the query string before and after the value of this facet, which is all that
+        differs between the options. Resets pagination and retains unrelated lists.
+        """
+        if self._query_around is None or self._query_around[0] is not self.data or self._query_around[1] != name:
+            data = QueryDict("", mutable=True)
+            if isinstance(self.data, QueryDict):
+                data = self.data.copy()
+            else:
+                data.update({key: str(value) for key, value in self.data.items()})
+            data.pop("page", None)
+            data[name] = ""  # an active facet keeps its place
+            names = list(data)
+            place = names.index(name)
+            parts = []
+            for keys in (names[:place], names[place + 1 :]):
+                part = QueryDict("", mutable=True)
+                for key in keys:
+                    part.setlist(key, data.getlist(key))
+                parts.append(part.urlencode())
+            before = f"{parts[0]}&" if parts[0] else ""
+            after = f"&{parts[1]}" if parts[1] else ""
+            self._query_around = (self.data, name, f"{before}{quote_plus(name)}=", after)
+        return self._query_around[2], self._query_around[3]
+
     def render_option(self, name: str, selected_choices: set[str], option_value: str, option_label: str) -> str:
         option_value = force_str(option_value)
         if option_label == BLANK_CHOICE_DASH[0][1]:
             option_label = _("All")
 
-        # Reset pagination and replace only this facet, retaining unrelated lists.
-        if isinstance(self.data, QueryDict):
-            data = self.data.copy()
-        else:
-            data = QueryDict("", mutable=True)
-            data.update({key: str(value) for key, value in self.data.items()})
-        data.pop("page", None)
-        data[name] = option_value
-
         # build the option string
-        url = data.urlencode()
+        before, after = self.query_around(name)
+        url = f"{before}{quote_plus(option_value)}{after}"
         option_attrs, hidden_input = "", ""
         if option_value in selected_choices:
             # the current option is already selected, so add a hidden input field
@@ -247,20 +265,6 @@ class CountChoicesMixin:
     extra: dict[str, Any] = {}
 
     @staticmethod
-    def fetch_facet_counts(post_queryset: models.QuerySet, count_queryset: models.QuerySet) -> FacetCounts:
-        """
-        Fetch the facet counts for all facets with post count > 0.
-        """
-        return {
-            slug: (name, num_posts)
-            for slug, name, num_posts in count_queryset.annotate(
-                num_posts=models.Count("post", filter=models.Q(post__in=post_queryset), distinct=True)
-            )
-            .filter(num_posts__gt=0)
-            .values_list("slug", "name", "num_posts")
-        }
-
-    @staticmethod
     def transform_facet_counts_to_choices(facet_counts: FacetCounts) -> Choices:
         """
         Transform the facet counts into a list of choices for the field.
@@ -295,8 +299,10 @@ class SlugFacetFilter(CountChoicesMixin, django_filters.filters.ChoiceFilter):
     """A facet over a model whose rows carry a slug and are assigned to posts."""
 
     field_class = SlugChoicesField
-    facet_model: type[models.Model]
     post_relation: str
+    # Foreign keys of the table between posts and facets
+    through_post: str
+    through_facet: str
 
     @classmethod
     def filter_posts(cls, queryset: models.QuerySet, value: str) -> models.QuerySet:
@@ -307,10 +313,17 @@ class SlugFacetFilter(CountChoicesMixin, django_filters.filters.ChoiceFilter):
     def count_posts(cls, queryset: models.QuerySet) -> FacetCounts:
         """Return name and number of posts by slug for every facet that ``queryset`` uses.
 
-        Counts from the facet model: grouping the through model (such as
-        ``PostTag``) would group by its own primary key.
+        Counts in the table between posts and facets, so facets without posts cost nothing.
         """
-        return cls.fetch_facet_counts(queryset, cls.facet_model._default_manager.using(queryset.db))
+        through = queryset.model._meta.get_field(cls.post_relation).remote_field.through
+        counts = (
+            through._default_manager.using(queryset.db)
+            .filter(**{f"{cls.through_post}__in": queryset.order_by().values("pk")})
+            .order_by()
+            .values_list(f"{cls.through_facet}__slug", f"{cls.through_facet}__name")
+            .annotate(num_posts=models.Count(cls.through_post, distinct=True))
+        )
+        return {slug: (name, num_posts) for slug, name, num_posts in counts}
 
     def filter(self, qs: models.QuerySet, value: str) -> models.QuerySet:
         # Check if value is provided (not None and not an empty list)
@@ -327,13 +340,15 @@ class SlugFacetFilter(CountChoicesMixin, django_filters.filters.ChoiceFilter):
 
 
 class CategoryFacetFilter(SlugFacetFilter):
-    facet_model = PostCategory
     post_relation = "categories"
+    through_post = "post"
+    through_facet = "postcategory"
 
 
 class TagFacetFilter(SlugFacetFilter):
-    facet_model = Tag
     post_relation = "tags"
+    through_post = "content_object"
+    through_facet = "tag"
     facet_count_key = "tags"
 
 

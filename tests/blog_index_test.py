@@ -34,9 +34,8 @@ class TestBlogIndex:
         assert post not in r.context["posts"]
         assert post.title not in r.content.decode("utf-8")
 
-    def test_episode_without_podcast_audio_in_podcast_index(self, client, episode, monkeypatch):
+    def test_episode_without_podcast_audio_in_podcast_index(self, client, episode):
         # podcast_audio is nullable, so deleting the audio leaves a live episode without it.
-        monkeypatch.setattr(appsettings, "CAST_REPOSITORY", "default")
         episode.podcast_audio = None
         episode.save(update_fields=["podcast_audio"])
 
@@ -161,7 +160,6 @@ class TestBlogIndexFilter:
         assert len(r.context["posts"]) == 0
 
     def test_search_without_results_keeps_the_active_facet_in_the_form(self, client, post_with_date):
-        """The rendered form comes from the serialized repository, not from the filterset itself."""
         post_with_date.tags.add("tag")
         post_with_date.save()
         response = client.get(post_with_date.blog.get_url(), {"search": "not_in_any_post", "tag_facets": "tag"})
@@ -392,13 +390,11 @@ def test_htmx_paging_after_switch_to_theme_without_fragment_opens_the_page(
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("repository", ["default", "django"])
-def test_rendered_facet_and_paging_links_preserve_query_lists(client, post, settings, repository):
+def test_rendered_facet_and_paging_links_preserve_query_lists(client, post):
     from urllib.parse import parse_qs
 
     from bs4 import BeautifulSoup
 
-    settings.CAST_REPOSITORY = repository
     response = client.get(f"{post.blog.get_url()}?extension=first&extension=&extension=last&page=1")
     assert response.status_code == 200
     html = str(response.context["filterset"].form["date_facets"])

@@ -1,6 +1,6 @@
 """Shared fixtures for the repository tests.
 
-The fixtures here build posts, renditions and cachable payloads without
+The fixtures here build posts and renditions without
 touching the database, so the tests in this package can assert that
 rendering a post issues no queries.
 """
@@ -10,22 +10,13 @@ from pathlib import Path
 
 import pytest
 from django.contrib.contenttypes.models import ContentType
-from wagtail.images.models import Image, Rendition
+from wagtail.images.models import Rendition
 
 from cast.devdata import create_python_body, generate_blog_with_media
 from cast.models import (
-    Audio,
     Post,
-    Video,
 )
 from cast.models.image_renditions import create_missing_renditions_for_posts
-from cast.models.repository import (
-    serialize_audio,
-    serialize_image,
-    serialize_post,
-    serialize_renditions,
-    serialize_video,
-)
 from tests.repository.helpers import StubFile
 
 
@@ -94,42 +85,3 @@ def renditions_for_post():
             Rendition(file=StubFile("foo.jpg"), filter_spec="width-360|format-avif", width=100, height=200),
         ]
     }
-
-
-@pytest.fixture
-def blog_data(post, renditions_for_post):
-    post.pk = 1
-    audio = Audio(id=1, title="Some audio", collection=None)
-    video = Video(id=1, title="Some video", collection=None, original=StubFile("foo.mp4"))
-    image = Image(id=1, title="Some image", collection=None, file=StubFile("foo.jpg"), width=2000, height=1000)
-    serialized_renditions = serialize_renditions(renditions_for_post)
-    data = {
-        "template_base_dir": "bootstrap4",
-        "blog": {"type": "blog", "id": 1, "title": "Some blog", "slug": "some-blog"},
-        "blog_cover_image_url": "",
-        "blog_cover_alt_text": "",
-        "post_by_id": {1: serialize_post(post)},
-        "posts": [1],
-        "pagination_context": {},
-        "audios": {1: serialize_audio(audio)},
-        "images": {1: serialize_image(image)},
-        "videos": {1: serialize_video(video)},
-        "images_by_post_id": {1: [1]},
-        "videos_by_post_id": {1: [1]},
-        "audios_by_post_id": {1: [1]},
-        "cover_by_post_id": {},
-        "cover_alt_by_post_id": {},
-        "renditions_for_posts": serialized_renditions,
-        "owner_username_by_id": {1: "owner"},
-        "page_url_by_id": {1: "/some-post/"},
-        "absolute_page_url_by_id": {1: "http://testserver/some-post/"},
-        "has_audio_by_id": {1: True},
-        "root_nav_links": [("http://testserver/", "Home"), ("http://testserver/about/", "About")],
-        "filterset": {
-            "get_params": {},
-            "date_facets_choices": [],
-            "category_facets_choices": [],
-            "tag_facets_choices": [],
-        },
-    }
-    return data

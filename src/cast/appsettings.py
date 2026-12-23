@@ -99,7 +99,6 @@ CAST_SETTING_REGISTRY: dict[str, CastSetting] = {
     "CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB": CastSetting(True, bool),
     # Validated by the cast.E015 system check (an alias in settings.TASKS).
     "CAST_RENDITION_TASK_BACKEND": CastSetting("default", str),
-    "CAST_REPOSITORY": CastSetting("default", str),
     "CAST_FEED_ITUNES_SUMMARY": CastSetting(True, bool),
     # Validated by the cast.E011 system check (None or a positive int).
     "CAST_BLOG_FEED_ITEM_LIMIT": CastSetting(None),
@@ -189,7 +188,6 @@ if TYPE_CHECKING:
     CAST_GALLERY_IMAGE_SLOT_DIMENSIONS: list[tuple[int, int]]
     CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB: bool
     CAST_RENDITION_TASK_BACKEND: str
-    CAST_REPOSITORY: str
     CAST_FEED_ITUNES_SUMMARY: bool
     CAST_BLOG_FEED_ITEM_LIMIT: int | None
     CAST_PODLOVE_PLAYER_THEMES: dict[str, Any]

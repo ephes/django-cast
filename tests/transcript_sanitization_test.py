@@ -142,6 +142,17 @@ def test_public_speaker_mapping_uses_stable_fingerprint_after_s3_style_prior_rea
 
 
 @pytest.mark.django_db
+def test_audio_and_transcript_have_the_same_public_speaker_labels(episode):
+    contributor = Contributor.objects.create(display_name="Live Host", slug="live-host")
+    EpisodeContributor.objects.create(episode=episode, contributor=contributor, role=EpisodeContributor.ROLE_HOST)
+    audio = episode.podcast_audio
+    assert public_speaker_labels_for_audio(audio, episode=episode) == {"Live Host"}
+    transcript = create_transcript(audio=audio, podlove={"transcripts": [{"speaker": "Live Host"}]})
+    assert public_speaker_labels_for_audio(audio, episode=episode) == {"Live Host"}
+    assert public_speaker_labels_for_audio(audio) == public_speaker_labels_for_transcript(transcript)
+
+
+@pytest.mark.django_db
 def test_disabled_audio_returns_empty_public_speaker_labels(episode):
     contributor = Contributor.objects.create(display_name="Live Host", slug="disabled-live-host")
     EpisodeContributor.objects.create(episode=episode, contributor=contributor, role=EpisodeContributor.ROLE_HOST)
