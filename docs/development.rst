@@ -398,6 +398,26 @@ message before translating it (``_(f"...")``): use a placeholder such as
 ``_("Invalid line: %(line)s")``. Machine-readable output, such as feed values,
 must not use translated choice labels.
 
+Comparing the output of two versions
+------------------------------------
+
+A refactoring of the read path should not change what visitors get. To compare the
+working tree with a Git revision, byte for byte:
+
+.. code-block:: bash
+
+   $ uv run python scripts/compare_output.py develop
+
+The script fills a throwaway database with posts, episodes and corner cases, requests
+the pages, filtered lists and feeds with both versions, prints every difference and
+exits with 1 if there is one. It takes about 15 seconds. CSRF tokens, timestamps and
+signatures are ignored. The database is SQLite unless the ``CAST_TEST_DB*`` variables
+name an empty PostgreSQL database.
+
+With ``--settings mysite.settings``, run in the environment of a site, it requests the
+pages in that site's database instead, including its own templates and themes. Use a
+copy of the database: rendering can store image renditions.
+
 Podlove Performance Data
 ------------------------
 
