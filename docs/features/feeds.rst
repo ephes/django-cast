@@ -256,6 +256,56 @@ RSS item GUIDs remain based on the episode UUID with
 ``isPermaLink="false"``. Episode numbers, episode types, and seasons are
 publishing metadata only; changing them does not change feed identity.
 
+.. _external_episode_guids:
+
+Keeping the GUIDs of a Moved Podcast
+------------------------------------
+
+Podcast apps recognize episodes by their GUID and download an episode again when
+it changes. When a podcast moves to django-cast from another host, store the text
+of each old ``<guid>`` in ``Episode.external_guid`` (**External GUID** under
+**Podcast publishing metadata** in the episode editor). All podcast feeds of the
+episode then use that value unchanged: as ``<guid>`` in RSS and Atom, and also as
+the entry's ``<id>`` in Atom. Episodes without a value keep the UUID-based GUID,
+and their Atom ``<id>`` remains the episode URL.
+
+The feeds always write ``isPermaLink="false"``, also when the GUID is a URL and
+the old feed said ``true``. That URL belongs to the previous host; the address of
+the moved episode is its ``<link>``. Apps compare the GUID text, not this
+attribute.
+
+Two episodes of one podcast cannot have the same GUID. Validation also refuses an
+external GUID that equals the UUID of another episode. A scheduled publication
+with a GUID that was taken in the meantime is rejected and logged. Different
+podcasts may use the same value. Copying an episode in Wagtail clears the field
+and gives the copy a new UUID; an alias keeps the GUID of its source.
+
+An import can use the field to find episodes from an earlier run:
+
+.. code-block:: python
+
+    from cast.models import Episode
+
+    # The text of <guid> in the old feed, without surrounding whitespace.
+    guid = "https://old-host.example/?p=123"
+
+    episode = Episode.objects.child_of(podcast).filter(external_guid=guid).first()
+    if episode is None:
+        episode = Episode(
+            title="Moved episode",
+            slug="moved-episode",
+            visible_date=published_at,
+            podcast_audio=audio,
+            external_guid=guid,
+        )
+        podcast.add_child(instance=episode)  # ValidationError for a duplicate GUID
+
+Wagtail validates only title and slug when code saves a page with ``live=False``.
+Call ``episode.full_clean()`` after adding such a draft to check its GUID early;
+otherwise a duplicate is refused on publication. Moving an existing episode page
+to another podcast and saving with ``clean=False`` skip the check as well. Leave
+the field blank if the old feed has no ``<guid>``.
+
 Checking an Episode Before Publication
 --------------------------------------
 
@@ -281,7 +331,8 @@ for the django-cast fields: positive integer episode numbers, positive integer
 season numbers, and one of ``full``, ``trailer``, or ``bonus`` for episode
 type. Leave legacy values such as ``0``, blank numbers, decimal episode numbers,
 or host-specific display labels unset until a project-specific mapping is
-chosen. Keep imported GUIDs or django-cast UUIDs as feed identity; do not derive
+chosen. Keep imported GUIDs (:ref:`external_episode_guids`) or django-cast UUIDs
+as feed identity; do not derive
 identity from episode or season numbers.
 
 Feed Generation

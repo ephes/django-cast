@@ -8,6 +8,10 @@ When this resumes, the first decision is where source feed identity, feed item
 identifiers, enclosure URLs, and media handling policy are stored so duplicate
 detection can be implemented safely.
 
+Item GUIDs are settled: `Episode.external_guid` stores the GUID of the old feed,
+unique within the podcast, and the podcast feeds emit it unchanged. See "Keeping
+the GUIDs of a Moved Podcast" in `docs/features/feeds.rst`.
+
 ## Summary
 
 Add a podcast import workflow that can read a public podcast RSS feed and create

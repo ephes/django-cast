@@ -84,9 +84,9 @@ def violations_for(page: Post, *, revision: Revision | None = None) -> list[Publ
     del revision  # Reserved for rules that need revision metadata.
     violations = []
     if isinstance(page, Episode):
-        violation = episode_audio_violation(page.podcast_audio_id)
-        if violation is not None:
-            violations.append(violation)
+        for violation in (episode_audio_violation(page.podcast_audio_id), page.external_guid_violation()):
+            if violation is not None:
+                violations.append(violation)
     return violations
 
 

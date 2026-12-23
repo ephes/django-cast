@@ -1173,6 +1173,20 @@ msgstr ""
 msgid "Optional podcast season. It must belong to this episode's podcast."
 msgstr ""
 
+#: models/pages.py
+msgid "External GUID"
+msgstr "Externe GUID"
+
+#: models/pages.py
+msgid ""
+"Only for episodes moved from another podcast host: the exact GUID from the "
+"old feed. Podcast apps download an episode again when its GUID changes. "
+"Leave blank for new episodes."
+msgstr ""
+"Nur für Episoden, die von einem anderen Podcast-Hoster umgezogen sind: die "
+"genaue GUID aus dem alten Feed. Podcast-Apps laden eine Episode erneut, wenn "
+"sich ihre GUID ändert. Bei neuen Episoden leer lassen."
+
 #: models/pages.py wagtail_hooks.py
 msgid "Contributors"
 msgstr ""
@@ -1218,6 +1232,10 @@ msgid ""
 msgstr ""
 "Erscheint auf Episodenseiten und in der Linkvorschau. Podcast-Feeds "
 "verwenden das Podcast-Cover."
+
+#: models/pages.py
+msgid "Another episode of this podcast already has this GUID."
+msgstr "Eine andere Episode dieses Podcasts hat diese GUID bereits."
 
 #: models/pages.py
 msgid "The selected season must belong to this episode's podcast."

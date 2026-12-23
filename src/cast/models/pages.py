@@ -236,6 +236,13 @@ class Post(Page):
         FieldPanel("body"),
     ]
     parent_page_types = ["cast.Blog", "cast.Podcast"]
+    # A copy is a new feed item, so it gets a UUID of its own.
+    exclude_fields_in_copy = ["uuid"]
+
+    @property
+    def feed_guid(self) -> str:
+        """The identity of this post in feeds."""
+        return str(self.uuid)
 
     @property
     def media_model_lookup(self) -> dict[str, type[models.Model]]:
@@ -819,6 +826,17 @@ class Episode(Post):
         related_name="+",
         help_text=_("Optional podcast season. It must belong to this episode's podcast."),
     )
+    external_guid: models.CharField = models.CharField(
+        max_length=2048,
+        blank=True,
+        default="",
+        db_default="",
+        verbose_name=_("External GUID"),
+        help_text=_(
+            "Only for episodes moved from another podcast host: the exact GUID from the old feed. "
+            "Podcast apps download an episode again when its GUID changes. Leave blank for new episodes."
+        ),
+    )
 
     parent_page_types = ["cast.Podcast"]
 
@@ -839,6 +857,7 @@ class Episode(Post):
                 FieldPanel("episode_type"),
                 FieldPanel("episode_number"),
                 FieldPanel("season"),
+                FieldPanel("external_guid"),
             ],
             heading=_("Podcast publishing metadata"),
             classname="collapsed",
@@ -871,6 +890,7 @@ class Episode(Post):
     objects: PageManager = PageManager()
     aliases_homepage: Any  # FIXME: why is this needed?
     base_form_class = CustomEpisodeForm
+    exclude_fields_in_copy = [*Post.exclude_fields_in_copy, "external_guid"]
     # Per-instance repository cache; snapshots/deserializers overwrite this on episode instances.
     _visible_contributor_assignments: list["EpisodeContributor"] | None = None
 
@@ -884,6 +904,36 @@ class Episode(Post):
     def clean(self) -> None:
         super().clean()
         self._validate_season_matches_podcast()
+        if (violation := self.external_guid_violation()) is not None:
+            raise PublicationRejected((violation,)).as_form_error()
+
+    @property
+    def feed_guid(self) -> str:
+        """The GUID taken over from another podcast host, or the UUID of this episode."""
+        return self.external_guid or super().feed_guid
+
+    def external_guid_violation(self) -> PublicationViolation | None:
+        """Report a GUID that belongs to another episode of the podcast."""
+        # An alias mirrors its source page, including the GUID.
+        if not self.external_guid or self.alias_of_id is not None:
+            return None
+        try:
+            podcast = self.blog
+        except (AttributeError, ObjectDoesNotExist, ValueError):
+            return None
+        same_guid = models.Q(external_guid=self.external_guid)
+        try:
+            same_guid |= models.Q(uuid=uuid.UUID(self.external_guid))
+        except ValueError:
+            pass
+        others = Episode.objects.using(podcast._state.db).child_of(podcast).filter(same_guid, alias_of__isnull=True)
+        if not others.exclude(pk=self.pk).exists():
+            return None
+        return PublicationViolation(
+            field="external_guid",
+            code="duplicate",
+            message=str(_("Another episode of this podcast already has this GUID.")),
+        )
 
     def _validate_season_matches_podcast(self) -> None:
         if self.season_id is None:

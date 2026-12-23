@@ -347,6 +347,7 @@ def serialize_episode(post: "Episode") -> dict[str, Any]:
         "block": post.block,
         "episode_number": post.episode_number,
         "episode_type": post.episode_type,
+        "external_guid": post.external_guid,
     }
     if post.season is not None:
         data["season"] = serialize_season(post.season)

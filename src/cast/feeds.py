@@ -383,7 +383,9 @@ class LatestEntriesFeed(RepositoryMixin):
         return post.title
 
     def item_guid(self, post: Post) -> str:
-        return str(post.uuid)
+        assert self.repository is not None
+        # The queryset may hold plain posts; only the episode knows its external GUID.
+        return self.repository.post_by_id.get(post.pk, post).feed_guid
 
 
 class LatestEntriesAtomFeed(LatestEntriesFeed):
@@ -465,7 +467,9 @@ class ITunesElements(SyndicationFeed):
         haqe = handler.addQuickElement
 
         post = item["post"]
-        haqe("guid", str(post.uuid), attrs={"isPermaLink": "false"})
+        # An external GUID stays "false" even if it is a URL: that URL belongs to the
+        # previous host, and the episode's address is its <link>.
+        haqe("guid", post.feed_guid, attrs={"isPermaLink": "false"})
         if _is_positive_integer(episode_number := getattr(post, "episode_number", None)):
             haqe("itunes:episode", str(episode_number))
         if (season_number := _episode_season_data(post)[0]) is not None:
@@ -583,6 +587,12 @@ class AtomITunesFeedGenerator(PodcastIndexElements, AtomStylesheetsMixin, Atom1F
         atom_attrs = super().root_attributes()
         atom_attrs.update(self.namespace_attributes())
         return atom_attrs
+
+    def add_item_elements(self, handler: SimplerXMLGenerator, item: dict[str, Any]) -> None:
+        # Without an external GUID the entry ID remains the episode URL.
+        if external_guid := getattr(item["post"], "external_guid", ""):
+            item = {**item, "unique_id": external_guid}
+        super().add_item_elements(handler, item)
 
 
 class RssITunesFeedGenerator(PodcastIndexElements, RssFeed):

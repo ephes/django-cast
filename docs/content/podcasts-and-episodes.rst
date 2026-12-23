@@ -154,6 +154,9 @@ Episodes can carry optional podcast publishing metadata:
   omits the feed tag and is equivalent to ``full``.
 - ``season``: a reusable podcast-scoped season with a positive season number
   and optional name.
+- ``external_guid``: only for episodes moved from another podcast host, the GUID
+  from the old feed. Feeds use it instead of the episode UUID, so podcast apps do
+  not download the episode again (:ref:`external_episode_guids`).
 
 Podcast clients identify feed items by GUID. Episode numbers, types, and
 seasons are metadata for podcast directories and apps; changing them does not

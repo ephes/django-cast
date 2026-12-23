@@ -210,6 +210,7 @@ Specialized Post for podcast episodes with audio requirements.
         episode_number = PositiveIntegerField(null=True, blank=True)
         episode_type = CharField(choices=["full", "trailer", "bonus"], blank=True)
         season = ForeignKey(Season, null=True, blank=True)
+        external_guid = CharField(max_length=2048, blank=True)
 
 **Key Features:**
 
@@ -223,8 +224,9 @@ Specialized Post for podcast episodes with audio requirements.
   the podcast sequence in the first implementation.
 - The selected season must belong to the parent podcast. Draft or parentless
   episodes defer this cross-object check until the parent exists.
-- RSS GUIDs continue to use the episode UUID; episode numbers and seasons do
-  not identify feed items
+- RSS GUIDs use the episode UUID, or ``external_guid`` for episodes moved from
+  another podcast host (:ref:`external_episode_guids`); episode numbers and seasons
+  do not identify feed items
 
 **Methods:**
 
@@ -235,6 +237,7 @@ Specialized Post for podcast episodes with audio requirements.
 **Properties:**
 
 - ``podcast``: Parent Podcast instance
+- ``feed_guid``: The GUID used in the feeds (``external_guid`` or the UUID)
 
 ***********
 Publication

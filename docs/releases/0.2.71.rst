@@ -67,7 +67,11 @@ Upgrade actions
   ``ItunesArtWork.feed_transparent_image``, and ``cast.0102`` stores a copy of
   existing transparent podcast artwork for the feeds. Like ``cast.0097`` it reads
   from and writes to the media storage. Feeds that are already cached offer the copy
-  once their cache entry has expired.
+  once their cache entry has expired. ``cast.0103`` adds the empty
+  ``Episode.external_guid`` field; existing feeds stay unchanged. Reversing it
+  deletes the stored GUIDs, and earlier releases ignore them: do not go back once
+  a feed with external GUIDs is public, or podcast apps download those episodes
+  again.
 - Speaker names whose decision was taken back before this release stay in the
   published transcript, because the stored files do not tell them apart from
   other names. *Passages to check* does not show the published name. If you took
@@ -90,6 +94,13 @@ Upgrade actions
 
 Features
 ~~~~~~~~
+
+- Podcasts that move to django-cast from another host can keep the GUIDs of their
+  episodes, so that podcast apps do not download them again. Set the new optional
+  ``Episode.external_guid`` field to the GUID from the old feed; RSS and Atom
+  podcast feeds use it unchanged (:ref:`external_episode_guids`).
+  Copying a post or an episode in Wagtail now gives the copy a UUID of its own, so
+  that feed readers list it as a new item. Before, both had the same GUID.
 
 - Podcast feeds offer transparent artwork to apps that show it on their own
   light or dark background. If the uploaded iTunes artwork is a square WebP, PNG

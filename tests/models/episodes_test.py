@@ -378,6 +378,28 @@ def test_episode_edit_view_publish_action_publishes_contributor_assignments(admi
     assert [assignment.contributor for assignment in live_episode.contributor_assignments.all()] == [contributor]
 
 
+@pytest.mark.django_db
+def test_episode_edit_view_reports_a_duplicate_external_guid(admin_client, episode):
+    sibling = EpisodeFactory(
+        owner=episode.owner, parent=episode.podcast, title="sibling", slug="sibling", podcast_audio=None, body=[]
+    )
+    sibling.external_guid = "old-guid"
+    sibling.save()
+    edit_url = reverse("wagtailadmin_pages:edit", args=(episode.pk,))
+    post_data = {**episode_publish_post_data(episode), "external_guid": "old-guid"}
+
+    response = admin_client.post(edit_url, post_data)
+    assert response.status_code == 200
+    assert response.context["form"].errors == {
+        "external_guid": ["Another episode of this podcast already has this GUID."]
+    }
+
+    response = admin_client.post(edit_url, {**post_data, "external_guid": "other-old-guid"})
+    assert response.status_code == 302
+    episode.refresh_from_db()
+    assert episode.external_guid == "other-old-guid"
+
+
 NUMBERING_CEILING = 2**31 - 1
 
 
