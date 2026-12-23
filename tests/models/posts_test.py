@@ -1,3 +1,4 @@
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +14,7 @@ from cast.models.contributors import ContributorLinkSelect
 from cast.models.pages import (
     PODLOVE_POSTER_RENDITION_SPEC,
     SOCIAL_COVER_RENDITION_SPEC,
+    VISIBLE_DATE_HELP_TEXT,
     Episode,
     HtmlField,
     Post,
@@ -940,3 +942,25 @@ class TestPostModel:
             list(post.images.all())
         all_images = list(post.get_all_images())
         assert all_images == []
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("fixture", ["post", "episode"])
+def test_editor_says_that_the_visible_date_does_not_schedule(admin_client, request, fixture):
+    page = request.getfixturevalue(fixture)
+
+    response = admin_client.get(reverse("wagtailadmin_pages:edit", args=[page.pk]))
+
+    assert str(VISIBLE_DATE_HELP_TEXT) in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_published_post_with_a_future_visible_date_is_public(client, post, use_dummy_cache_backend):
+    """Publishing later is up to Wagtail's go-live time; the visible date is only shown and sorts."""
+    post.visible_date = timezone.now() + timedelta(days=30)
+    post.save()
+
+    assert client.get(post.get_url()).status_code == 200
+    assert post in post.blog.unfiltered_published_posts
+    feed = client.get(reverse("cast:latest_entries_feed", kwargs={"slug": post.blog.slug}))
+    assert post.get_url() in feed.content.decode()

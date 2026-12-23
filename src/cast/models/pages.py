@@ -70,6 +70,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+VISIBLE_DATE_HELP_TEXT = _(
+    "The date shown for this page, also used for sorting. A date in the future does not delay "
+    "publication: to publish later, set a schedule in the Status panel."
+)
+
 
 comment_model = get_comment_model()
 user_model = get_user_model()
@@ -218,7 +223,7 @@ class Post(Page):
     ]
 
     content_panels = Page.content_panels + [
-        FieldPanel("visible_date"),
+        FieldPanel("visible_date", help_text=VISIBLE_DATE_HELP_TEXT),
         FieldPanel("categories", widget=forms.CheckboxSelectMultiple),
         FieldPanel("tags"),
         MultiFieldPanel(
@@ -841,7 +846,7 @@ class Episode(Post):
     parent_page_types = ["cast.Podcast"]
 
     content_panels = Page.content_panels + [
-        FieldPanel("visible_date"),
+        FieldPanel("visible_date", help_text=VISIBLE_DATE_HELP_TEXT),
         FieldPanel("podcast_audio"),
         MultiFieldPanel(
             [InlinePanel("contributor_assignments", label=_("Contributor"))],

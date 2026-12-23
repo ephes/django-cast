@@ -633,7 +633,8 @@ Request fields:
   letters are allowed unless ``WAGTAIL_ALLOW_UNICODE_SLUGS`` is ``False``.
 - ``seo_title`` (optional): Wagtail Promote-tab title used for search and social previews.
 - ``search_description`` (optional): Wagtail Promote-tab description used for search and social previews.
-- ``visible_date`` (optional): ISO 8601 datetime string.
+- ``visible_date`` (optional): ISO 8601 datetime string. The date shown for the
+  post, also used for sorting; a future date does not delay publication.
 - ``cover_image`` (optional): ``{"id": <image id>, "alt_text": "…"}``.
 - ``tags`` (optional): list of tag name strings.
 - ``categories`` (optional): list of ``PostCategory`` IDs.
@@ -1023,7 +1024,8 @@ Update fields:
   its public row slug until the rename revision is published.
 - ``seo_title`` (optional): Wagtail Promote-tab title; send ``""`` to clear it.
 - ``search_description`` (optional): Wagtail Promote-tab description; send ``""`` to clear it.
-- ``visible_date`` (optional): ISO 8601 datetime string.
+- ``visible_date`` (optional): ISO 8601 datetime string. The date shown for the
+  post, also used for sorting; a future date does not delay publication.
 - ``cover_image`` (optional): ``{"id": <image id>, "alt_text": "…"}``, or
   ``null`` to clear the draft cover image.
 - ``tags`` (optional): full replacement list of tag name strings.

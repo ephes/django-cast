@@ -100,6 +100,26 @@ backend has diarization support configured. Full-episode diarization can be
 slow and CPU-heavy, so keep it on the queued transcript worker path instead of
 waiting for completion in a Wagtail admin request.
 
+.. _scheduled_publishing:
+
+Scheduled Publishing
+====================
+
+Posts and episodes with a go-live time
+(:ref:`scheduling_posts`) are published by Wagtail's ``publish_scheduled``
+management command. It also unpublishes pages whose expiry time has passed.
+Neither Wagtail nor django-cast runs it on its own, so run it regularly, for
+example every five minutes from cron or a systemd timer, as the user and with
+the environment of the web process:
+
+.. code-block:: bash
+
+    python manage.py publish_scheduled
+
+A page goes live with the first run after its go-live time. If the command was
+not set up before, the first run publishes and unpublishes everything that is
+overdue; ``python manage.py publish_scheduled --dryrun`` lists it.
+
 Static Files
 ============
 
@@ -231,6 +251,7 @@ Checklist
 - [ ] Image renditions generated with ``sync_renditions``
 - [ ] Reverse proxy with TLS configured
 - [ ] Application server (Gunicorn) managed by systemd
+- [ ] ``publish_scheduled`` run regularly if editors schedule posts
 
 Upload lease and failure cleanup
 --------------------------------

@@ -253,6 +253,12 @@ Fixes
   slugs, too; for new slugs it follows ``WAGTAIL_ALLOW_UNICODE_SLUGS`` like Wagtail's
   page editor.
 
+- The documentation no longer claims that a post with a visible date in the future
+  appears at that time. The visible date is only shown and used for sorting; such a post
+  was and is public right away. To publish later, set a schedule in Wagtail and run
+  ``publish_scheduled`` regularly (:ref:`scheduling_posts`). The editor says so at the
+  field.
+
 - A ``HomePage`` with an image or a gallery in its body no longer answers with a
   server error, neither on the site nor in the editor's preview, and a home page
   with a saved gallery opens in the editor again. The image, gallery, audio and

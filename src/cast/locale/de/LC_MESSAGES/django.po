@@ -1122,6 +1122,16 @@ msgid "Failed"
 msgstr "Fehlgeschlagen"
 
 #: models/pages.py
+msgid ""
+"The date shown for this page, also used for sorting. A date in the future "
+"does not delay publication: to publish later, set a schedule in the Status "
+"panel."
+msgstr ""
+"Das Datum, das auf dieser Seite angezeigt wird; auch danach wird sortiert. "
+"Ein Datum in der Zukunft verschiebt die Veröffentlichung nicht: Um später zu "
+"veröffentlichen, lege im Bereich Status einen Zeitplan fest."
+
+#: models/pages.py
 msgid "The visible date of the post which is used for sorting."
 msgstr ""
 

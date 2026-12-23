@@ -186,7 +186,7 @@ API-Fields
 
 There are some additional fields that can be fetched from the wagtail pages API:
 * uuid - a unique identifier for the post
-* visible_date - the date the post is visible, usually used for sorting
+* visible_date - the date shown for the post, also used for sorting; it does not delay publication (:ref:`scheduling_posts`)
 * comments_enabled - whether comments are enabled for this post
 * cover_image_poster_url - a resized poster image URL for the Podlove Web Player
 * body - the body stream field of the post

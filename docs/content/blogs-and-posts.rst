@@ -139,7 +139,7 @@ Basic Information
   URL-friendly version of the title. Auto-generated but can be customized.
 
 **Visible Date**
-  Controls when the post appears publicly and how it's sorted on the blog index. Useful for scheduling future posts or backdating content.
+  The date shown for the post. It also sorts the post on the blog index and in the feeds, which makes it useful for backdating content. It does not decide when the post appears: a published post with a future date is public right away. To publish later, see :ref:`scheduling_posts`.
 
 Cover Image
 -----------
@@ -275,17 +275,30 @@ Draft Management
 
 1. Create posts as drafts to work on them over time
 2. Use Wagtail's preview feature to see how they'll look
-3. Schedule publication using the visible date
-4. Publish when ready
+3. Publish when ready, or :ref:`schedule the publication <scheduling_posts>`
+
+.. _scheduling_posts:
 
 Scheduling Posts
 ----------------
 
-To schedule a post for future publication:
+Posts and episodes are scheduled with Wagtail's publishing schedule, not with
+the visible date:
 
-1. Set the visible date to a future date/time
-2. Publish the post (it won't appear publicly yet)
-3. The post becomes visible automatically at the specified time
+1. Set the visible date to the planned date and time if the post should show it.
+   Publishing does not change the visible date
+2. In the page editor, open the **Status** side panel, choose **Set schedule**,
+   enter the date and time under **Go live date/time** and save the schedule
+3. Select **Schedule to publish**. The post stays a draft until its time comes.
+   After later changes, select it again, otherwise the earlier version goes live
+
+Wagtail publishes the post the next time its ``publish_scheduled`` management
+command runs after that time. Nothing is published if the command never runs,
+so the site has to run it regularly, for example every few minutes from cron or
+a systemd timer (:ref:`scheduled_publishing`).
+
+A published post with a visible date in the future is public right away, at the
+top of the blog index and the feeds.
 
 URL Structure
 =============
