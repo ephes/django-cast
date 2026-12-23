@@ -20,8 +20,9 @@
 - Docs preview: `just docs` to rebuild Sphinx and open HTML locally.
 - Pre-commit hooks: `just pre-commit` (runs `uv run pre-commit run --all-files`).
 - Browser tests (`tests/**/*_browser_test.py`) are opt-in: `CAST_RUN_BROWSER=1 uv run pytest <file>` after `uv run playwright install chromium`; `just screenshot`/`just check-page` wrap `scripts/playwright_utils.py`.
-- Run `just check` before delivery; it runs `just lint`, `just typecheck`, `just check-messages`, `just check-collect`, and `just test` in sequence then JavaScript checks/build/audit, docs, runtime audit and advisory-floor audit; all must pass. Because `just test` enforces `fail_under = 100`, `just check` fails if coverage drops below 100%.
+- Run `just check` before delivery; it runs `just lint`, `just typecheck`, `just check-messages`, `just check-collect`, `just check-oldest`, and `just test` in sequence then JavaScript checks/build/audit, docs, runtime audit and advisory-floor audit; all must pass. Because `just test` enforces `fail_under = 100`, `just check` fails if coverage drops below 100%.
 - `just check-collect` collects in an isolated environment with only the `test` dependency group and the `markdown` extra. It catches unconditional imports of dev-only packages (including Playwright). It needs a warm uv cache or network; if environment creation alone is blocked, run the other local gates separately, report the blocked collect check, and have the integrator run the dependency-compatibility tox environments.
+- `just check-oldest` starts django-cast with the oldest supported versions (Python 3.11, Django 5.2, Wagtail 7.0 with django-tasks 0.7) and runs the tests of the code that queues tasks. Run it after changing that code; the same rule applies when its environment cannot be created.
 - Do not consider a task done until `just check` passes (or the environment-creation exception above is explicitly handed off).
 
 ## Coding Style & Naming Conventions

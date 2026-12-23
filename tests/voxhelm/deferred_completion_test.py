@@ -4,7 +4,6 @@ from datetime import timedelta
 
 import pytest
 from django.utils import timezone
-from django_tasks import task_backends
 
 from cast.models import TranscriptGeneration
 from cast.voxhelm import VoxhelmClient, VoxhelmConnectionError, VoxhelmTranscriptService
@@ -18,7 +17,13 @@ Status = TranscriptGeneration.Status
 def generation(audio, settings):
     settings.CAST_VOXHELM_API_BASE = "https://voxhelm.example"
     settings.CAST_VOXHELM_API_KEY = "secret"
-    settings.TASKS = {**settings.TASKS, "cast_transcripts": {"BACKEND": "django_tasks.backends.dummy.DummyBackend"}}
+    settings.TASKS = {
+        **settings.TASKS,
+        "cast_transcripts": {
+            "BACKEND": "django_tasks.backends.dummy.DummyBackend",
+            "ENQUEUE_ON_COMMIT": False,  # django-tasks 0.7 waits for the commit otherwise
+        },
+    }
     return TranscriptGeneration.objects.create(
         audio=audio, status=Status.QUEUED, task_ref="ref", voxhelm_job_id="job-1", source_url="https://example.com/a"
     )
@@ -51,7 +56,7 @@ def imported(monkeypatch):
 
 
 def queued():
-    return task_backends["cast_transcripts"].results
+    return complete_transcript_generation.get_backend().results
 
 
 def run(generation):

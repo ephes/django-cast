@@ -52,6 +52,7 @@ check:
     just typecheck
     just check-messages
     just check-collect
+    just check-oldest
     just test
     just check-javascript
     just check-docs
@@ -63,6 +64,11 @@ check:
 # the dependency-compatibility tox environments remain the full test check.
 check-collect:
     uv run --isolated --no-default-groups --group test --extra markdown pytest --collect-only -q
+
+# Start with the oldest supported Python, Django, Wagtail and django-tasks, and run the tests of the tasks.
+# Wagtail 7.0 needs django-tasks 0.7, whose API differs. Needs a warm uv cache or network, like check-collect.
+check-oldest:
+    uvx --from tox==4.61.2 --with tox-uv==1.36.0 tox -e py311-django52-wagtail70 -- tests/post_renditions_test.py tests/replaced_image_test.py tests/newsletter tests/voxhelm
 
 # Run the full test suite with coverage enforcement (fail if <100%)
 test:

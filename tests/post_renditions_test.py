@@ -10,7 +10,6 @@ from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
-from django_tasks import task_backends
 from wagtail.images.models import Image
 
 from cast.blocks import get_srcset_images_for_slots
@@ -28,12 +27,16 @@ def empty_cache():
     cache.clear()
 
 
+def get_worker_backend():
+    return create_replaced_image_renditions.using(backend="worker").get_backend()
+
+
 @pytest.fixture
 def worker(settings):
     """A backend that keeps the tasks until the test runs them, like a database worker does."""
     settings.TASKS = {**settings.TASKS, "worker": {"BACKEND": "django_tasks.backends.dummy.DummyBackend"}}
     settings.CAST_RENDITION_TASK_BACKEND = "worker"
-    backend = task_backends["worker"]
+    backend = get_worker_backend()
 
     def queued():
         # Wagtail queues its own index updates elsewhere.
@@ -189,7 +192,7 @@ def test_a_page_queues_lost_renditions_again(
     both = [image.pk for image in images]
     assert visit() == both, "the tasks are queued already"
 
-    task_backends["worker"].results.clear()
+    get_worker_backend().results.clear()
     assert visit() == [], "the worker gets an hour"
     cache.clear()
     assert visit() == both
@@ -205,7 +208,7 @@ def test_a_page_makes_up_for_a_failed_enqueue(
 ):
     post = draft(images)
     with monkeypatch.context() as patch:
-        patch.setattr(type(task_backends["worker"]), "enqueue", Mock(side_effect=OSError))
+        patch.setattr(type(get_worker_backend()), "enqueue", Mock(side_effect=OSError))
         publish(post)
     assert "Could not queue the renditions" in caplog.text
     with django_capture_on_commit_callbacks(execute=True):
@@ -233,6 +236,6 @@ def test_looking_for_lost_renditions_never_breaks_a_page(images, settings, caplo
 
 
 def test_a_backend_without_priorities_gets_the_task(worker, images, draft, publish, monkeypatch):
-    monkeypatch.setattr(type(task_backends["worker"]), "supports_priority", False)
+    monkeypatch.setattr(type(get_worker_backend()), "supports_priority", False, raising=False)
     publish(draft(images))
     assert sorted(worker.queued()) == [(image.pk, "default", 0) for image in images]

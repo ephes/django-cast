@@ -730,6 +730,10 @@ Internal
   listing with ``offset``/``limit`` pagination and ``meta.total_count``, Cast's
   post filter, and the matching facet counts. ``BACKLOG.md`` records what the
   move to Wagtail 8.2 and 9 has to keep.
+- ``just check-oldest`` (part of ``just check``) starts django-cast with the oldest
+  supported versions and runs the tests of the code that queues tasks. The new
+  rendition tasks had used names that django-tasks 0.7 does not have, so
+  django-cast did not start with Wagtail 7.0; no release was affected.
 - The test group requires pytest-randomly 5.1 or later. Older releases
   could shuffle the tests after pytest-django had moved the transactional tests
   to the end, so a test that flushes the database ran before others and took

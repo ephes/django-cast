@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from django.core.cache import cache
 from django.db import transaction
-from django_tasks import task, task_backends
+from django_tasks import task
 from django_tasks.backends.immediate import ImmediateBackend
 from wagtail.images.models import AbstractImage, Image
 
@@ -89,7 +89,7 @@ def queue_lost_renditions(image: AbstractImage) -> None:
     if not isinstance(image, Image) or image.pk is None:
         return
     try:
-        backend = task_backends[appsettings.CAST_RENDITION_TASK_BACKEND]
+        backend = create_replaced_image_renditions.using(backend=appsettings.CAST_RENDITION_TASK_BACKEND).get_backend()
         using = image._state.db
         if not isinstance(backend, ImmediateBackend) and cache.add(_queued_key(image.pk, using), True, QUEUED_SECONDS):
             transaction.on_commit(partial(_enqueue, image.pk, using), using=using)
@@ -115,7 +115,8 @@ def _enqueue_if_missing(image: Image) -> None:
 def _enqueue(image_id: int, using: str) -> None:
     try:
         queued = create_replaced_image_renditions.using(backend=appsettings.CAST_RENDITION_TASK_BACKEND)
-        if queued.get_backend().supports_priority:
+        # django-tasks 0.7, used by Wagtail 7.0, has no such flag: every backend takes a priority.
+        if getattr(queued.get_backend(), "supports_priority", True):
             queued = queued.using(priority=PRIORITY)
         queued.enqueue(image_id, using)
     except Exception:
