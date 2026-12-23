@@ -429,6 +429,25 @@ unused file when storage confirms the generated name, then continues the job.
 The direct writer locks and loads only the requested rendition specs for repair,
 so unrelated rendition history stays out of the repair queries.
 
+.. _blocks_without_repository:
+
+Blocks outside of posts
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Only blogs and posts put a ``repository`` with prepared media into the template
+context. On a ``HomePage``, or on a page type of your own site that uses the blocks
+of ``cast.blocks``, the image, gallery, audio and video blocks load their media from
+the database. Images get the same renditions as in posts. Missing ones are created
+while the page renders, usually in the editor's preview, otherwise on the first
+request. ``sync_renditions`` covers posts only and is not needed here. If the
+original of an image cannot be opened, the page uses the renditions that exist and
+logs a warning on the ``cast.blocks`` logger.
+
+Two things still depend on the page around the block. The scripts of a theme, which
+enlarge a gallery image on click, are loaded by the templates of blogs and posts;
+``cast/home_page.html`` is a plain starting point, so override it to use your theme.
+And the Podlove player gets its data only for an audio file that a post publishes.
+
 Publication consistency
 ~~~~~~~~~~~~~~~~~~~~~~~
 

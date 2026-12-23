@@ -234,6 +234,17 @@ Security and hardening
 Fixes
 ~~~~~
 
+- A ``HomePage`` with an image or a gallery in its body no longer answers with a
+  server error, neither on the site nor in the editor's preview, and a home page
+  with a saved gallery opens in the editor again. The image, gallery, audio and
+  video blocks expected prepared media that only blogs and posts provide. On any
+  other page type, including those of your own site, they now load their media
+  themselves; image renditions that are missing are created on the first request
+  (:ref:`Blocks outside of posts <blocks_without_repository>`). With a manifest
+  storage for static files, every ``HomePage`` was a server error, also without
+  images, because its template linked a stylesheet that does not exist.
+  ``cast.blocks.GalleryProxyRepository`` is gone, use ``EmptyImageRepository``.
+
 - Quotes and lists sent to the editor API as Markdown keep their form. ``> Text``
   was stored as an empty quote and an ordinary paragraph, so the words of others
   looked like the author's own, and lists with paragraphs or empty lines between

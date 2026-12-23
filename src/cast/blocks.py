@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar, Union
 
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
-from django.db.models import Model, QuerySet
+from django.db.models import Model, QuerySet, prefetch_related_objects
 from django.template.loader import TemplateDoesNotExist, get_template
 from django.utils.functional import cached_property
 from django.utils.html import escape
@@ -19,7 +19,7 @@ from pygments.lexers import ClassNotFound, get_lexer_by_name
 from wagtail.blocks import CharBlock, ChoiceBlock, ListBlock, StructBlock, StructBlockValidationError, TextBlock
 from wagtail.blocks.list_block import ListValue
 from wagtail.images.blocks import ChooserBlock, ImageChooserBlock
-from wagtail.images.models import AbstractImage, AbstractRendition, Image, Rendition
+from wagtail.images.models import AbstractImage, AbstractRendition, Image, SourceImageIOError
 
 from . import appsettings as settings
 from .gallery_tokens import MAX_GALLERY_IMAGES, sign_gallery_image_pks
@@ -127,7 +127,39 @@ class EmptyImageRepository:
 
     def __init__(self) -> None:
         self.image_by_id: ImageById = {}
+        self.audio_by_id: AudioById = {}
+        self.video_by_id: VideoById = {}
         self.renditions_for_posts: RenditionsForPosts = {}
+
+
+def get_repository(context: dict | None) -> Any:
+    """
+    Return the repository of the page being rendered, or an empty one.
+
+    Only blogs and posts put a repository into their context. On every other page,
+    such as ``HomePage`` or a page type of the site, the blocks find nothing in the
+    empty repository and load their media from the database.
+    """
+    repository = context.get("repository") if context is not None else None
+    return EmptyImageRepository() if repository is None else repository
+
+
+def get_or_create_renditions(image: AbstractImage, image_type: ImageType) -> dict[str, AbstractRendition]:
+    """Return the renditions of an image that no repository prepared, creating missing ones."""
+    rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type=image_type)
+    renditions = {}
+    unavailable = []
+    with shared_original(image):
+        for filter_spec in rendition_filters.filter_strings:
+            try:
+                renditions[filter_spec] = image.get_rendition(filter_spec)
+            except SourceImageIOError:
+                unavailable.append(filter_spec)
+    if unavailable:
+        logger.warning(
+            "Cannot open the original of image %s; skipping missing renditions %s.", image.pk, ", ".join(unavailable)
+        )
+    return renditions
 
 
 class ChooserGetPrepValueMixin:
@@ -171,19 +203,18 @@ class CastImageChooserBlock(ChooserGetPrepValueMixin, ImageChooserBlock):
     """
 
     @staticmethod
-    def get_image_and_renditions(image_id: int, context: dict) -> tuple[Image, dict[str, Rendition]]:
-        repository: HasImagesAndRenditions = context["repository"]
+    def get_image_and_renditions(
+        image_id: int, context: dict | None
+    ) -> tuple[AbstractImage, dict[str, AbstractRendition]]:
+        repository: HasImagesAndRenditions = get_repository(context)
         try:
             image = repository.image_by_id[image_id]
             image_renditions = repository.renditions_for_posts.get(image.pk, [])
             fetched_renditions = {r.filter_spec: r for r in image_renditions}
         except KeyError:
             image = Image.objects.get(pk=image_id)
-            fetched_renditions = {}
-            rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type="regular")
-            with shared_original(image):
-                for filter_spec in rendition_filters.filter_strings:
-                    fetched_renditions[filter_spec] = image.get_rendition(filter_spec)
+            prefetch_related_objects([image], "renditions")
+            fetched_renditions = get_or_create_renditions(image, "regular")
         return image, fetched_renditions
 
     def render(self, value: AbstractImage | int | None, context: dict | None = None) -> str:
@@ -200,8 +231,7 @@ class CastImageChooserBlock(ChooserGetPrepValueMixin, ImageChooserBlock):
             logger.warning("Image block references missing image %r; rendering it as empty.", value)
             return ""
 
-    def get_context(self, image_or_pk: int | Image, parent_context: dict) -> dict:
-        assert parent_context is not None
+    def get_context(self, image_or_pk: int | Image, parent_context: dict | None = None) -> dict:
         if isinstance(image_or_pk, int):
             image_pk = image_or_pk
         else:
@@ -230,18 +260,21 @@ class CastImageChooserBlock(ChooserGetPrepValueMixin, ImageChooserBlock):
         yield self.model_class, str(value), "", ""
 
 
-def add_image_thumbnails(images: Iterable[AbstractImage], context: dict) -> None:
+def add_image_thumbnails(images: list[AbstractImage], context: dict) -> None:
     """
     For each image in the queryset, add the thumbnail and modal image data to the image.
     """
     modal_slot, thumbnail_slot = (
         Rectangle(Width(w), Height(h)) for w, h in settings.CAST_GALLERY_IMAGE_SLOT_DIMENSIONS
     )
-    repository: HasRenditionsForPosts = context["repository"]
-    renditions_for_posts = repository.renditions_for_posts
+    repository: HasRenditionsForPosts | None = context.get("repository")
+    if repository is None:
+        prefetch_related_objects(images, "renditions")
     for image in images:
-        image_renditions = renditions_for_posts.get(image.pk, [])
-        fetched_renditions = {r.filter_spec: r for r in image_renditions}
+        if repository is None:
+            fetched_renditions = get_or_create_renditions(image, "gallery")
+        else:
+            fetched_renditions = {r.filter_spec: r for r in repository.renditions_for_posts.get(image.pk, [])}
         images_for_slots = get_srcset_images_for_slots(image, "gallery", renditions=fetched_renditions)
         image.modal = images_for_slots[modal_slot]
         image.thumbnail = images_for_slots[thumbnail_slot]
@@ -292,15 +325,6 @@ class HasRenditionsForPosts(Protocol):
     renditions_for_posts: RenditionsForPosts
 
 
-class GalleryProxyRepository:
-    """
-    A repository that can be used if no repository was set.
-    """
-
-    def __init__(self) -> None:
-        self.renditions_for_posts: RenditionsForPosts = {}
-
-
 class GalleryBlock(ListBlock):
     class Meta:
         max_num = MAX_GALLERY_IMAGES
@@ -308,22 +332,24 @@ class GalleryBlock(ListBlock):
         label = "Gallery"
         template = "cast/gallery.html"
 
-    def dict_images_to_id_list(self, values: list[dict]) -> list[int]:
-        parsed = []
-        for item in values:
-            parsed.append(item["value"])
-        return parsed
-
     def get_form_state(self, value: Any) -> Any:
         """
-        I don't know why this is needed, but it is needed to make the editor work
-        for galleries. Do not try to remove it, or at least test if galleries are
-        still working in the editor. FIXME.
+        Hide empty slots and unwrap raw list items. A ``HomePage`` body holds the
+        images themselves; their items keep the ids, which editor comments refer to.
         """
-        if isinstance(value, (list, ListValue)):
-            not_none_values = list(filter(None, value))
-            image_ids = self.dict_images_to_id_list(not_none_values)
-            return super().get_form_state(image_ids)
+        if isinstance(value, list):
+            value = ListValue(self, values=value)
+        if isinstance(value, ListValue):
+            value = ListValue(
+                self,
+                bound_blocks=[
+                    ListValue.ListChild(
+                        self.child_block, item["value"] if isinstance(item, dict) else item, id=child.id
+                    )
+                    for child in value.bound_blocks
+                    if (item := child.value)
+                ],
+            )
         return super().get_form_state(value)
 
     def get_prep_value(self, value: Any) -> Any:
@@ -343,8 +369,6 @@ class GalleryBlock(ListBlock):
         return get_block_template(default_template_name, context, file_name="gallery.html")
 
     def get_context(self, images: QuerySet[AbstractImage], parent_context: dict | None = None) -> dict:
-        if parent_context is None:
-            parent_context = {"repository": GalleryProxyRepository()}
         context = super().get_context(images, parent_context=parent_context)
         return prepare_context_for_gallery(images, context)
 
@@ -505,9 +529,7 @@ class GalleryBlockWithLayout(StructBlock):
         return self._resolve_gallery_images(values, cached_images)
 
     def get_context(self, value: dict[str, Any], parent_context: dict[str, Any] | None = None) -> dict[str, Any]:
-        assert parent_context is not None
-        repository = parent_context["repository"]
-        value = self.from_repository_to_python(repository, value)
+        value = self.from_repository_to_python(get_repository(parent_context), value)
         context = super().get_context(value, parent_context=parent_context)
         entries = [gallery_item_parts(item) for item in value["gallery"]]
         context = prepare_context_for_gallery([image for image, _caption in entries], context)
@@ -531,8 +553,7 @@ class RepositoryChooserBlock(ChooserGetPrepValueMixin, ChooserBlock):
         raise NotImplementedError
 
     def get_context(self, value: int, parent_context: Any = None) -> dict[str, Any]:
-        repository = parent_context["repository"]
-        resolved_value = self.from_repository_to_python(repository, value)
+        resolved_value = self.from_repository_to_python(get_repository(parent_context), value)
         return super().get_context(resolved_value, parent_context=parent_context)
 
 

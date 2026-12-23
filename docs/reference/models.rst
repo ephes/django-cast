@@ -26,7 +26,8 @@ The site's root page that can optionally redirect to another page.
 **Key Features:**
 
 - Can redirect to any other page via ``alias_for_page``
-- Supports basic content blocks (paragraph, image, gallery)
+- Supports basic content blocks (paragraph, image, gallery); see
+  :ref:`blocks_without_repository` for how their images are prepared
 - Serves as the site root in Wagtail's page tree
 
 Blog

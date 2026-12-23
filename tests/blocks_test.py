@@ -21,7 +21,6 @@ from cast.blocks import (
     GalleryBlock,
     GalleryBlockWithLayout,
     GalleryImageChooserBlock,
-    GalleryProxyRepository,
     VideoChooserBlock,
     get_srcset_images_for_slots,
     prepare_context_for_gallery,
@@ -86,18 +85,13 @@ def test_gallery_block_template_from_plain_theme():
     assert template_name == "cast/plain/gallery.html"
 
 
-def test_fallback_repositories_use_isolated_mapping_instances():
+def test_fallback_repository_uses_isolated_mapping_instances():
     empty_first = EmptyImageRepository()
     empty_second = EmptyImageRepository()
     empty_first.image_by_id[1] = object()
     empty_first.renditions_for_posts[1] = []
     assert empty_second.image_by_id == {}
     assert empty_second.renditions_for_posts == {}
-
-    gallery_first = GalleryProxyRepository()
-    gallery_second = GalleryProxyRepository()
-    gallery_first.renditions_for_posts[1] = []
-    assert gallery_second.renditions_for_posts == {}
 
 
 @pytest.fixture
@@ -433,7 +427,7 @@ def test_gallery_block_get_context_parent_context_none():
     assert "value" in context
 
     cb = GalleryBlock(ImageChooserBlock())
-    context = cb.get_context([], parent_context={"repository": GalleryProxyRepository()})
+    context = cb.get_context([], parent_context={"repository": EmptyImageRepository()})
     assert "value" in context
 
 
@@ -468,7 +462,7 @@ def test_gallery_block_with_layout_get_empty_images_from_cache():
     block = GalleryBlockWithLayout()
 
     # no images
-    values = block.from_repository_to_python(GalleryProxyRepository(), {"gallery": []})
+    values = block.from_repository_to_python(EmptyImageRepository(), {"gallery": []})
     assert values["gallery"] == []
 
 
@@ -559,11 +553,11 @@ def test_gallery_image_chooser_block_clean_none_with_deferred_validation():
 def test_gallery_block_with_layout_get_images_from_repository_skips_none():
     block = GalleryBlockWithLayout()
 
-    values = block.from_repository_to_python(GalleryProxyRepository(), {"gallery": [None]})
+    values = block.from_repository_to_python(EmptyImageRepository(), {"gallery": [None]})
     assert values["gallery"] == []
 
     # A saved draft revision can serialize an empty slot as a null value.
-    values = block.from_repository_to_python(GalleryProxyRepository(), {"gallery": [{"type": "item", "value": None}]})
+    values = block.from_repository_to_python(EmptyImageRepository(), {"gallery": [{"type": "item", "value": None}]})
     assert values["gallery"] == []
 
 
@@ -606,7 +600,7 @@ def test_gallery_block_with_layout_get_context_skips_none(image):
 
     context = block.get_context(
         {"gallery": [image, None], "layout": "default"},
-        parent_context={"repository": GalleryProxyRepository(), "template_base_dir": "bootstrap4"},
+        parent_context={"repository": EmptyImageRepository(), "template_base_dir": "bootstrap4"},
     )
 
     assert context["images"] == [image]
