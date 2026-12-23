@@ -393,6 +393,8 @@ Code Organization
     ├── post_media.py               # Sync media referenced by a post body
     ├── publication.py              # Wagtail publication boundary
     ├── podcast_numbering.py        # Automatic episode numbers
+    ├── podcast_form.py             # Guided podcast form that sites can turn on
+    ├── itunes_categories.py        # Apple's podcast categories and their form field
     ├── preview.py, preview_media.py  # Editor API previews
     ├── receivers.py                # Signal receivers
     │
@@ -404,6 +406,7 @@ Code Organization
     ├── file_replacement.py         # Guarded file replacement
     ├── image_metadata.py           # Image form: GPS removal, refresh of replaced images
     ├── image_operations.py         # Custom Wagtail rendition operations
+    ├── artwork_chooser.py          # Window to upload the podcast cover
     ├── renditions.py               # Responsive image slots and widths
     ├── rendition_tasks.py          # django-tasks task for renditions (path is stable)
     ├── gallery_tokens.py           # Signed gallery image lists

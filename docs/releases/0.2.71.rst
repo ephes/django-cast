@@ -217,6 +217,10 @@ Features
 - New setting ``CAST_AUDIO_PLAYER_COMPACT_ON_PHONES``: the bar of the custom player
   fits on narrow phones, also with episodes longer than an hour. Off by default,
   so existing sites look as before (:doc:`/reference/settings`).
+- New ``cast.podcast_form.GuidedPodcastForm`` for the podcast page: editors upload
+  the cover in a window that explains Apple's rules, and choose the categories from
+  Apple's list instead of typing JSON. A site turns it on; without it nothing changes
+  (:ref:`guided_podcast_form`).
 - New settings ``CAST_NEWSLETTER_MAILER``, ``CAST_NEWSLETTER_TASK_BACKEND``,
   ``CAST_NEWSLETTER_PENDING_DAYS``, ``CAST_NEWSLETTER_SIGNUP_RATE_LIMIT`` and
   ``CAST_NEWSLETTER_SIGNUP_RATE_WINDOW``, the ``newsletter_cleanup`` management
@@ -266,6 +270,11 @@ Security and hardening
 
 Fixes
 ~~~~~
+
+- The windows to choose an audio, a video or a transcript show search and upload in
+  tabs again. Wagtail had dropped the styles and the script of the old tabs, so both
+  forms stood below each other. The three templates share
+  ``cast/shared/media_chooser.html`` now.
 
 - Projects made by ``django-cast-quickstart`` no longer lose comments when several
   visitors write at the same time: SQLite runs in WAL mode, and writers wait for each

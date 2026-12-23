@@ -29,6 +29,8 @@ def read_po_translations(path: Path, untranslated: set[str] | None = None) -> di
         msgid = current.get("msgid")
         if not msgid:
             return
+        if "msgctxt" in current:
+            msgid = f"{current['msgctxt']}\x04{msgid}"
         if fuzzy:
             pass  # msgfmt leaves it out
         elif "msgid_plural" in current:
@@ -52,7 +54,9 @@ def read_po_translations(path: Path, untranslated: set[str] | None = None) -> di
             current[field] += ast.literal_eval(line)
         else:
             field, value = line.split(" ", 1)
-            assert re.fullmatch(r"msgid|msgid_plural|msgstr(\[\d\])?", field), f"unsupported .po field {field!r}"
+            assert re.fullmatch(r"msgctxt|msgid|msgid_plural|msgstr(\[\d\])?", field), (
+                f"unsupported .po field {field!r}"
+            )
             current[field] = ast.literal_eval(value)
     return entries
 

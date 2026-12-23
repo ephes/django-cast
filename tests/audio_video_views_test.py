@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 import pytest
@@ -37,3 +38,19 @@ def test_default_media_pages_with_tied_timestamps(model, view, admin_client, use
             assert response.context["ordering"] == "-created"
         elif view == "chooser":
             assert f"cast/{media_type}/chooser_results.html" in [template.name for template in response.templates]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("media_type", ["audio", "video", "transcript"])
+def test_chooser_window_separates_search_and_upload(media_type, admin_client, request):
+    url = reverse(f"cast-{media_type}:chooser" if media_type == "transcript" else f"cast{media_type}:chooser")
+
+    def first_tab():
+        html = admin_client.get(url).json()["html"]
+        assert html.count('role="tab"') == html.count('data-w-tabs-target="panel"') == 2
+        (selected,) = re.findall(r'id="tab-label-(\w+)"[^>]*aria-selected="true"', html)
+        return selected
+
+    assert first_tab() == "upload"  # nothing to search yet
+    request.getfixturevalue(media_type)
+    assert first_tab() == "search"

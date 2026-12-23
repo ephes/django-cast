@@ -114,12 +114,38 @@ channel ordering. Leave it blank to omit ``itunes:type`` from feeds, or set it
 to ``episodic`` or ``serial`` when the show should declare an explicit ordering
 policy.
 
+.. _guided_podcast_form:
+
+Guided Podcast Form
+-------------------
+
+For editors who do not know podcast feeds, a site can replace two fields of the
+podcast page. Turn it on in the ``ready()`` method of one of your apps::
+
+    from cast.models import Podcast
+    from cast.podcast_form import GuidedPodcastForm
+
+    Podcast.base_form_class = GuidedPodcastForm
+
+- **Podcast cover**: a window to upload the iTunes artwork, or to take one that is
+  already there. It explains why Apple Podcasts would reject an image: covers have to be
+  square, JPEG or PNG, and at least 1400 × 1400 pixels. Feeds scale larger ones down to
+  3000 × 3000. EXIF GPS coordinates are removed from new uploads. Uploading needs the permission ``cast.add_itunesartwork``.
+- **Categories**: a main and a second category with their subcategories from
+  `Apple's list <https://podcasters.apple.com/support/1691-apple-podcasts-categories>`_,
+  in the language of the editor. The field stores the same JSON text as before, so feeds
+  do not change. Categories that Apple does not know, and more than two, stay selected
+  until somebody changes them, and saving without a change keeps the stored text.
+
+Without this line the podcast page stays as it is.
+
 Editor Integration
 -------------------
 
 Audio and video chooser URLs are injected into the Wagtail page editor,
 enabling the audio and video chooser modals when editing StreamField
-content blocks.
+content blocks. The windows have one tab to search and one to upload, and open
+with the upload while there is nothing to choose.
 
 Page Link Caching
 ------------------

@@ -37,6 +37,7 @@ from wagtail.snippets.views.snippets import (
 )
 
 from .admin_urls import audio, contributors, newsletter, transcript, video, voxhelm
+from .artwork_chooser import ArtworkChooserViewSet, artwork_chooser_viewset
 from .image_operations import TransformColorspaceToSrgbOperation
 from .media_permissions import audio_permission_policy, transcript_permission_policy, video_permission_policy
 from .models import (
@@ -100,6 +101,12 @@ def register_voxhelm_settings_edit_url() -> list:
             {"app_name": "cast"},
         )
     ]
+
+
+@hooks.register("register_admin_viewset")
+def register_artwork_chooser() -> ArtworkChooserViewSet:
+    """The window of ``GuidedPodcastForm``; other forms do not link to it."""
+    return artwork_chooser_viewset
 
 
 class VideoMenuItem(MenuItem):

@@ -165,6 +165,8 @@ Additional metadata for podcast feeds:
   forms, for example during automatic episode numbering, still accept legacy
   values. Feeds omit invalid legacy categories or subcategories and keep the
   valid entries.
+  With the guided podcast form (:ref:`guided_podcast_form`) editors choose them
+  from Apple's list instead, and saving without a change keeps a stored legacy value.
 - **Explicit Content**: Content rating flag
 - **Podcast Type**: Optional ``episodic`` or ``serial`` channel ordering value
   emitted as ``itunes:type`` only when explicitly configured.

@@ -1,0 +1,58 @@
+{% load i18n %}
+{% block title %}{% endblock %}
+
+{{ uploadform.media.js }}
+{{ uploadform.media.css }}
+
+{# Wagtail's own tabs. Without the upload form there is only one panel, and the controller must stay away. #}
+<div class="w-tabs"{% if uploadform %} data-controller="w-tabs" data-w-tabs-use-location-value="false"{% endif %}>
+  <div class="w-tabs__wrapper w-overflow-hidden">
+    {% if uploadform %}
+      <div role="tablist" class="w-tabs__list w-w-full" data-action="keydown.right->w-tabs#selectNext keydown.left->w-tabs#selectPrevious keydown.home->w-tabs#selectFirst keydown.end->w-tabs#selectLast">
+        <a id="tab-label-search" href="#tab-search" class="w-tabs__tab" role="tab" aria-selected="{% if start_with_upload %}false{% else %}true{% endif %}" tabindex="-1" data-action="w-tabs#select:prevent" data-w-tabs-target="trigger">{% trans "Search" %}</a>
+        <a id="tab-label-upload" href="#tab-upload" class="w-tabs__tab" role="tab" aria-selected="{% if start_with_upload %}true{% else %}false{% endif %}" tabindex="-1" data-action="w-tabs#select:prevent" data-w-tabs-target="trigger">{% block upload_label %}{% endblock %}</a>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="tab-content">
+    <section id="tab-search" class="w-tabs__panel"{% if uploadform %} role="tabpanel" aria-labelledby="tab-label-search" data-w-tabs-target="panel"{% endif %}>
+      <form class="media-search search-bar" action="{% block search_url %}{% endblock %}" method="GET" novalidate>
+        <ul class="fields">
+          {% for field in searchform %}
+            <li>
+              {% include "wagtailadmin/shared/field.html" %}
+            </li>
+          {% endfor %}
+          {% if collections %}
+            {% include "wagtailadmin/shared/collection_chooser.html" %}
+          {% endif %}
+        </ul>
+      </form>
+      <div id="search-results" class="listing media">
+        {% block results %}{% endblock %}
+      </div>
+    </section>
+    {% if uploadform %}
+      <section id="tab-upload" class="w-tabs__panel" role="tabpanel" aria-labelledby="tab-label-upload" data-w-tabs-target="panel">
+        <form class="media-upload" action="{% block upload_url %}{% endblock %}" method="POST" enctype="multipart/form-data" novalidate>
+          {% csrf_token %}
+          <ul class="fields">
+            {% for field in uploadform %}
+              {% if field.is_hidden %}
+                {{ field }}
+              {% else %}
+                <li>
+                  {% include "wagtailadmin/shared/field.html" %}
+                </li>
+              {% endif %}
+            {% endfor %}
+            <li>
+              <button type="submit" class="button button-longrunning" data-clicked-text="{% trans 'Uploading…' %}"><span class="icon icon-spinner"></span><em>{% trans 'Upload' %}</em></button>
+            </li>
+          </ul>
+        </form>
+      </section>
+    {% endif %}
+  </div>
+</div>

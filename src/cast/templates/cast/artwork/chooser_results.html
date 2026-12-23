@@ -1,0 +1,3 @@
+{% extends "wagtailadmin/generic/chooser/results.html" %}
+{% load i18n %}
+{% block no_items_message %}<p>{% if can_create %}{% translate "No cover yet. Upload yours under “New cover”." %}{% else %}{% translate "No cover yet." %}{% endif %}</p>{% endblock %}

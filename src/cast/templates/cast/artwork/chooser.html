@@ -1,0 +1,21 @@
+{# Wagtail's wagtailadmin/generic/chooser/chooser.html with the upload as the first tab. #}
+{% include "wagtailadmin/shared/header.html" with title=page_title merged=1 icon=header_icon only %}
+{{ creation_form.media }}
+<div class="w-tabs"{% if creation_form %} data-controller="w-tabs" data-w-tabs-use-location-value="false"{% endif %}>
+  <div class="w-tabs__wrapper w-overflow-hidden">
+    {% if creation_form %}
+      <div role="tablist" class="w-tabs__list w-w-full" data-action="keydown.right->w-tabs#selectNext keydown.left->w-tabs#selectPrevious keydown.home->w-tabs#selectFirst keydown.end->w-tabs#selectLast">
+        {% include "wagtailadmin/shared/tabs/tab_nav_link.html" with tab_id=view.creation_tab_id title=creation_tab_label %}
+        {% include "wagtailadmin/shared/tabs/tab_nav_link.html" with tab_id="search" title=search_tab_label %}
+      </div>
+    {% endif %}
+  </div>
+  <div class="tab-content">
+    {% if creation_form %}{% include view.creation_form_template_name %}{% endif %}
+    <section id="tab-search" class="w-tabs__panel"{% if creation_form %} role="tabpanel" aria-labelledby="tab-label-search" data-w-tabs-target="panel" hidden{% endif %}>
+      <div id="search-results" class="listing">
+        {% include view.results_template_name %}
+      </div>
+    </section>
+  </div>
+</div>

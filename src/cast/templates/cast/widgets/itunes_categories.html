@@ -1,0 +1,13 @@
+{% load i18n %}<div style="display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem">
+  {% for select in widget.selects %}
+    <div>
+      <label for="{{ widget.attrs.id }}_{{ select.index }}" style="display: block">{{ select.label }}</label>
+      <select name="{{ widget.name }}" id="{{ widget.attrs.id }}_{{ select.index }}" style="max-width: 100%"{% if widget.attrs.disabled %} disabled{% endif %}>
+        <option value="">{% translate "None" context "podcast category" %}</option>
+        {% if select.unknown %}<option value="{{ select.chosen }}" selected>{{ select.unknown }} ({% translate "not in Apple's list" %})</option>{% endif %}
+        {% for value, label in select.choices %}<option value="{{ value }}"{% if value == select.chosen %} selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  {% endfor %}
+</div>

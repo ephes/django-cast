@@ -14,6 +14,97 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: artwork_chooser.py
+msgid "Image file"
+msgstr "Bilddatei"
+
+#: artwork_chooser.py
+#, python-format
+msgid ""
+"Square, JPEG or PNG, at least %(min)s × %(min)s pixels, ideally %(max)s × "
+"%(max)s. Apple Podcasts rejects other covers."
+msgstr ""
+"Quadratisch, JPEG oder PNG, mindestens %(min)s × %(min)s Pixel, am besten "
+"%(max)s × %(max)s. Andere Cover lehnt Apple Podcasts ab."
+
+#: artwork_chooser.py
+#, python-format
+msgid "The file may have up to %(size)s."
+msgstr "Die Datei darf bis zu %(size)s groß sein."
+
+#: artwork_chooser.py
+#, python-format
+msgid "This is a %(format)s file. Please save the cover as JPEG or PNG."
+msgstr ""
+"Das ist eine %(format)s-Datei. Bitte speichere das Cover als JPEG oder PNG."
+
+#: artwork_chooser.py
+#, python-format
+msgid ""
+"The cover has to be square. This image is %(width)s pixels wide and "
+"%(height)s pixels high; please crop it so that both are the same."
+msgstr ""
+"Das Cover muss quadratisch sein. Dieses Bild ist %(width)s Pixel breit und "
+"%(height)s Pixel hoch; bitte schneide es so zu, dass beides gleich ist."
+
+#: artwork_chooser.py
+#, python-format
+msgid ""
+"The cover is too small: %(width)s × %(height)s pixels, and at least %(min)s "
+"× %(min)s are needed. Please use the original file; enlarging a small image "
+"makes it blurry."
+msgstr ""
+"Das Cover ist zu klein: %(width)s × %(height)s Pixel, nötig sind mindestens "
+"%(min)s × %(min)s. Bitte nimm die Originaldatei; vergrößert wird ein kleines "
+"Bild unscharf."
+
+#: artwork_chooser.py
+#, python-format
+msgid ""
+"This image cannot be used. Please save it again as JPEG or PNG with %(max)s "
+"× %(max)s pixels."
+msgstr ""
+"Dieses Bild lässt sich nicht verwenden. Bitte speichere es noch einmal als "
+"JPEG oder PNG mit %(max)s × %(max)s Pixeln."
+
+#: artwork_chooser.py comments/templates/comments/form.html
+#: comments/templates/comments/preview.html templates/cast/transcript/edit.html
+#: templates/cast/wagtail/episode_transcript_status_panel.html
+msgid "Preview"
+msgstr "Vorschau"
+
+#: artwork_chooser.py
+msgid "Upload a cover"
+msgstr "Cover hochladen"
+
+#: artwork_chooser.py
+msgid "Change the cover"
+msgstr "Cover austauschen"
+
+#: artwork_chooser.py podcast_form.py
+msgid "Podcast cover"
+msgstr "Podcast-Cover"
+
+#: artwork_chooser.py
+msgid "Covers already there"
+msgstr "Vorhandene Cover"
+
+#: artwork_chooser.py
+msgid "New cover"
+msgstr "Neues Cover"
+
+#: artwork_chooser.py templates/cast/audio/add.html
+#: templates/cast/shared/media_chooser.html templates/cast/transcript/add.html
+#: templates/cast/video/add.html
+msgid "Upload"
+msgstr "Hochladen"
+
+#: artwork_chooser.py templates/cast/audio/add.html
+#: templates/cast/shared/media_chooser.html templates/cast/transcript/add.html
+#: templates/cast/video/add.html
+msgid "Uploading…"
+msgstr "Wird hochgeladen …"
+
 #: blocks.py templates/cast/bootstrap4/styleguide/sections.html
 #: templates/cast/plain/styleguide/sections.html
 #: templates/cast/styleguide/layout.html
@@ -140,12 +231,6 @@ msgstr "Die Kommentare sind geschlossen."
 msgid "Post Comment"
 msgstr "Kommentar abschicken"
 
-#: comments/templates/comments/form.html
-#: comments/templates/comments/preview.html templates/cast/transcript/edit.html
-#: templates/cast/wagtail/episode_transcript_status_panel.html
-msgid "Preview"
-msgstr "Vorschau"
-
 #: comments/templates/comments/posted.html
 msgid "Comment awaiting approval"
 msgstr "Kommentar wartet auf Freigabe"
@@ -225,18 +310,16 @@ msgstr "Schlagwort"
 msgid "Category"
 msgstr "Kategorie"
 
-#: filters.py templates/cast/audio/chooser_chooser.html
-#: templates/cast/audio/index.html
+#: filters.py templates/cast/audio/index.html
 #: templates/cast/bootstrap4/blog_list_of_posts.html
 #: templates/cast/bootstrap4/styleguide/sections.html
 #: templates/cast/plain/_filter_form.html
-#: templates/cast/transcript/chooser_chooser.html
-#: templates/cast/video/chooser_chooser.html templates/cast/video/index.html
+#: templates/cast/shared/media_chooser.html templates/cast/video/index.html
 #: templates/cast/vue/styleguide/sections.html
 msgid "Search"
 msgstr "Suche"
 
-#: filters.py models/pages.py
+#: filters.py models/pages.py podcast_form.py
 msgid "Categories"
 msgstr "Kategorien"
 
@@ -442,6 +525,572 @@ msgstr "Theme"
 #: forms.py
 msgid "Select a theme for this site."
 msgstr ""
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Arts"
+msgstr "Kunst"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Books"
+msgstr "Bücher"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Design"
+msgstr "Design"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Fashion & Beauty"
+msgstr "Mode und Schönheit"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Food"
+msgstr "Essen"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Performing Arts"
+msgstr "Darstellende Kunst"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Visual Arts"
+msgstr "Bildende Kunst"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Business"
+msgstr "Wirtschaft"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Careers"
+msgstr "Karriere"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Entrepreneurship"
+msgstr "Firmengründung"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Investing"
+msgstr "Geldanlage"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Management"
+msgstr "Management"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Marketing"
+msgstr "Marketing"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Non-Profit"
+msgstr "Gemeinnützig"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Comedy"
+msgstr "Comedy"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Comedy Interviews"
+msgstr "Comedy-Interviews"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Improv"
+msgstr "Impro-Comedy"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Stand-Up"
+msgstr "Stand-Up-Comedy"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Education"
+msgstr "Bildung"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Courses"
+msgstr "Kurse"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "How To"
+msgstr "So geht’s"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Language Learning"
+msgstr "Sprachen lernen"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Self-Improvement"
+msgstr "Selbstverwirklichung"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Fiction"
+msgstr "Fiktion"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Comedy Fiction"
+msgstr "Comedy-Fiction"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Drama"
+msgstr "Drama"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Science Fiction"
+msgstr "Science-Fiction"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Government"
+msgstr "Regierung"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "History"
+msgstr "Geschichte"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Health & Fitness"
+msgstr "Gesundheit und Fitness"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Alternative Health"
+msgstr "Alternative Therapien"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Fitness"
+msgstr "Fitness"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Medicine"
+msgstr "Medizin"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Mental Health"
+msgstr "Mentale Gesundheit"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Nutrition"
+msgstr "Ernährung"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Sexuality"
+msgstr "Sexualität"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Kids & Family"
+msgstr "Kinder und Familie"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Education for Kids"
+msgstr "Bildung für Kinder"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Parenting"
+msgstr "Kindererziehung"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Pets & Animals"
+msgstr "Haus- und Wildtiere"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Stories for Kids"
+msgstr "Geschichten für Kinder"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Leisure"
+msgstr "Freizeit"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Animation & Manga"
+msgstr "Animation und Manga"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Automotive"
+msgstr "Rund ums Auto"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Aviation"
+msgstr "Luftfahrt"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Crafts"
+msgstr "Basteln"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Games"
+msgstr "Spiele"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Hobbies"
+msgstr "Hobbys"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Home & Garden"
+msgstr "Heim und Garten"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Video Games"
+msgstr "Videospiele"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Music"
+msgstr "Musik"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Music Commentary"
+msgstr "Musikrezensionen"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Music History"
+msgstr "Musikgeschichte"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Music Interviews"
+msgstr "Musikinterviews"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "News"
+msgstr "Nachrichten"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Business News"
+msgstr "Wirtschaftsnachrichten"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Daily News"
+msgstr "Nachrichten des Tages"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Entertainment News"
+msgstr "Neues aus der Unterhaltung"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "News Commentary"
+msgstr "Kommentare"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Politics"
+msgstr "Politik"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Sports News"
+msgstr "Sportnews"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Tech News"
+msgstr "Neues aus der Technik"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Religion & Spirituality"
+msgstr "Religion und Spiritualität"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Buddhism"
+msgstr "Buddhismus"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Christianity"
+msgstr "Christentum"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Hinduism"
+msgstr "Hinduismus"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Islam"
+msgstr "Islam"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Judaism"
+msgstr "Judentum"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Religion"
+msgstr "Religion"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Spirituality"
+msgstr "Spiritualität"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Science"
+msgstr "Wissenschaft"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Astronomy"
+msgstr "Astronomie"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Chemistry"
+msgstr "Chemie"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Earth Sciences"
+msgstr "Geowissenschaften"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Life Sciences"
+msgstr "Biowissenschaften"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Mathematics"
+msgstr "Mathematik"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Natural Sciences"
+msgstr "Naturwissenschaften"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Nature"
+msgstr "Natur"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Physics"
+msgstr "Physik"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Social Sciences"
+msgstr "Sozialwissenschaften"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Society & Culture"
+msgstr "Gesellschaft und Kultur"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Documentary"
+msgstr "Dokumentation"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Personal Journals"
+msgstr "Tagebücher"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Philosophy"
+msgstr "Philosophie"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Places & Travel"
+msgstr "Reisen und Orte"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Relationships"
+msgstr "Beziehungen"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Sports"
+msgstr "Sport"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Baseball"
+msgstr "Baseball"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Basketball"
+msgstr "Basketball"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Cricket"
+msgstr "Cricket"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Fantasy Sports"
+msgstr "Fantasy Sport"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "American Football"
+msgstr "American Football"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Golf"
+msgstr "Golf"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Hockey"
+msgstr "Eishockey"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Rugby"
+msgstr "Rugby"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Running"
+msgstr "Laufen"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Football (Soccer)"
+msgstr "Fußball"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Swimming"
+msgstr "Schwimmen"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Tennis"
+msgstr "Tennis"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Volleyball"
+msgstr "Volleyball"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Wilderness"
+msgstr "Abenteuer Natur"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Wrestling"
+msgstr "Wrestling"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Technology"
+msgstr "Technologie"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "True Crime"
+msgstr "Wahre Kriminalfälle"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "TV & Film"
+msgstr "TV und Film"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "After Shows"
+msgstr "Backstage"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Film History"
+msgstr "Filmgeschichte"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Film Interviews"
+msgstr "Filminterviews"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "Film Reviews"
+msgstr "Filmrezensionen"
+
+#: itunes_categories.py
+msgctxt "podcast category"
+msgid "TV Reviews"
+msgstr "TV-Rezensionen"
+
+#: itunes_categories.py
+msgid "Main category"
+msgstr "Hauptkategorie"
+
+#: itunes_categories.py
+msgid "Second category"
+msgstr "Zweite Kategorie"
+
+#: itunes_categories.py
+msgid "Further category"
+msgstr "Weitere Kategorie"
+
+#: itunes_categories.py
+msgid "Choose a category from the list."
+msgstr "Wähle eine Kategorie aus der Liste."
 
 #: media_validation.py
 #, python-format
@@ -996,6 +1645,10 @@ msgstr ""
 "zuordnet."
 
 #: models/index_pages.py
+msgid "The image that will be used in the podcast feed as the iTunes artwork."
+msgstr "Das Bild, das Podcast-Apps als Cover zeigen. Es steht im Podcast-Feed."
+
+#: models/index_pages.py
 msgid "Episodic"
 msgstr "Einzelne Episoden, die neueste zuerst"
 
@@ -1107,10 +1760,6 @@ msgstr "nächste Episodennummer"
 #: models/index_pages.py
 msgid "Next number to try when automatic episode numbering is enabled."
 msgstr "Mit dieser Nummer geht die automatische Nummerierung weiter."
-
-#: models/index_pages.py
-msgid "The image that will be used in the podcast feed as the iTunes artwork."
-msgstr "Das Bild, das Podcast-Apps als Cover zeigen. Es steht im Podcast-Feed."
 
 #: models/index_pages.py
 msgid "Podcast Settings"
@@ -1943,6 +2592,15 @@ msgstr ""
 "Nach %(count)d fehlgeschlagenen Mails in Folge angehalten. Letzter Fehler: "
 "%(error)s"
 
+#: podcast_form.py
+msgid "The square image that podcast apps show for your podcast."
+msgstr "Das quadratische Bild, das Podcast-Apps für deinen Podcast zeigen."
+
+#: podcast_form.py
+msgid "People find your podcast under these topics in the apps. One is enough."
+msgstr ""
+"Unter diesen Themen findet man deinen Podcast in den Apps. Eine genügt."
+
 #: podcast_numbering.py
 msgid ""
 "Automatic episode numbering cannot advance. Enter an episode number manually "
@@ -1991,6 +2649,14 @@ msgstr "Audio"
 msgid "An episode must have an audio file to be published."
 msgstr "Eine Episode braucht eine Audiodatei, um veröffentlicht zu werden."
 
+#: templates/cast/artwork/chooser_results.html
+msgid "No cover yet. Upload yours under “New cover”."
+msgstr "Noch kein Cover vorhanden. Lade deins unter „Neues Cover“ hoch."
+
+#: templates/cast/artwork/chooser_results.html
+msgid "No cover yet."
+msgstr "Noch kein Cover vorhanden."
+
 #: templates/cast/audio/_transcript_status.html
 #: templates/cast/wagtail/episode_transcript_status_panel.html
 msgid "Status could not be refreshed. Reload the page."
@@ -2009,20 +2675,6 @@ msgstr "Stimmen benennen"
 #: templates/cast/audio/add.html templates/cast/audio/index.html
 msgid "Add audio"
 msgstr "Audio hinzufügen"
-
-#: templates/cast/audio/add.html templates/cast/audio/chooser_chooser.html
-#: templates/cast/transcript/add.html
-#: templates/cast/transcript/chooser_chooser.html templates/cast/video/add.html
-#: templates/cast/video/chooser_chooser.html
-msgid "Uploading…"
-msgstr "Wird hochgeladen …"
-
-#: templates/cast/audio/add.html templates/cast/audio/chooser_chooser.html
-#: templates/cast/transcript/add.html
-#: templates/cast/transcript/chooser_chooser.html templates/cast/video/add.html
-#: templates/cast/video/chooser_chooser.html
-msgid "Upload"
-msgstr "Hochladen"
 
 #: templates/cast/audio/audio.html
 #, python-format
@@ -3442,6 +4094,15 @@ msgstr "Dieser Beitrag wurde versendet. Ein Beitrag wird nur einmal versendet."
 #: templates/cast/wagtail/voxhelm_generate_transcript_action.html
 msgid "Queuing transcript generation…"
 msgstr "Transkripterzeugung wird eingereiht …"
+
+#: templates/cast/widgets/itunes_categories.html
+msgctxt "podcast category"
+msgid "None"
+msgstr "Keine"
+
+#: templates/cast/widgets/itunes_categories.html
+msgid "not in Apple's list"
+msgstr "nicht in Apples Liste"
 
 #: transcripts/corrections.py
 msgid "The episode belongs to a different database."

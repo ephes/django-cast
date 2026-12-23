@@ -374,6 +374,11 @@ def _parse_itunes_categories(value: str) -> dict[str, Any] | None:
     return categories if isinstance(categories, dict) else None
 
 
+def normalized_itunes_categories(value: str) -> dict[str, list[str]]:
+    """The categories a feed publishes for the stored text."""
+    return _normalize_itunes_categories(_parse_itunes_categories(value) or {})
+
+
 def validate_itunes_categories(value: str) -> None:
     """Reject category text that is not a JSON mapping of names to name lists."""
     categories = _parse_itunes_categories(value)
@@ -393,6 +398,13 @@ class PodcastForm(WagtailAdminPageForm):
     so a model-level check would make internal saves (for example automatic
     episode numbering) fail for such podcasts. Feeds normalize legacy data.
     """
+
+    itunes_artwork_help_text = _("The image that will be used in the podcast feed as the iTunes artwork.")
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if "itunes_artwork" in self.fields:  # not on the panel, whose text would win over that of another form
+            self.fields["itunes_artwork"].help_text = self.itunes_artwork_help_text
 
     def clean_itunes_categories(self) -> str:
         value = self.cleaned_data.get("itunes_categories") or ""
@@ -477,9 +489,7 @@ class Podcast(Blog):
         FieldPanel("email"),
         FieldPanel("author"),
         FieldPanel("comments_enabled"),
-        FieldPanel(
-            "itunes_artwork", help_text=_("The image that will be used in the podcast feed as the iTunes artwork.")
-        ),
+        FieldPanel("itunes_artwork"),
         FieldPanel("template_base_dir"),
         MultiFieldPanel(
             [
@@ -522,7 +532,7 @@ class Podcast(Blog):
 
     @property
     def itunes_categories_parsed(self) -> dict[str, list[str]]:
-        return _normalize_itunes_categories(_parse_itunes_categories(self.itunes_categories) or {})
+        return normalized_itunes_categories(self.itunes_categories)
 
     def get_context(self, request: HtmxHttpRequest, *args: Any, **kwargs: Any) -> ContextDict:
         context = super().get_context(request, *args, **kwargs)

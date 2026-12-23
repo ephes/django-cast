@@ -437,6 +437,7 @@ class MediaAdminViews:
                 config.plural_context_name: item_page,
                 "uploadform": upload_form,
                 "searchform": search_form,
+                "start_with_upload": not item_page.object_list,  # nothing to search yet
                 "is_searching": False,
                 "pagination_template": pagination_template,
             },
@@ -509,6 +510,7 @@ class MediaAdminViews:
             config.plural_context_name: item_page,
             "searchform": search_form,
             "uploadform": form or form_class(user=request.user),
+            "start_with_upload": True,
             "is_searching": False,
             "pagination_template": pagination_template,
         }
