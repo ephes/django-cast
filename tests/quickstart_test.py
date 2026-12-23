@@ -87,6 +87,9 @@ def test_quickstart_generates_project_files_from_packaged_templates(tmp_path, mo
     assert 'ROOT_URLCONF = "mysite.urls"' in settings_content
     assert 'WSGI_APPLICATION = "mysite.wsgi.application"' in settings_content
     assert 'WAGTAIL_SITE_NAME = "mysite"' in settings_content
+    assert '"transaction_mode": "IMMEDIATE"' in settings_content
+    assert '"timeout": 20' in settings_content
+    assert '"PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA journal_size_limit=67108864"' in settings_content
     assert "from cast import CAST_APPS, CAST_MIDDLEWARE" in settings_content
 
     urls_content = (project_dir / "mysite" / "urls.py").read_text()

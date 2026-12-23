@@ -46,6 +46,9 @@ Before you begin, ensure you have:
 - Wagtail 7.0.9+ on the 7.0 LTS branch, 7.4.5+ on the 7.4 LTS branch,
   8.0.2+ on 8.0, or 8.1.1+ on 8.x (the unpatched 7.1 and 7.2 branches and the end-of-life 7.3 branch
   are excluded)
+- SQLite 3.51.3 or newer in that Python for a quickstart project
+  (``python -c "import sqlite3; print(sqlite3.sqlite_version)"``), because it uses WAL
+  mode; see :doc:`operations/deployment`
 - `uv <https://docs.astral.sh/uv/>`_ (recommended) or pip
 - `ffmpeg <https://ffmpeg.org/download.html>`_ (optional, for video/audio processing)
 

@@ -207,6 +207,34 @@ production choice, especially for multi-server deployments. SQLite can work
 for simpler single-server setups, but operational characteristics such as
 locking, backups, and write concurrency remain your responsibility.
 
+With Django's default settings for SQLite, comments get lost when visitors write at the
+same time. The quickstart generates the ``OPTIONS`` below and leaves ``CONN_MAX_AGE`` as a
+comment; existing sites can add both:
+
+.. code-block:: python
+
+    DATABASES["default"]["OPTIONS"] = {
+        "transaction_mode": "IMMEDIATE",
+        "timeout": 20,
+        "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA journal_size_limit=67108864",
+    }
+    DATABASES["default"]["CONN_MAX_AGE"] = None
+
+- ``IMMEDIATE`` makes concurrent writers wait, up to ``timeout`` seconds, instead of
+  failing with "database is locked". Leave ``ATOMIC_REQUESTS`` off with it, or every page
+  view takes the write lock.
+- WAL mode needs SQLite 3.51.3 or newer
+  (``python -c "import sqlite3; print(sqlite3.sqlite_version)"``); older versions have a
+  rare bug that can damage the database.
+- ``CONN_MAX_AGE = None`` keeps connections open, which saves about a millisecond per
+  request and lets WAL mode pay off. Use it only with a fixed number of WSGI processes or
+  threads, never with ASGI.
+- With ``synchronous=NORMAL`` instead of ``FULL`` a power cut can take the last seconds of
+  confirmed comments.
+- Back up with ``sqlite3 db.sqlite3 ".backup copy.sqlite3"``. A copy of the main file alone
+  is incomplete. Before a restore, stop everything that uses the database and delete the
+  old ``-wal`` and ``-shm`` files.
+
 Image Renditions
 ================
 

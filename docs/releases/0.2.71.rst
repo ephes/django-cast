@@ -264,6 +264,10 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Projects made by ``django-cast-quickstart`` no longer lose comments when several
+  visitors write at the same time: SQLite runs in WAL mode, and writers wait for each
+  other. The deployment documentation has the settings for existing sites
+  (:doc:`/operations/deployment`).
 - Publishing a post with many photos no longer blocks the site. The renditions of its
   images are created after the publication is committed, no longer inside its
   transaction, on the backend named by ``CAST_RENDITION_TASK_BACKEND``. With a

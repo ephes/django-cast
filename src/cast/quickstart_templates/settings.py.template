@@ -64,6 +64,18 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
+        "OPTIONS": {
+            # Concurrent writers wait for the write lock instead of failing
+            # with "database is locked", for up to 20 seconds.
+            "transaction_mode": "IMMEDIATE",
+            "timeout": 20,
+            # Readers and writers do not block each other. Needs SQLite 3.51.3+.
+            # FULL: a power cut takes no confirmed comment.
+            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA journal_size_limit=67108864",
+        },
+        # In production, with a fixed number of WSGI processes or threads, keep
+        # connections open. Never with ASGI, and it has no effect with runserver.
+        # "CONN_MAX_AGE": None,
     }
 }
 
