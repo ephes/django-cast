@@ -17,11 +17,16 @@ const IDLE_CALLBACK_TIMEOUT_MS = 200;
 const OBSERVER_ROOT_MARGIN = "200px 0px";
 const CLICK_TO_LOAD_ATTR = "data-load-mode";
 const CLICK_TO_LOAD_VALUE = "click";
-const LOAD_BUTTON_TEXT = "Load player";
-const LOAD_BUTTON_LOADING_TEXT = "Loading player...";
-const LOAD_BUTTON_RETRY_TEXT = "Try again";
-const LOAD_ERROR_TEXT = "Unable to load the audio player. Please try again.";
-const MISSING_EMBED_ERROR_TEXT = "Unable to load the audio player because no Podlove embed script is configured.";
+// A page in another language hands its translations over as JSON in `data-texts`.
+// Keys and English texts are those of `PODLOVE_LOADER_TEXTS` in `src/cast/player_texts.py`.
+const ENGLISH_TEXTS = {
+  load: "Load player",
+  loadLabel: "Load audio player",
+  loading: "Loading player...",
+  retry: "Try again",
+  loadError: "Unable to load the audio player. Please try again.",
+  missingEmbed: "Unable to load the audio player because no Podlove embed script is configured.",
+};
 
 const EMBED_SCRIPT_ATTR = "data-podlove-embed";
 const EMBED_SCRIPT_LOADED_ATTR = "data-podlove-embed-loaded";
@@ -195,6 +200,7 @@ export class PodlovePlayerElement extends HTMLElement {
   clickHandler: (() => void) | null;
   errorMessage: HTMLParagraphElement | null;
   playerDiv: HTMLDivElement | null;
+  private texts = ENGLISH_TEXTS;
 
   constructor() {
     super();
@@ -211,6 +217,11 @@ export class PodlovePlayerElement extends HTMLElement {
   connectedCallback() {
     const generation = ++this.connectionGeneration;
     const clickToLoad = this.shouldClickToLoad();
+    try {
+      this.texts = Object.assign({}, ENGLISH_TEXTS, JSON.parse(this.getAttribute("data-texts") || "{}"));
+    } catch {
+      // English stays readable.
+    }
     this.renderPlaceholder(clickToLoad);
     if (clickToLoad) {
       this.setupClickToLoad();
@@ -249,7 +260,7 @@ export class PodlovePlayerElement extends HTMLElement {
       this.isScheduled = false;
       if (this.loadButton) {
         this.loadButton.disabled = false;
-        this.loadButton.textContent = LOAD_BUTTON_TEXT;
+        this.loadButton.textContent = this.texts.load;
       }
     }
   }
@@ -372,16 +383,16 @@ export class PodlovePlayerElement extends HTMLElement {
     errorMessage.classList.add("podlove-player-error");
     errorMessage.hidden = true;
     errorMessage.setAttribute("role", "alert");
-    errorMessage.textContent = LOAD_ERROR_TEXT;
+    errorMessage.textContent = this.texts.loadError;
     container.appendChild(errorMessage);
     this.errorMessage = errorMessage;
 
     if (clickToLoad) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = LOAD_BUTTON_TEXT;
+      button.textContent = this.texts.load;
       button.classList.add("podlove-player-button");
-      button.setAttribute("aria-label", "Load audio player");
+      button.setAttribute("aria-label", this.texts.loadLabel);
       container.appendChild(button);
       this.loadButton = button;
     }
@@ -408,7 +419,7 @@ export class PodlovePlayerElement extends HTMLElement {
       this.clearError();
       if (this.loadButton) {
         this.loadButton.disabled = true;
-        this.loadButton.textContent = LOAD_BUTTON_LOADING_TEXT;
+        this.loadButton.textContent = this.texts.loading;
       }
       this.scheduleInitialize();
     };
@@ -494,7 +505,7 @@ export class PodlovePlayerElement extends HTMLElement {
     }
 
     if (!embedUrl) {
-      this.handleLoadError(MISSING_EMBED_ERROR_TEXT);
+      this.handleLoadError(this.texts.missingEmbed);
       return;
     }
 
@@ -549,7 +560,7 @@ export class PodlovePlayerElement extends HTMLElement {
     }
   }
 
-  handleLoadError(message: string = LOAD_ERROR_TEXT) {
+  handleLoadError(message: string = this.texts.loadError) {
     this.isInitialized = false;
     if (this.errorMessage) {
       this.errorMessage.textContent = message;
@@ -557,7 +568,7 @@ export class PodlovePlayerElement extends HTMLElement {
     }
     if (this.loadButton) {
       this.loadButton.disabled = false;
-      this.loadButton.textContent = LOAD_BUTTON_RETRY_TEXT;
+      this.loadButton.textContent = this.texts.retry;
     }
   }
 }

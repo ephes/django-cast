@@ -221,6 +221,11 @@ Features
 - New setting ``CAST_AUDIO_PLAYER_COMPACT_ON_PHONES``: the bar of the custom player
   fits on narrow phones, also with episodes longer than an hour. Off by default,
   so existing sites look as before (:doc:`/reference/settings`).
+- The custom audio player speaks the language of the page: buttons, panels, transcript search,
+  messages and screen reader texts are translatable and included in German. So are the load button
+  and the error messages around the Podlove Web Player, which itself uses the language of the
+  browser. English pages stay as they are. Themes that create the ``<cast-audio-player>`` element themselves
+  use the new tag ``{% cast_player_texts %}`` (:ref:`audio_player_language`).
 - New ``cast.podcast_form.GuidedPodcastForm`` for the podcast page: editors upload
   the cover in a window that explains Apple's rules, and choose the categories from
   Apple's list instead of typing JSON. A site turns it on; without it nothing changes

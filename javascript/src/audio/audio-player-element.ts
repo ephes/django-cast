@@ -5,6 +5,7 @@
 import { AudioController } from "./audio-controller";
 import { formatTime, spokenTime } from "./format";
 import { registerController, unregisterController } from "./player-registry";
+import { ENGLISH_TEXTS, fill, readTexts } from "./texts";
 import { isCueArray, type PlayerPayload } from "./types";
 
 function httpUrl(value: unknown): URL | null {
@@ -28,12 +29,6 @@ const SHARE_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
 const KEYBOARD_ICON =
   '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>';
-
-const SHORTCUTS: ReadonlyArray<[string, string]> = [
-  ["Space / K", "play / pause"],
-  ["← / →", "skip 5 seconds"],
-  ["Home / End", "start / end"],
-];
 
 const MAX_SHARE_SECONDS = Number.MAX_SAFE_INTEGER;
 const SHARE_TIMECODE_PATTERN = "([0-9]{1,15}):([0-5][0-9])";
@@ -126,6 +121,7 @@ export class CastAudioPlayerElement extends HTMLElement {
   controller?: AudioController;
   private playerId = "";
   private disabled = false;
+  private texts = ENGLISH_TEXTS;
   private audioEl?: HTMLAudioElement;
   private playButton?: HTMLButtonElement;
   private range?: HTMLInputElement;
@@ -160,6 +156,7 @@ export class CastAudioPlayerElement extends HTMLElement {
     this.shareSourceUrl = this.sourcePermalink || this.connectionUrl;
     this.playbackFailure = false;
     this.playerId = this.id;
+    this.texts = readTexts(this);
     this.disabled = payload.sources.length === 0;
 
     const audio = el("audio");
@@ -179,7 +176,7 @@ export class CastAudioPlayerElement extends HTMLElement {
     this.audioEl = audio;
     this.appendChild(audio);
 
-    this.controller = new AudioController(audio, payload);
+    this.controller = new AudioController(audio, payload, this.texts);
     // Install the transcript-fetch listener BEFORE registerController() — that
     // call dispatches cast:player-ready and can synchronously resolve a
     // persisted-open <cast-transcript> that immediately calls
@@ -205,7 +202,7 @@ export class CastAudioPlayerElement extends HTMLElement {
       // inside it routes to it specifically.
       this.tabIndex = 0;
       this.setAttribute("role", "group");
-      this.setAttribute("aria-label", "Audio player");
+      this.setAttribute("aria-label", this.texts.audioPlayer);
       this.setAttribute("aria-keyshortcuts", "Space K ArrowLeft ArrowRight Home End");
       connectedPlayers.add(this);
       // Deliberately do NOT mark this player active on connect: with a single
@@ -293,7 +290,7 @@ export class CastAudioPlayerElement extends HTMLElement {
     const transport = el("div", "cast-player__transport");
 
     const playButton = el("button", "cast-player__play", { type: "button" });
-    playButton.setAttribute("aria-label", "Play");
+    playButton.setAttribute("aria-label", this.texts.play);
     playButton.innerHTML = PLAY_ICON;
     playButton.disabled = this.disabled;
     playButton.addEventListener("click", () => {
@@ -311,11 +308,11 @@ export class CastAudioPlayerElement extends HTMLElement {
     range.min = "0";
     range.step = "1";
     range.value = "0";
-    range.setAttribute("aria-label", "Seek");
+    range.setAttribute("aria-label", this.texts.seek);
     const known = typeof payload.duration === "number";
     range.max = known ? String(payload.duration) : "0";
     range.disabled = this.disabled || !known;
-    range.setAttribute("aria-valuetext", known ? this.valueText(0, payload.duration) : "duration unknown");
+    range.setAttribute("aria-valuetext", known ? this.valueText(0, payload.duration) : this.texts.durationUnknown);
     range.addEventListener("input", () => {
       if (this.controller) {
         activePlayer = this; // scrubbing makes this the page-global shortcut target
@@ -346,7 +343,7 @@ export class CastAudioPlayerElement extends HTMLElement {
       const shareEnabled = this.shareEnabled();
       if (shareEnabled) {
         const share = el("button", "cast-player__share", { type: "button" });
-        share.setAttribute("aria-label", "Share with current time");
+        share.setAttribute("aria-label", this.texts.shareWithTime);
         share.innerHTML = SHARE_ICON;
         share.addEventListener("click", () => this.openShare());
         transport.appendChild(share);
@@ -365,7 +362,7 @@ export class CastAudioPlayerElement extends HTMLElement {
     this.appendChild(transport);
     this.appendChild(status);
     const message = el("p", "cast-player__unavailable");
-    message.textContent = "Audio unavailable.";
+    message.textContent = this.texts.audioUnavailable;
     this.appendChild(message);
   }
 
@@ -380,7 +377,7 @@ export class CastAudioPlayerElement extends HTMLElement {
 
     const titleId = `cast-share-title-${this.playerId || "player"}`;
     const title = el("h2", "cast-share__title", { id: titleId });
-    title.textContent = "Share";
+    title.textContent = this.texts.share;
     dialog.setAttribute("aria-labelledby", titleId);
 
     const startRow = el("div", "cast-share__row");
@@ -388,26 +385,26 @@ export class CastAudioPlayerElement extends HTMLElement {
     const startToggle = el("input", undefined, { type: "checkbox" });
     startToggle.checked = true;
     const toggleText = el("span");
-    toggleText.textContent = " Start at ";
+    toggleText.textContent = ` ${this.texts.startAt} `;
     const timeInput = el("input", "cast-share__time", {
       type: "text",
       inputmode: "numeric",
       pattern: SHARE_TIMECODE_PATTERN,
     });
-    timeInput.setAttribute("aria-label", "Start time (minutes:seconds)");
+    timeInput.setAttribute("aria-label", this.texts.startTime);
     toggleLabel.append(startToggle, toggleText, timeInput);
     startRow.appendChild(toggleLabel);
 
     const urlRow = el("div", "cast-share__row");
     const urlInput = el("input", "cast-share__url", { type: "text", readonly: "" });
-    urlInput.setAttribute("aria-label", "Share URL");
+    urlInput.setAttribute("aria-label", this.texts.shareUrl);
     const copyButton = el("button", "cast-share__copy", { type: "button" });
-    copyButton.textContent = "Copy";
+    copyButton.textContent = this.texts.copy;
     urlRow.append(urlInput, copyButton);
 
     const closeRow = el("div", "cast-share__row");
     const closeButton = el("button", "cast-share__close", { type: "button" });
-    closeButton.textContent = "Close";
+    closeButton.textContent = this.texts.close;
     closeRow.appendChild(closeButton);
 
     const buildUrl = () => {
@@ -415,7 +412,7 @@ export class CastAudioPlayerElement extends HTMLElement {
       base.searchParams.delete("t");
       if (startToggle.checked) {
         const seconds = parseTimecode(timeInput.value);
-        timeInput.setCustomValidity(timeInput.value && seconds == null ? "Enter a valid start time." : "");
+        timeInput.setCustomValidity(timeInput.value && seconds == null ? this.texts.invalidStartTime : "");
         if (seconds != null) {
           base.searchParams.set("t", String(seconds));
         }
@@ -432,8 +429,8 @@ export class CastAudioPlayerElement extends HTMLElement {
       try {
         if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(urlInput.value);
-          copyButton.textContent = "Copied!";
-          window.setTimeout(() => (copyButton.textContent = "Copy"), 1500);
+          copyButton.textContent = this.texts.copied;
+          window.setTimeout(() => (copyButton.textContent = this.texts.copy), 1500);
           return;
         }
       } catch {
@@ -518,9 +515,14 @@ export class CastAudioPlayerElement extends HTMLElement {
     const popoverId = `cast-shortcuts-${this.playerId || "player"}`;
     const popover = el("div", "cast-player__shortcuts-popover", { id: popoverId, popover: "" });
     const heading = el("h2");
-    heading.textContent = "Keyboard shortcuts";
+    heading.textContent = this.texts.keyboardShortcuts;
     const list = el("ul");
-    for (const [keys, description] of SHORTCUTS) {
+    const shortcuts = [
+      [this.texts.playPauseKeys, this.texts.playPause],
+      ["← / →", this.texts.skip],
+      [this.texts.startEndKeys, this.texts.startEnd],
+    ];
+    for (const [keys, description] of shortcuts) {
       const item = el("li");
       const kbd = el("kbd");
       kbd.textContent = keys;
@@ -530,7 +532,7 @@ export class CastAudioPlayerElement extends HTMLElement {
     popover.append(heading, list);
 
     const button = el("button", "cast-player__shortcuts-btn", { type: "button" });
-    button.setAttribute("aria-label", "Keyboard shortcuts");
+    button.setAttribute("aria-label", this.texts.keyboardShortcuts);
     button.setAttribute("popovertarget", popoverId);
     button.innerHTML = KEYBOARD_ICON;
     // The popovertarget attribute toggles natively when the API is available;
@@ -571,7 +573,7 @@ export class CastAudioPlayerElement extends HTMLElement {
     this.on("error", () => {
       this.playbackFailure = true;
       controller.pause();
-      this.setStatus("Playback failed. Try again.");
+      this.setStatus(this.texts.playbackFailed);
     });
     this.on("pause", () => this.onPlayState(false));
     this.on("timeupdate", () => this.onTimeUpdate());
@@ -579,11 +581,11 @@ export class CastAudioPlayerElement extends HTMLElement {
 
     // Buffering state from the media element, kept minimal and layout-stable.
     this.onAudio("waiting", () => {
-      if (!this.playbackFailure) this.setStatus("Loading…");
+      if (!this.playbackFailure) this.setStatus(this.texts.loading);
     });
     this.onAudio("playing", () => {
       this.playbackFailure = false;
-      this.setStatus("Playing");
+      this.setStatus(this.texts.playing);
     });
   }
 
@@ -600,10 +602,10 @@ export class CastAudioPlayerElement extends HTMLElement {
   private onPlayState(playing: boolean): void {
     if (playing) this.playbackFailure = false;
     if (this.playButton) {
-      this.playButton.setAttribute("aria-label", playing ? "Pause" : "Play");
+      this.playButton.setAttribute("aria-label", playing ? this.texts.pause : this.texts.play);
       this.playButton.innerHTML = playing ? PAUSE_ICON : PLAY_ICON;
     }
-    this.setStatus(this.playbackFailure ? "Playback failed. Try again." : playing ? "Playing" : "Paused");
+    this.setStatus(this.playbackFailure ? this.texts.playbackFailed : playing ? this.texts.playing : this.texts.paused);
   }
 
   private onTimeUpdate(): void {
@@ -617,7 +619,7 @@ export class CastAudioPlayerElement extends HTMLElement {
       this.range.value = String(Math.floor(t));
     }
     if (this.range) {
-      this.range.setAttribute("aria-valuetext", typeof duration === "number" ? this.valueText(t, duration) : spokenTime(t));
+      this.range.setAttribute("aria-valuetext", typeof duration === "number" ? this.valueText(t, duration) : spokenTime(t, this.texts));
       this.updateProgressFill(t, duration);
     }
     if (this.output) {
@@ -660,9 +662,12 @@ export class CastAudioPlayerElement extends HTMLElement {
 
   private valueText(currentTime: number, duration: number | null): string {
     if (typeof duration !== "number") {
-      return spokenTime(currentTime);
+      return spokenTime(currentTime, this.texts);
     }
-    return `${spokenTime(currentTime)} of ${spokenTime(duration)}`;
+    return fill(this.texts.timeOfDuration, {
+      time: spokenTime(currentTime, this.texts),
+      duration: spokenTime(duration, this.texts),
+    });
   }
 
   private setStatus(text: string): void {

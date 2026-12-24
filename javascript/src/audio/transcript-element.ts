@@ -6,6 +6,7 @@
 
 import { AudioController } from "./audio-controller";
 import { formatTime } from "./format";
+import { ENGLISH_TEXTS, fill } from "./texts";
 import type { Cue } from "./types";
 import { CastPlayerView } from "./view-base";
 
@@ -62,6 +63,7 @@ export class CastTranscriptElement extends CastPlayerView {
   // True while the search query is non-empty: follow-along scrolling is
   // suspended so cuechange never scrolls away from the match being read.
   private searchSuspended = false;
+  private texts = ENGLISH_TEXTS;
 
   protected onController(controller: AudioController): void {
     this.section?.remove();
@@ -84,6 +86,7 @@ export class CastTranscriptElement extends CastPlayerView {
     this.matchCursor = -1;
     this.activeMatch = undefined;
     this.searchSuspended = false;
+    this.texts = controller.texts;
 
     if (!controller.hasTranscript) {
       return; // no transcript at all -> render nothing
@@ -124,7 +127,7 @@ export class CastTranscriptElement extends CastPlayerView {
   private build(): void {
     const section = document.createElement("section");
     section.className = "cast-transcript cast-panel";
-    section.setAttribute("aria-label", "Transcript");
+    section.setAttribute("aria-label", this.texts.transcript);
     if (this.open) {
       section.classList.add("is-open");
     }
@@ -138,7 +141,7 @@ export class CastTranscriptElement extends CastPlayerView {
     toggle.setAttribute("aria-expanded", this.open ? "true" : "false");
     toggle.innerHTML = CHEVRON;
     const label = document.createElement("span");
-    label.textContent = "Transcript";
+    label.textContent = this.texts.transcript;
     // The line count lives inside the open panel (the tools row), not on the
     // toggle — so the collapsed pill keeps a constant width.
     toggle.append(label);
@@ -192,8 +195,8 @@ export class CastTranscriptElement extends CastPlayerView {
     const search = document.createElement("input");
     search.type = "search";
     search.className = "cast-transcript__search-input";
-    search.setAttribute("aria-label", "Search transcript");
-    search.placeholder = "Search…";
+    search.setAttribute("aria-label", this.texts.searchTranscript);
+    search.placeholder = this.texts.search;
     search.addEventListener("input", () => this.runSearch(search.value));
     // Escape clears the query (deterministically across engines — the native
     // type=search behavior varies) and resumes follow; focus stays in the input.
@@ -211,14 +214,14 @@ export class CastTranscriptElement extends CastPlayerView {
     prev.type = "button";
     prev.className = "cast-transcript__nav";
     prev.textContent = "‹";
-    prev.setAttribute("aria-label", "Previous match");
+    prev.setAttribute("aria-label", this.texts.previousMatch);
     prev.addEventListener("click", () => this.gotoMatch(-1));
 
     const next = document.createElement("button");
     next.type = "button";
     next.className = "cast-transcript__nav";
     next.textContent = "›";
-    next.setAttribute("aria-label", "Next match");
+    next.setAttribute("aria-label", this.texts.nextMatch);
     next.addEventListener("click", () => this.gotoMatch(1));
 
     const status = document.createElement("span");
@@ -230,7 +233,7 @@ export class CastTranscriptElement extends CastPlayerView {
     const follow = document.createElement("button");
     follow.type = "button";
     follow.className = "cast-transcript__follow";
-    follow.textContent = "Follow";
+    follow.textContent = this.texts.follow;
     follow.setAttribute("aria-pressed", this.follow ? "true" : "false");
     follow.addEventListener("click", () => this.toggleFollow());
     this.followButton = follow;
@@ -243,8 +246,8 @@ export class CastTranscriptElement extends CastPlayerView {
     tab.type = "button";
     tab.className = "cast-transcript__iconpref cast-transcript__tabpref";
     tab.innerHTML = KEYBOARD_ICON;
-    tab.title = "Make transcript lines keyboard-focusable with Tab";
-    tab.setAttribute("aria-label", "Keyboard-navigable cues");
+    tab.title = this.texts.keyboardLinesHint;
+    tab.setAttribute("aria-label", this.texts.keyboardLines);
     tab.setAttribute("aria-pressed", this.tabbable ? "true" : "false");
     tab.addEventListener("click", () => {
       this.tabbable = !this.tabbable;
@@ -273,13 +276,13 @@ export class CastTranscriptElement extends CastPlayerView {
     const spinner = document.createElement("span");
     spinner.className = "cast-transcript__spinner";
     spinner.setAttribute("aria-hidden", "true");
-    loading.append(spinner, document.createTextNode("Loading transcript…"));
+    loading.append(spinner, document.createTextNode(this.texts.loadingTranscript));
     this.list.appendChild(loading);
     this.loadingEl = loading;
   }
 
   private onTranscriptError(): void {
-    this.showStatusMessage("Transcript unavailable.");
+    this.showStatusMessage(this.texts.transcriptUnavailable);
   }
 
   // Replace the panel content with a status line (load failure, or a transcript
@@ -363,7 +366,7 @@ export class CastTranscriptElement extends CastPlayerView {
     this.scrollRegion?.removeAttribute("aria-busy");
     this.cueButtons = [];
     if (this.countLabel) {
-      this.countLabel.textContent = cues.length ? `${cues.length} lines` : "";
+      this.countLabel.textContent = cues.length ? fill(this.texts.lineCount, { count: cues.length }) : "";
     }
     if (cues.length === 0) {
       // A transcript URL was advertised but the lazy fetch resolved to zero
@@ -372,7 +375,7 @@ export class CastTranscriptElement extends CastPlayerView {
       this.activeIndex = -1;
       this.matchIndices = [];
       this.matchCursor = -1;
-      this.showStatusMessage("No transcript available for this episode.");
+      this.showStatusMessage(this.texts.noTranscript);
       return;
     }
     if (this.toolsEl) {
@@ -586,7 +589,7 @@ export class CastTranscriptElement extends CastPlayerView {
       return;
     }
     const count = this.matchIndices.length;
-    this.searchStatus.textContent = count === 1 ? "1 match" : `${count} matches`;
+    this.searchStatus.textContent = count === 1 ? this.texts.oneMatch : fill(this.texts.matches, { count });
   }
 
   private gotoMatch(direction: 1 | -1, focus = true): void {

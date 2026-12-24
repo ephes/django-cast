@@ -184,6 +184,34 @@ must revalidate it. After checking access and generating the sanitized cues,
 the cached response after at most that short window. Restricted or preview
 responses remain private and uncacheable.
 
+.. _audio_player_language:
+
+Language
+--------
+
+The buttons, panels, messages and screen reader texts of the player follow the active
+language of the page. English is built into the script. In any other language,
+``{% cast_custom_player %}`` hands the translations from django-cast's catalog over in the
+``data-texts`` attribute of ``<cast-audio-player>``; the transcript and chapter panels take
+them from their player. German is included. For a language without translations, Django
+falls back to those of ``LANGUAGE_CODE``, as in the templates, and then to English.
+
+A theme that creates the ``<cast-audio-player>`` element itself passes the attribute on:
+
+.. code-block:: django
+
+    {% load cast_audio_player %}
+    {% cast_player_texts as player_texts %}
+    <cast-audio-player ...{% if player_texts %} data-texts="{{ player_texts }}"{% endif %}>
+
+The messages have the context ``audio player``, so a catalog of your site (``LOCALE_PATHS``)
+replaces one with ``msgctxt "audio player"``.
+
+The Podlove Web Player brings its own translations, German included, and always uses the
+language of the browser; version 5.13 ignores ``runtime.language`` in its configuration. The
+load button and the error messages of django-cast's ``<podlove-player>`` element follow the
+page; their tag is ``{% cast_podlove_loader_texts %}``.
+
 Theming tokens
 --------------
 

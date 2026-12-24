@@ -7,6 +7,7 @@ from django.utils.html import json_script
 
 from .. import appsettings
 from ..player import build_player_payload
+from ..player_texts import CUSTOM_PLAYER_TEXTS, PODLOVE_LOADER_TEXTS, translated_texts_json
 
 register = template.Library()
 
@@ -15,6 +16,24 @@ register = template.Library()
 def cast_audio_player_mode() -> str:
     """Return the configured audio player mode (``"podlove"`` or ``"custom"``)."""
     return appsettings.CAST_AUDIO_PLAYER
+
+
+@register.simple_tag
+def cast_player_texts() -> str:
+    """Return the texts of the custom player for ``data-texts``, or ``""`` on an English page.
+
+    For themes that create the ``<cast-audio-player>`` element themselves::
+
+        {% cast_player_texts as player_texts %}
+        <cast-audio-player ...{% if player_texts %} data-texts="{{ player_texts }}"{% endif %}>
+    """
+    return translated_texts_json(CUSTOM_PLAYER_TEXTS)
+
+
+@register.simple_tag
+def cast_podlove_loader_texts() -> str:
+    """Return the texts of the ``<podlove-player>`` element for ``data-texts``, or ``""`` on an English page."""
+    return translated_texts_json(PODLOVE_LOADER_TEXTS)
 
 
 @register.inclusion_tag("cast/audio/_custom_player.html", takes_context=True)
@@ -39,6 +58,7 @@ def cast_custom_player(context: dict[str, Any], audio: Any, post: Any, transport
         "player_script": json_script(payload, payload_id),
         "player_id": player_id,
         "payload_id": payload_id,
+        "player_texts": cast_player_texts(),
         "transport_share": transport_share,
         "compact_on_phones": appsettings.CAST_AUDIO_PLAYER_COMPACT_ON_PHONES,
     }

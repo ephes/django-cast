@@ -4,6 +4,7 @@
 
 import { AudioController } from "./audio-controller";
 import { formatTime } from "./format";
+import { fill } from "./texts";
 import { CastPlayerView } from "./view-base";
 
 const CHEVRON =
@@ -66,7 +67,7 @@ export class CastChaptersElement extends CastPlayerView {
     const open = false;
     const section = document.createElement("section");
     section.className = "cast-chapters cast-panel";
-    section.setAttribute("aria-label", "Chapters");
+    section.setAttribute("aria-label", controller.texts.chapters);
 
     const header = document.createElement("div");
     header.className = "cast-panel__header";
@@ -76,7 +77,7 @@ export class CastChaptersElement extends CastPlayerView {
     toggle.setAttribute("aria-expanded", "false");
     toggle.innerHTML = CHEVRON;
     const label = document.createElement("span");
-    label.textContent = "Chapters";
+    label.textContent = controller.texts.chapters;
     // Count lives inside the panel body (constant-width collapsed toggle).
     toggle.append(label);
     header.appendChild(toggle);
@@ -85,7 +86,7 @@ export class CastChaptersElement extends CastPlayerView {
     body.className = "cast-panel__body";
     const count = document.createElement("p");
     count.className = "cast-panel__count cast-chapters__count";
-    count.textContent = `${controller.getChapters().length} chapters`;
+    count.textContent = fill(controller.texts.chapterCount, { count: controller.getChapters().length });
     const scroll = document.createElement("div");
     scroll.className = "cast-panel__scroll";
     const list = document.createElement("ol");

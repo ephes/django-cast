@@ -4,6 +4,7 @@
 // EventTarget so the same pub/sub is reused unchanged by a future persistent
 // player.
 
+import { ENGLISH_TEXTS, type PlayerTexts } from "./texts";
 import { isFallbackTranscript, isInlineTranscript } from "./types";
 import type { Chapter, Cue, PlayerPayload } from "./types";
 
@@ -18,6 +19,7 @@ function isFiniteNumber(value: number | null | undefined): value is number {
 export class AudioController extends EventTarget {
   readonly audio: HTMLAudioElement;
   readonly payload: PlayerPayload;
+  readonly texts: PlayerTexts; // also read by the transcript and chapter panels
   private cues: Cue[];
   private readonly chapters: Chapter[];
   private cueIndex = -1;
@@ -34,10 +36,11 @@ export class AudioController extends EventTarget {
   private loaded: boolean;
   private readonly boundListeners: Array<[string, EventListener]>;
 
-  constructor(audio: HTMLAudioElement, payload: PlayerPayload) {
+  constructor(audio: HTMLAudioElement, payload: PlayerPayload, texts: PlayerTexts = ENGLISH_TEXTS) {
     super();
     this.audio = audio;
     this.payload = payload;
+    this.texts = texts;
     // Inline `{cues}` is only ever supplied by the endpoint hydration or tests;
     // the rendered page supplies `{url}` (lazy) or `null` (no transcript).
     this.cues = isInlineTranscript(payload.transcript) ? payload.transcript.cues.slice() : [];

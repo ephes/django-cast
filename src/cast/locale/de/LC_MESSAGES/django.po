@@ -2592,6 +2592,288 @@ msgstr ""
 "Nach %(count)d fehlgeschlagenen Mails in Folge angehalten. Letzter Fehler: "
 "%(error)s"
 
+#: player_texts.py
+msgctxt "audio player"
+msgid "Audio player"
+msgstr "Audio-Player"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Play"
+msgstr "Abspielen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Pause"
+msgstr "Pausieren"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Seek"
+msgstr "Wiedergabeposition"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "duration unknown"
+msgstr "Dauer unbekannt"
+
+#: player_texts.py
+#, python-format
+msgctxt "audio player"
+msgid "%(time)s of %(duration)s"
+msgstr "%(time)s von %(duration)s"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "1 hour"
+msgstr "1 Stunde"
+
+#: player_texts.py
+#, python-format
+msgctxt "audio player"
+msgid "%(count)s hours"
+msgstr "%(count)s Stunden"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "1 minute"
+msgstr "1 Minute"
+
+#: player_texts.py
+#, python-format
+msgctxt "audio player"
+msgid "%(count)s minutes"
+msgstr "%(count)s Minuten"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "1 second"
+msgstr "1 Sekunde"
+
+#: player_texts.py
+#, python-format
+msgctxt "audio player"
+msgid "%(count)s seconds"
+msgstr "%(count)s Sekunden"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Loading…"
+msgstr "Wird geladen …"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Playing"
+msgstr "Wird abgespielt"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Paused"
+msgstr "Pausiert"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Playback failed. Try again."
+msgstr "Wiedergabe fehlgeschlagen. Versuche es noch einmal."
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Audio unavailable."
+msgstr "Audio nicht verfügbar."
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Share with current time"
+msgstr "Mit aktueller Position teilen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Share"
+msgstr "Teilen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Start at"
+msgstr "Beginnen bei"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Start time (minutes:seconds)"
+msgstr "Startzeit (Minuten:Sekunden)"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Enter a valid start time."
+msgstr "Gib eine gültige Startzeit ein."
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Share URL"
+msgstr "Link zum Teilen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Copy"
+msgstr "Kopieren"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Copied!"
+msgstr "Kopiert!"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Close"
+msgstr "Schließen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Keyboard shortcuts"
+msgstr "Tastenkürzel"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Space / K"
+msgstr "Leertaste / K"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "play / pause"
+msgstr "abspielen / pausieren"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "skip 5 seconds"
+msgstr "5 Sekunden springen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Home / End"
+msgstr "Pos1 / Ende"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "start / end"
+msgstr "Anfang / Ende"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Chapters"
+msgstr "Kapitel"
+
+#: player_texts.py
+#, python-format
+msgctxt "audio player"
+msgid "%(count)s chapters"
+msgstr "%(count)s Kapitel"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Transcript"
+msgstr "Transkript"
+
+#: player_texts.py
+#, python-format
+msgctxt "audio player"
+msgid "%(count)s lines"
+msgstr "%(count)s Zeilen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Search transcript"
+msgstr "Transkript durchsuchen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Search…"
+msgstr "Suchen …"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Previous match"
+msgstr "Vorheriger Treffer"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Next match"
+msgstr "Nächster Treffer"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "1 match"
+msgstr "1 Treffer"
+
+#: player_texts.py
+#, python-format
+msgctxt "audio player"
+msgid "%(count)s matches"
+msgstr "%(count)s Treffer"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Follow"
+msgstr "Text folgen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Keyboard-navigable cues"
+msgstr "Zeilen per Tastatur ansteuern"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Make transcript lines keyboard-focusable with Tab"
+msgstr "Zeilen des Transkripts mit der Tabulatortaste erreichbar machen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Loading transcript…"
+msgstr "Transkript wird geladen …"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Transcript unavailable."
+msgstr "Transkript nicht verfügbar."
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "No transcript available for this episode."
+msgstr "Für diese Folge gibt es kein Transkript."
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Load player"
+msgstr "Player laden"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Load audio player"
+msgstr "Audio-Player laden"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Loading player..."
+msgstr "Player wird geladen …"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Try again"
+msgstr "Erneut versuchen"
+
+#: player_texts.py
+msgctxt "audio player"
+msgid "Unable to load the audio player. Please try again."
+msgstr ""
+"Der Audio-Player konnte nicht geladen werden. Bitte versuche es noch einmal."
+
+#: player_texts.py
+msgctxt "audio player"
+msgid ""
+"Unable to load the audio player because no Podlove embed script is "
+"configured."
+msgstr ""
+"Der Audio-Player konnte nicht geladen werden, weil kein Podlove-Skript "
+"eingestellt ist."
+
 #: podcast_form.py
 msgid "The square image that podcast apps show for your podcast."
 msgstr "Das quadratische Bild, das Podcast-Apps für deinen Podcast zeigen."

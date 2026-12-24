@@ -74,7 +74,8 @@ The element is rendered by the shared template
      data-variant="xl"
      data-url="{% url 'cast:api:audio_podlove_detail' pk=value.pk post_id=page.pk %}"
      data-embed="{% static 'cast/js/web-player/embed.5.js' %}"
-     data-config="{% url 'cast:api:player_config' %}"
+     data-config="{% url 'cast:api:player_config' %}"{% cast_podlove_loader_texts as loader_texts %}{% if loader_texts %}
+     data-texts="{{ loader_texts }}"{% endif %}
      {% if podlove_load_mode == "facade" %}
        data-load-mode="facade"
      {% elif podlove_load_mode == "click" %}
@@ -111,6 +112,11 @@ Data Attributes
 
 ``data-template``
     Optional Podlove template name passed through to the player initialization.
+
+``data-texts``
+    Translations of the load button and the error messages as JSON, from
+    ``{% cast_podlove_loader_texts %}`` (``{% load cast_audio_player %}``); left out
+    on English pages (:ref:`audio_player_language`).
 
 ``data-load-mode``
     Controls how the player is initialized. Two values are supported:
