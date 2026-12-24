@@ -273,6 +273,40 @@ without repeated object members, and at most 10 MiB even when
 reader refuses all of these. Such uploads get a field error instead of being
 saved.
 
+.. _foreign_transcripts:
+
+Transcripts From Other Hosts
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Feeds link to transcripts as WebVTT, SubRip (SRT) or PodcastIndex JSON. For an
+import, ``cast.transcripts.interchange`` reads any of them and writes all three
+files with the same passages::
+
+    from uuid import uuid4
+
+    from cast.transcripts.interchange import read_transcript, write_artifacts
+    from django.core.files.base import ContentFile
+
+    passages = read_transcript(content)  # bytes; the content decides on the format
+    for name, data in write_artifacts(passages).items():  # podlove, vtt and dote
+        suffix = "vtt" if name == "vtt" else "json"
+        file_name = f"{uuid4()}.{suffix}"  # some storages overwrite a file with the same name
+        getattr(transcript, name).save(file_name, ContentFile(data), save=False)
+    transcript.save(sync_speaker_mappings=True)
+
+Only times, speaker names and text are kept, not the markup of WebVTT and SubRip
+cues; the text of PodcastIndex JSON is plain text already. A name that is repeated in
+the text (``<v Anna>Anna: Hello``) and ``Speaker 1:`` become the speaker only.
+PodcastIndex JSON with a segment for every word becomes sentences. Passages that
+start at the same time get starts one millisecond apart, because editors find a
+passage by its start. A
+file without times, such as HTML or plain text, raises ``TranscriptArtifactError``,
+as does one of more than 10 MiB. Prefer WebVTT if a feed offers several formats:
+it usually has whole sentences and the speakers.
+
+Speaker names are public only if they belong to a contributor of the episode or an
+editor approved them, as described below.
+
 Transcript admin permissions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

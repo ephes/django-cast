@@ -143,7 +143,7 @@ cyclic dependencies.
   Format handling is split into layers by what each may import:
 
   - Pure, Django-free format modules (``parsing``, ``webvtt``, ``podlove``,
-    ``dote``, ``known_speakers``) import neither Django nor ``cast.models``.
+    ``dote``, ``interchange``, ``known_speakers``) import neither Django nor ``cast.models``.
   - ``services.py`` holds model-facing orchestration but performs **no runtime**
     ``cast.models`` import (type hints are ``TYPE_CHECKING``-only, and it works
     through related managers), so ``models/transcript.py`` → ``services`` stays

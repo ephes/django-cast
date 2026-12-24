@@ -121,6 +121,10 @@ Features
   Copying a post or an episode in Wagtail now gives the copy a UUID of its own, so
   that feed readers list it as a new item. Before, both had the same GUID.
 
+- ``cast.transcripts.interchange`` turns the transcript file of another host
+  (WebVTT, SubRip or PodcastIndex JSON) into the Podlove, WebVTT and DOTe files of
+  a ``Transcript`` (:ref:`foreign_transcripts`).
+
 - Podcast feeds offer transparent artwork to apps that show it on their own
   light or dark background. If the uploaded iTunes artwork is a square WebP, PNG
   or AVIF (at most 3000 pixels per side and 5 MiB) with transparent areas, RSS
