@@ -10,7 +10,7 @@ from django.template import Context, Template
 from django.template.loader import render_to_string
 from django.utils import translation
 
-from cast.player_texts import CUSTOM_PLAYER_TEXTS, PODLOVE_LOADER_TEXTS
+from cast.player_texts import CUSTOM_PLAYER_TEXTS, PODLOVE_LOADER_TEXTS, translated_texts_json
 
 SCRIPTS = Path(__file__).parents[1] / "javascript" / "src" / "audio"
 
@@ -22,8 +22,7 @@ def test_scripts_and_catalog_have_the_same_english_texts(script, texts):
     source = (SCRIPTS / script).read_text(encoding="utf-8")
     block = source.split("const ENGLISH_TEXTS = {\n", 1)[1].split("\n};", 1)[0]
     in_script = dict(re.findall(r'^  (\w+): "(.*)",$', block, re.MULTILINE))
-    with translation.override("en"):
-        assert in_script == {key: str(text) for key, text in texts.items()}
+    assert in_script == texts
 
 
 def texts_of(html: str) -> dict[str, str] | None:
@@ -61,3 +60,12 @@ def test_podlove_player_gets_the_texts_of_the_page_language(episode):
     assert texts is not None
     assert texts["load"] == "Player laden"
     assert texts.keys() == PODLOVE_LOADER_TEXTS.keys()
+
+
+def test_reading_the_texts_does_not_activate_a_language(settings):
+    """Without ``LocaleMiddleware`` a page shows ``LANGUAGE_CODE`` as it is written."""
+    settings.LANGUAGE_CODE = "de-DE"
+    translation.deactivate()
+
+    assert json.loads(translated_texts_json(CUSTOM_PLAYER_TEXTS))["chapters"] == "Kapitel"
+    assert translation.get_language() == "de-DE"

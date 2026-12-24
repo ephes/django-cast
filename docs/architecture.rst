@@ -430,6 +430,7 @@ Code Organization
     ├── feeds.py                    # RSS/podcast feeds
     ├── follow_links.py             # Subscription link data
     ├── player.py                   # Custom audio player payload
+    ├── player_texts.py             # Translated texts of the audio players
     ├── podlove.py                  # Podlove Web Player config
     ├── api/                        # REST API (including editor/)
     ├── views/                      # Django views

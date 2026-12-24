@@ -13,75 +13,84 @@ import json
 from collections.abc import Mapping
 
 from django.utils import translation
-from django.utils.functional import Promise
-from django.utils.translation import pgettext_lazy
+
+CONTEXT = "audio player"
+
+
+def pgettext(context: str, message: str) -> str:
+    """Mark a message for the catalog and return the English text unchanged."""
+    return message
+
 
 CUSTOM_PLAYER_TEXTS = {
-    "audioPlayer": pgettext_lazy("audio player", "Audio player"),
-    "play": pgettext_lazy("audio player", "Play"),
-    "pause": pgettext_lazy("audio player", "Pause"),
-    "seek": pgettext_lazy("audio player", "Seek"),
-    "durationUnknown": pgettext_lazy("audio player", "duration unknown"),
-    "timeOfDuration": pgettext_lazy("audio player", "%(time)s of %(duration)s"),
-    "oneHour": pgettext_lazy("audio player", "1 hour"),
-    "hours": pgettext_lazy("audio player", "%(count)s hours"),
-    "oneMinute": pgettext_lazy("audio player", "1 minute"),
-    "minutes": pgettext_lazy("audio player", "%(count)s minutes"),
-    "oneSecond": pgettext_lazy("audio player", "1 second"),
-    "seconds": pgettext_lazy("audio player", "%(count)s seconds"),
-    "loading": pgettext_lazy("audio player", "Loading…"),
-    "playing": pgettext_lazy("audio player", "Playing"),
-    "paused": pgettext_lazy("audio player", "Paused"),
-    "playbackFailed": pgettext_lazy("audio player", "Playback failed. Try again."),
-    "audioUnavailable": pgettext_lazy("audio player", "Audio unavailable."),
-    "shareWithTime": pgettext_lazy("audio player", "Share with current time"),
-    "share": pgettext_lazy("audio player", "Share"),
-    "startAt": pgettext_lazy("audio player", "Start at"),
-    "startTime": pgettext_lazy("audio player", "Start time (minutes:seconds)"),
-    "invalidStartTime": pgettext_lazy("audio player", "Enter a valid start time."),
-    "shareUrl": pgettext_lazy("audio player", "Share URL"),
-    "copy": pgettext_lazy("audio player", "Copy"),
-    "copied": pgettext_lazy("audio player", "Copied!"),
-    "close": pgettext_lazy("audio player", "Close"),
-    "keyboardShortcuts": pgettext_lazy("audio player", "Keyboard shortcuts"),
-    "playPauseKeys": pgettext_lazy("audio player", "Space / K"),
-    "playPause": pgettext_lazy("audio player", "play / pause"),
-    "skip": pgettext_lazy("audio player", "skip 5 seconds"),
-    "startEndKeys": pgettext_lazy("audio player", "Home / End"),
-    "startEnd": pgettext_lazy("audio player", "start / end"),
-    "chapters": pgettext_lazy("audio player", "Chapters"),
-    "chapterCount": pgettext_lazy("audio player", "%(count)s chapters"),
-    "transcript": pgettext_lazy("audio player", "Transcript"),
-    "lineCount": pgettext_lazy("audio player", "%(count)s lines"),
-    "searchTranscript": pgettext_lazy("audio player", "Search transcript"),
-    "search": pgettext_lazy("audio player", "Search…"),
-    "previousMatch": pgettext_lazy("audio player", "Previous match"),
-    "nextMatch": pgettext_lazy("audio player", "Next match"),
-    "oneMatch": pgettext_lazy("audio player", "1 match"),
-    "matches": pgettext_lazy("audio player", "%(count)s matches"),
-    "follow": pgettext_lazy("audio player", "Follow"),
-    "keyboardLines": pgettext_lazy("audio player", "Keyboard-navigable cues"),
-    "keyboardLinesHint": pgettext_lazy("audio player", "Make transcript lines keyboard-focusable with Tab"),
-    "loadingTranscript": pgettext_lazy("audio player", "Loading transcript…"),
-    "transcriptUnavailable": pgettext_lazy("audio player", "Transcript unavailable."),
-    "noTranscript": pgettext_lazy("audio player", "No transcript available for this episode."),
+    "audioPlayer": pgettext("audio player", "Audio player"),
+    "play": pgettext("audio player", "Play"),
+    "pause": pgettext("audio player", "Pause"),
+    "seek": pgettext("audio player", "Seek"),
+    "durationUnknown": pgettext("audio player", "duration unknown"),
+    "timeOfDuration": pgettext("audio player", "%(time)s of %(duration)s"),
+    "oneHour": pgettext("audio player", "1 hour"),
+    "hours": pgettext("audio player", "%(count)s hours"),
+    "oneMinute": pgettext("audio player", "1 minute"),
+    "minutes": pgettext("audio player", "%(count)s minutes"),
+    "oneSecond": pgettext("audio player", "1 second"),
+    "seconds": pgettext("audio player", "%(count)s seconds"),
+    "loading": pgettext("audio player", "Loading…"),
+    "playing": pgettext("audio player", "Playing"),
+    "paused": pgettext("audio player", "Paused"),
+    "playbackFailed": pgettext("audio player", "Playback failed. Try again."),
+    "audioUnavailable": pgettext("audio player", "Audio unavailable."),
+    "shareWithTime": pgettext("audio player", "Share with current time"),
+    "share": pgettext("audio player", "Share"),
+    "startAt": pgettext("audio player", "Start at"),
+    "startTime": pgettext("audio player", "Start time (minutes:seconds)"),
+    "invalidStartTime": pgettext("audio player", "Enter a valid start time."),
+    "shareUrl": pgettext("audio player", "Share URL"),
+    "copy": pgettext("audio player", "Copy"),
+    "copied": pgettext("audio player", "Copied!"),
+    "close": pgettext("audio player", "Close"),
+    "keyboardShortcuts": pgettext("audio player", "Keyboard shortcuts"),
+    "playPauseKeys": pgettext("audio player", "Space / K"),
+    "playPause": pgettext("audio player", "play / pause"),
+    "skip": pgettext("audio player", "skip 5 seconds"),
+    "startEndKeys": pgettext("audio player", "Home / End"),
+    "startEnd": pgettext("audio player", "start / end"),
+    "chapters": pgettext("audio player", "Chapters"),
+    "chapterCount": pgettext("audio player", "%(count)s chapters"),
+    "transcript": pgettext("audio player", "Transcript"),
+    "lineCount": pgettext("audio player", "%(count)s lines"),
+    "searchTranscript": pgettext("audio player", "Search transcript"),
+    "search": pgettext("audio player", "Search…"),
+    "previousMatch": pgettext("audio player", "Previous match"),
+    "nextMatch": pgettext("audio player", "Next match"),
+    "oneMatch": pgettext("audio player", "1 match"),
+    "matches": pgettext("audio player", "%(count)s matches"),
+    "follow": pgettext("audio player", "Follow"),
+    "keyboardLines": pgettext("audio player", "Keyboard-navigable cues"),
+    "keyboardLinesHint": pgettext("audio player", "Make transcript lines keyboard-focusable with Tab"),
+    "loadingTranscript": pgettext("audio player", "Loading transcript…"),
+    "transcriptUnavailable": pgettext("audio player", "Transcript unavailable."),
+    "noTranscript": pgettext("audio player", "No transcript available for this episode."),
 }
 
 PODLOVE_LOADER_TEXTS = {
-    "load": pgettext_lazy("audio player", "Load player"),
-    "loadLabel": pgettext_lazy("audio player", "Load audio player"),
-    "loading": pgettext_lazy("audio player", "Loading player..."),
-    "retry": pgettext_lazy("audio player", "Try again"),
-    "loadError": pgettext_lazy("audio player", "Unable to load the audio player. Please try again."),
-    "missingEmbed": pgettext_lazy(
+    "load": pgettext("audio player", "Load player"),
+    "loadLabel": pgettext("audio player", "Load audio player"),
+    "loading": pgettext("audio player", "Loading player..."),
+    "retry": pgettext("audio player", "Try again"),
+    "loadError": pgettext("audio player", "Unable to load the audio player. Please try again."),
+    "missingEmbed": pgettext(
         "audio player", "Unable to load the audio player because no Podlove embed script is configured."
     ),
 }
 
 
-def translated_texts_json(texts: Mapping[str, Promise]) -> str:
-    """Return the texts that differ from English in the active language as JSON, or ``""``."""
-    with translation.override(None):
-        english = {key: str(text) for key, text in texts.items()}
-    translated = {key: str(text) for key, text in texts.items() if str(text) != english[key]}
+def translated_texts_json(texts: Mapping[str, str]) -> str:
+    """Return the texts that differ from English in the active language as JSON, or ``""``.
+
+    This only looks texts up. Activating a language here, even for a moment, would
+    leave it active for the rest of the thread on sites without ``LocaleMiddleware``.
+    """
+    translations = {key: translation.pgettext(CONTEXT, english) for key, english in texts.items()}
+    translated = {key: text for key, text in translations.items() if text != texts[key]}
     return json.dumps(translated, ensure_ascii=False, separators=(",", ":")) if translated else ""
