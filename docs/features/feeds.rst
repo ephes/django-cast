@@ -351,13 +351,16 @@ Feeds use the FeedContext pattern for optimized generation:
         request=request, blog=podcast, post_queryset=feed_posts(podcast, is_podcast=True)
     )
 
-Performance Features
---------------------
+Performance
+-----------
 
-- **Feed Caching**: Generated XML cached to reduce server load
-- **Prefetch Optimization**: Single query retrieves all feed data
-- **Lazy Loading**: Large content fields loaded on-demand
-- **Conditional GET**: Support for If-Modified-Since headers
+Building a feed takes far longer than rendering a page, because it holds every episode, or every post
+up to ``CAST_BLOG_FEED_ITEM_LIMIT``. Once audio sizes and image renditions are stored, the number of
+database queries stays the same however many entries there are; only embedded content, such as a
+video from another site, adds one query each. A finished feed is
+cached for five minutes (`Cache Duration`_), and clients that send its ``ETag`` get a short
+answer without the content (`Conditional Requests`_). :ref:`performance_overview` has
+measurements.
 
 Host and Site Configuration
 ---------------------------
@@ -482,7 +485,7 @@ Best Practices
 2. **Set Appropriate Descriptions**: Descriptions appear in feed readers
 3. **Configure Author Information**: Improves attribution and discoverability
 4. **Optimize Images**: Use appropriate resolutions for podcast artwork
-5. **Enable Caching**: Reduces server load for popular feeds
+5. **Share the Cache**: Finished feeds are cached for five minutes; use a backend that all processes share
 6. **Monitor Feed Validation**: Ensure feeds validate against standards
 
 Feed Validation

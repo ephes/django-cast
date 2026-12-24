@@ -322,6 +322,12 @@ Fixes
   was and is public right away. To publish later, set a schedule in Wagtail and run
   ``publish_scheduled`` regularly (:ref:`scheduling_posts`). The editor says so at the
   field.
+- The performance page of the documentation has measurements instead of general advice: what
+  pages cost, and what database settings, a page cache and shared memory change
+  (:doc:`/features/performance`). It no longer shows indexes and admin actions that
+  django-cast does not have. The deployment documentation is new on worker processes and their
+  memory and on PostgreSQL (:doc:`/operations/deployment`), the settings reference on
+  timeouts for S3.
 
 - A ``HomePage`` with an image or a gallery in its body no longer answers with a
   server error, neither on the site nor in the editor's preview, and a home page

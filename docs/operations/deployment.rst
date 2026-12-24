@@ -47,6 +47,80 @@ A typical production setup uses Gunicorn behind a reverse proxy:
 
 Manage the process with systemd for automatic restarts and logging.
 
+.. _deployment_processes:
+
+Processes and Memory
+--------------------
+
+Run plain worker processes, Gunicorn's default, instead of threads. One to two processes for each
+CPU core are enough as long as pages only compute. If they often wait for an object store or a mail
+server, up to four per core keep the site responsive. Plan about 160 MB for each process, and up to
+200 MB if the site has many other apps (:ref:`performance_overview` has measurements).
+
+Normally every process loads the whole site for itself. If the parent process loads it once and the
+workers are forked from it, they share a part of that memory: four processes need 484 instead of 650
+MB. ``--preload`` alone is not enough (667 MB), because Django builds URL patterns, templates and
+much else with the first request. So call one page of each kind before the workers start. It pays
+off from two processes on; with a single one, the parent only takes extra memory. Save this as
+``gunicorn.conf.py`` in the directory that Gunicorn starts in:
+
+.. code-block:: python
+
+    import gc
+    from wsgiref.util import setup_testing_defaults
+
+    HOST = "your-domain.com"
+    # One address for each kind of page.
+    WARM_UP = ["/blog/", "/blog/some-post/", "/show/", "/show/some-episode/", "/cast/show/feed/podcast/mp3/rss.xml"]
+
+    preload_app = True
+    gc.disable()  # until a worker starts, see post_fork
+
+
+    def when_ready(server):
+        """Runs in the parent process, before the first worker starts."""
+        from django.db import connections
+
+        app = server.app.wsgi()
+        for path in WARM_UP * 2:  # the second round runs what the first one has built
+            environ = {"PATH_INFO": path, "HTTP_HOST": HOST, "REMOTE_ADDR": "127.0.0.1"}
+            environ |= {"HTTP_X_FORWARDED_PROTO": "https", "wsgi.url_scheme": "https"}
+            setup_testing_defaults(environ)
+            response = app(environ, lambda status, headers, exc_info=None: None)
+            for _ in response:
+                pass
+            response.close()
+        connections.close_all()  # two processes must never share a connection
+        gc.collect()
+        gc.freeze()  # keeps the garbage collector of the workers away from the shared memory
+
+
+    def post_fork(server, worker):
+        gc.enable()
+
+- Restart the service after a deployment. A reload (``HUP``) keeps the code that the parent
+  process has loaded.
+- Workers must not inherit anything that only one process can use. The example closes the
+  database connections. Do the same with other connections that a page opens, and start no
+  threads while the site loads: they do not exist in the workers.
+- Do not combine it with the connection pool of Django (``"pool"`` in ``OPTIONS``). Its connections
+  and threads do not survive the fork, and a pool is of no use anyway to processes that answer one
+  request at a time.
+- The example ignores the status of the pages, so check the addresses once. Errors during the
+  warm-up are logged and reported like all others.
+- Python writes to shared memory even when it only reads objects, so the gain shrinks while the
+  workers run. Look at the memory after some hours, not right after the start, and add up the
+  proportional size (PSS) of all processes: the resident size counts shared memory once for
+  every process.
+
+  .. code-block:: bash
+
+      for pid in $(pgrep -f "gunicorn.*config.wsgi"); do sudo cat /proc/$pid/smaps_rollup; done \
+          | awk '/^Pss:/ {kb += $2} END {print kb / 1024 " MB"}'
+
+Do not serve audio files through Django. A few slow listeners occupy all worker processes, and
+nobody else gets a page. Use the reverse proxy or an object store (:ref:`cdn_configuration`).
+
 Transcript Worker
 =================
 
@@ -202,14 +276,20 @@ Run migrations before starting the application:
 
     python manage.py migrate
 
-Both PostgreSQL and SQLite are supported. PostgreSQL is the more typical
-production choice, especially for multi-server deployments. SQLite can work
-for simpler single-server setups, but operational characteristics such as
-locking, backups, and write concurrency remain your responsibility.
+Both PostgreSQL and SQLite are supported. Decide by how you want to run the site.
+Speed is no reason to switch: with the recommended settings the test site answered 485
+requests per second with SQLite and 455 with PostgreSQL on 8 cores.
+PostgreSQL is the usual choice for several servers, for many people who write at the
+same time, and if you want to restore any point in time. SQLite needs no database server.
 
-With Django's default settings for SQLite, comments get lost when visitors write at the
-same time. The quickstart generates the ``OPTIONS`` below and leaves ``CONN_MAX_AGE`` as a
-comment; existing sites can add both:
+.. _deployment_sqlite:
+
+SQLite
+------
+
+With Django's default settings for SQLite, saving a comment can fail with an error when somebody
+else writes at the same time. The quickstart generates the ``OPTIONS`` below and leaves
+``CONN_MAX_AGE`` as a comment; existing sites can add both:
 
 .. code-block:: python
 
@@ -225,7 +305,11 @@ comment; existing sites can add both:
   view takes the write lock.
 - WAL mode needs SQLite 3.51.3 or newer
   (``python -c "import sqlite3; print(sqlite3.sqlite_version)"``); older versions have a
-  rare bug that can damage the database.
+  `rare bug <https://www.sqlite.org/wal.html#the_wal_reset_bug>`_ that can damage the database.
+  Leave ``init_command`` out with an older version: ``IMMEDIATE`` and ``timeout`` alone already
+  prevent the errors when several visitors write at once. WAL is a property of the file: if
+  ``PRAGMA journal_mode`` says ``wal``, stop the site and switch back with
+  ``PRAGMA journal_mode=DELETE``.
 - ``CONN_MAX_AGE = None`` keeps connections open, which saves about a millisecond per
   request and lets WAL mode pay off. Use it only with a fixed number of WSGI processes or
   threads, never with ASGI.
@@ -234,6 +318,35 @@ comment; existing sites can add both:
 - Back up with ``sqlite3 db.sqlite3 ".backup copy.sqlite3"``. A copy of the main file alone
   is incomplete. Before a restore, stop everything that uses the database and delete the
   old ``-wal`` and ``-shm`` files.
+
+.. _deployment_postgresql:
+
+PostgreSQL
+----------
+
+.. code-block:: python
+
+    DATABASES["default"]["CONN_MAX_AGE"] = 60
+    DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
+    DATABASES["default"].setdefault("OPTIONS", {}).update(server_side_binding=True, prepare_threshold=2)
+
+- ``CONN_MAX_AGE`` keeps the connection open. A new one for every request adds several
+  milliseconds. Leave it at 0 if you use the connection pool of Django (``"pool"`` in ``OPTIONS``):
+  Django refuses both together.
+- A page asks many short questions, and PostgreSQL often needs longer to plan such a query than to
+  run it. With these ``OPTIONS`` a connection prepares every statement that it runs for the third
+  time, and PostgreSQL can keep the plan (psycopg 3 only). Together with ``ATOMIC_REQUESTS``
+  switched off, our test server answered 11 % more requests.
+- Restart Gunicorn **and** background workers such as ``db_worker`` after every migration. A
+  prepared statement fails once a migration has changed the type of a column that it reads.
+- Do not switch ``ATOMIC_REQUESTS`` on. It costs two more round trips per request and undoes the
+  preparation: every "page not found" rolls the transaction back, and psycopg then drops all
+  prepared statements of the connection. Before you switch it off, check whether a view of your own
+  relies on it.
+- Run the tests of your site with these ``OPTIONS``. Raw SQL with parameters fails in statements
+  that cannot take any on the server, such as ``SET`` and ``CREATE TABLE``.
+- If a connection pooler sits in front of PostgreSQL, check first that it supports prepared
+  statements.
 
 Image Renditions
 ================

@@ -303,9 +303,8 @@ Media blocks use repositories to avoid N+1 queries:
         if block.block_type == 'image':
             image = Image.objects.get(pk=block.value)
 
-    # Good: Single query via repository
-    repository = PostDetailContext(post)
-    # All images prefetched
+    # Good: the repository loads all media of the post at once
+    repository = PostDetailContext.create_from_django_models(request=request, post=post)
 
 Rendition Prefetching
 ~~~~~~~~~~~~~~~~~~~~~

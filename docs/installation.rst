@@ -434,6 +434,6 @@ Further Configuration
 
 - Customize templates in ``templates/cast/``
 - Configure additional settings (see :doc:`reference/settings`)
-- Set up a production database (PostgreSQL recommended)
+- Set up a production database, PostgreSQL or SQLite (see :doc:`operations/deployment`)
 - Configure media file storage for production (see :doc:`media/overview`)
 - Deploy to your hosting provider (see :doc:`operations/deployment`)

@@ -759,11 +759,9 @@ Image renditions are automatically created based on usage context. The system su
 Performance Optimization
 ========================
 
-The repository pattern aggressively prefetches related data to minimize queries:
-
-- Single query for post lists with all media
-- Optimized feed generation
-- Cached facet counts
+A repository loads everything that a page or feed shows. Once renditions and audio sizes are stored, the
+number of queries does not depend on the number of posts or images; only embedded content adds one query
+each. :ref:`performance_overview` lists it.
 
 Theme System
 ============

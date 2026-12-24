@@ -495,8 +495,8 @@ Typical deployment:
 
 - **Application**: Django app server
 - **Static files**: Collected and served via your preferred static pipeline (e.g. nginx/CDN; whitenoise optional)
-- **Media files**: CDN or Django direct serving
-- **Database**: PostgreSQL (recommended) or SQLite
+- **Media files**: object storage, CDN or web server, not Django
+- **Database**: PostgreSQL or SQLite (:doc:`operations/deployment`)
 - **Caching**: Django cache backend (for ``cache_page`` and Wagtail's renditions)
 
 Security

@@ -784,6 +784,14 @@ storage backend are ignored by default. Leftover uploads of the removed
 ``File`` model under ``cast_files/`` are no longer reported.
 Requires configured ``production`` and ``backup`` storage backends.
 
+.. warning::
+
+    The command knows only the database of its own site. If several sites keep their
+    media in the same place, ``--delete`` removes the files of all the others. Give each
+    site a directory of its own: ``location`` of the storage backend, ``AWS_LOCATION``
+    for S3. Do it before the first upload: later it means moving the files, and their addresses
+    change, also those that podcast apps have stored.
+
 .. code-block:: bash
 
     # Show stale files

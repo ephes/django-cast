@@ -1225,6 +1225,23 @@ to put in your production config which are not really obvious:
 Took me some time to figure out these settings. Those are additional settings,
 assumed you already used the django-cookiecutter template.
 
+While a page waits for the storage, its worker process does nothing else. By default botocore
+waits 60 seconds for a connection and 60 seconds for an answer, and tries again. Give up earlier:
+
+.. code-block:: python
+
+   from botocore.config import Config
+
+   AWS_S3_CLIENT_CONFIG = Config(
+       connect_timeout=2,
+       read_timeout=10,
+       retries={"total_max_attempts": 2, "mode": "standard"},
+       signature_version=AWS_S3_SIGNATURE_VERSION,
+   )
+
+``AWS_S3_CLIENT_CONFIG`` takes the place of ``AWS_S3_SIGNATURE_VERSION``, ``AWS_S3_ADDRESSING_STYLE`` and
+``AWS_S3_PROXIES``, so repeat in it what you had set there.
+
 Transcript completion handoff
 =============================
 
