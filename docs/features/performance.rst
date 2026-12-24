@@ -110,6 +110,11 @@ transcripts are the most expensive pages.
 A feed holds every episode. django-cast keeps a finished one for five minutes, and clients that send
 its ``ETag`` get a short ``304`` (:doc:`feeds`).
 
+The table and the requests per second below do not contain one later improvement of 0.2.71: a feed
+from the cache now leaves Django in one piece, no longer in about 13,000, one per tag. In a
+comparison of its own, such a feed cost 4 instead of 21 ms, and the site without a page cache
+answered 22 % more requests per second with SQLite and 20 % more with PostgreSQL (23 December 2026).
+
 .. _performance_steps:
 
 What Helps
@@ -229,9 +234,10 @@ parent (23 December 2026).
 What django-cast Keeps Itself
 =============================
 
-Finished feeds for five minutes and highlighted code blocks for a week, in the ``default`` cache.
-Wagtail looks up image renditions in the cache ``renditions`` if there is one, else in ``default``.
-All processes should share these caches:
+Finished feeds for five minutes, in the cache that ``CACHE_MIDDLEWARE_ALIAS`` names (``default``
+unless you change it), and highlighted code blocks for a week, in the ``default`` cache. Wagtail
+looks up image renditions in the cache ``renditions`` if there is one, else in ``default``. All
+processes should share these caches:
 
 .. code-block:: python
 
@@ -298,12 +304,13 @@ reverse proxy, shows people the wrong page.
 
 We measured with a small middleware of our own, which is not part of django-cast. It keeps finished
 pages in the memory of every process. A post from memory costs 0.2 instead of 10 ms, a feed 0.3 ms
-instead of 19 ms from the feed cache of django-cast. Pages from memory leave Django compressed,
-which the reverse proxy has to do otherwise. A page that is not in memory yet costs hardly more than
-without a page cache. Only very long ones do, because they are compressed at that moment: about 5 ms
-more for the 660 KB transcript. Every process renders each page once, so with little traffic there
-are few hits: 15 to 30 minutes after a restart, two real sites with four processes answered 64 % and
-39 % of the requests for such pages from memory (23 December 2026).
+instead of 19 ms from the feed cache of django-cast (measured before a feed left it in one piece).
+Pages from memory leave Django compressed, which the reverse proxy has to do otherwise. A page that
+is not in memory yet costs hardly more than without a page cache. Only very long ones do, because
+they are compressed at that moment: about 5 ms more for the 660 KB transcript. Every process renders
+each page once, so with little traffic there are few hits: 15 to 30 minutes after a restart, two
+real sites with four processes answered 64 % and 39 % of the requests for such pages from memory (23
+December 2026).
 
 Check a cache that you choose or build against the following points.
 
@@ -338,8 +345,14 @@ So take everything personal out of the request first, and render the page from w
   of a privacy setting, by a management command or a background worker. Every process has to notice
   it, for example by reading a version number from the database on each request.
 - Limit the size, and do not keep search results.
-- Keep feeds only for some minutes. django-cast hands out a finished feed for five minutes, so the
-  page cache can get an outdated one.
+- django-cast hands out a finished feed for five minutes, so the page cache can get an outdated one.
+  Keep feeds only for some minutes, or switch the feed cache of django-cast off if yours drops them
+  when the content changes:
+
+  .. code-block:: python
+
+      CACHES["feeds"] = {"BACKEND": "django.core.cache.backends.dummy.DummyCache"}
+      CACHE_MIDDLEWARE_ALIAS = "feeds"  # Django's cache middleware uses this cache, too
 
 .. _performance_method:
 

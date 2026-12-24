@@ -15,17 +15,6 @@ This is the canonical planning backlog for django-cast. Keep it small and action
 
 ## Later
 
-- [ ] Store feeds in the cache that `CACHE_MIDDLEWARE_ALIAS` names, and as one piece
-  - `cast.feeds.restriction_aware_cache_page` calls `cache_page` without `cache=`, so feeds always go to the `default`
-    cache; only the generation token is kept in the alias. A site that points the alias to a `DummyCache`, because it
-    has a page cache of its own, gets a new token with every request and writes each built feed to `default`, where
-    nobody reads it again. A `FileBasedCache` keeps these files until `MAX_ENTRIES`. Seen on 2026-12-24.
-  - Same place: Django caches a feed the way the XML writer produced it, one chunk per tag, about 13,000 for 100
-    episodes. The application server sends each chunk by itself, which makes a feed from the cache as expensive as
-    a page.
-  - Done when: the feed views pass `cache=settings.CACHE_MIDDLEWARE_ALIAS`, a test covers a second alias, and a cached
-    feed is one chunk. Then `docs/features/performance.rst` can recommend the alias to switch the feed cache off.
-
 - [ ] Newsletter follow-ups
   - The newsletter (signup with double opt-in, unsubscribe links, send task, Wagtail integration) is
     implemented; see `docs/features/newsletter.rst` and the 0.2.71 release notes.

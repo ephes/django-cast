@@ -175,7 +175,11 @@ def request_local_feed(feed_class: type[RepositoryMixin]) -> Callable[..., HttpR
     """Return a view that creates one mutable feed instance for each cache miss."""
 
     def view(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        return feed_class()(request, *args, **kwargs)
+        response = feed_class()(request, *args, **kwargs)
+        # The XML writer leaves one chunk per tag, thousands for a long feed. The cache would keep them that way, and
+        # the application server would send each one by itself, on every cache hit.
+        response.content = response.content
+        return response
 
     return update_wrapper(view, feed_class, updated=())
 
@@ -184,8 +188,8 @@ FEED_CACHE_GENERATION_KEY = "cast:feed-cache-generation"
 
 
 def _feed_response_cache() -> BaseCache:
-    # cache_page stores responses in the middleware cache alias; keep the
-    # generation next to them so both are dropped and rotated together.
+    # restriction_aware_cache_page stores the responses in this cache, too, so
+    # that both are dropped and rotated together.
     return caches[settings.CACHE_MIDDLEWARE_ALIAS]
 
 
@@ -230,7 +234,7 @@ def capture_feed_cache_generation(view: Callable[..., Any]) -> Callable[..., Any
 def restriction_aware_cache_page(
     timeout: int,
 ) -> Callable[[Callable[..., HttpResponseBase]], Callable[..., HttpResponseBase]]:
-    """``cache_page`` whose key prefix carries the feed cache generation.
+    """``cache_page`` for the cache ``CACHE_MIDDLEWARE_ALIAS`` whose key prefix carries the feed cache generation.
 
     The generation comes from ``capture_feed_cache_generation`` (read when the
     request starts) or, without it, is read here, before the feed renders. A
@@ -246,7 +250,9 @@ def restriction_aware_cache_page(
             if generation is None:
                 generation = feed_cache_generation()
             key_prefix = f"{settings.CACHE_MIDDLEWARE_KEY_PREFIX}:cast-feed:{generation}"
-            return cache_page(timeout, key_prefix=key_prefix)(view)(request, *args, **kwargs)
+            # Without ``cache``, cache_page ignores CACHE_MIDDLEWARE_ALIAS and takes "default".
+            cached = cache_page(timeout, cache=settings.CACHE_MIDDLEWARE_ALIAS, key_prefix=key_prefix)
+            return cached(view)(request, *args, **kwargs)
 
         return cached_view
 

@@ -280,6 +280,13 @@ Fixes
   forms stood below each other. The three templates share
   ``cast/shared/media_chooser.html`` now.
 
+- Feeds are stored in the cache that ``CACHE_MIDDLEWARE_ALIAS`` names. They always went to
+  ``default``. A site that switches the feed cache off with a ``DummyCache``, because it has a
+  page cache of its own, no longer fills ``default`` with feeds that nobody reads again.
+  Nothing changes for sites that do not set the alias.
+- A finished feed leaves Django in one piece. Before, it was cached and sent in one piece per
+  tag, about 13,000 for 100 episodes, which made a feed from the cache as expensive as a page
+  (:doc:`/features/performance`). The content and the headers stay the same.
 - Projects made by ``django-cast-quickstart`` no longer lose comments when several
   visitors write at the same time: SQLite runs in WAL mode, and writers wait for each
   other. The deployment documentation has the settings for existing sites

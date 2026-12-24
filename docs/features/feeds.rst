@@ -446,7 +446,8 @@ Configure platform links shown on the feed detail page for podcasts:
 Cache Duration
 --------------
 
-The built-in XML feed routes cache responses for five minutes.
+The built-in XML feed routes cache responses for five minutes, in the cache
+named by ``CACHE_MIDDLEWARE_ALIAS`` (``default`` unless you change it).
 ``CAST_FEED_CACHE_TIMEOUT`` is not implemented and setting it has no effect.
 The feed root's public accessibility is rechecked before serving cached output.
 When a Wagtail view restriction (login, password, or group) is added to or
@@ -454,7 +455,7 @@ removed from any page and the change commits, every cached feed response is
 retired: the feed cache key carries a generation that the change rotates. A
 feed render already in flight during the change stores its response under the
 old generation, so no later request is served the stale entry. The generation
-lives in the cache named by ``CACHE_MIDDLEWARE_ALIAS``; with a per-process
+lives in the same cache as the feeds; with a per-process
 cache such as ``LocMemCache`` only the process that committed the change sees
 the rotation, so use a shared cache backend in multi-process deployments.
 When the generation is missing, the request uses the token it successfully adds

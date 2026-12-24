@@ -234,7 +234,8 @@ Caching
 - **Rendition cache**: Generated image sizes
 - **Feed cache**: Feed endpoints are wrapped with
   ``cast.feeds.restriction_aware_cache_page`` (see ``src/cast/urls.py``), a
-  ``cache_page`` whose key prefix carries a feed cache generation. The
+  ``cache_page`` for the cache ``CACHE_MIDDLEWARE_ALIAS`` whose key prefix carries a
+  feed cache generation. The
   generation is captured when the request starts, before the restricted-root
   guard or the render queries the database, so a snapshot-isolated request never
   pairs pre-change rows with the post-change key. A committed ``PageViewRestriction`` save or delete rotates that
