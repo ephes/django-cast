@@ -280,6 +280,7 @@ cast-audio-player audio {
 .cast-player__shortcuts-popover kbd {
   font-family: var(--_mono);
   font-size: 0.8em;
+  color: inherit; /* Bootstrap colors kbd for a background of its own */
   background: var(--_tint);
   border-radius: 0.3rem;
   padding: 0.05rem 0.3rem;

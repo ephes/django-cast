@@ -280,6 +280,9 @@ Security and hardening
 Fixes
 ~~~~~
 
+- The keys in the keyboard shortcuts of the custom audio player are readable in themes
+  that use Bootstrap: they had Bootstrap's text color for keys, light on light or dark on
+  dark, on the background of the player.
 - The windows to choose an audio, a video or a transcript show search and upload in
   tabs again. Wagtail had dropped the styles and the script of the old tabs, so both
   forms stood below each other. The three templates share
