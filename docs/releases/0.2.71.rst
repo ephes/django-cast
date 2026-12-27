@@ -276,6 +276,8 @@ Security and hardening
   so another site could switch a visitor's theme. The cast-vue theme
   switcher already sends ``X-CSRFToken``; other clients answered with ``403``
   must send it too (:doc:`/reference/api`).
+- The JavaScript development tooling uses parse5 8.1.1 through ``@types/jsdom`` 28,
+  which fixes GHSA-wp8c-jm64-5g84. No shipped JavaScript file contains parse5.
 
 Fixes
 ~~~~~
@@ -813,3 +815,9 @@ Internal
   ``CategoryFacetFilter`` and ``TagFacetFilter``. All counts are of distinct
   posts, as in the modal facets before, so a tag assigned twice to a post counts
   once.
+- django-cast no longer uses ``django.utils.functional.cached_property``, which
+  Django 6.2 deprecates, but ``functools.cached_property``. The test suite also
+  passes with the development versions of Django 6.2 and Wagtail 8.2 of
+  2026-12-27. The chapters JSON keeps accepting only ``GET`` and ``HEAD``
+  there, although Django 6.2 counts the new method ``QUERY`` as safe. The
+  version bounds already allow both releases and stay as they are.

@@ -16,12 +16,12 @@ class TestPodcastChaptersJsonView:
             url = f"{url}?episode_id={episode_id}"
         return url
 
-    @pytest.mark.parametrize("method", ["post", "options"])
+    @pytest.mark.parametrize("method", ["post", "options", "query"])
     def test_unsupported_methods_are_rejected_before_hydration(self, client, episode, mocker, method):
         lookup = mocker.spy(chapters, "get_object_or_404")
         hydrate = mocker.spy(chapters, "iter_valid_chapters")
 
-        response = getattr(client, method)(self._url(episode.podcast_audio, episode_id=episode.pk))
+        response = client.generic(method.upper(), self._url(episode.podcast_audio, episode_id=episode.pk))
 
         assert response.status_code == 405
         assert response["Allow"] == "GET, HEAD"

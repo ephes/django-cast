@@ -6,7 +6,6 @@ import django
 import pytest
 from django.conf import settings
 from django.core import mail
-from django.utils.deprecation import RemovedAfterNextVersionWarning
 from wagtail.admin.mail import send_mail
 
 LOCMEM = "django.core.mail.backends.locmem.EmailBackend"
@@ -48,7 +47,8 @@ def test_wagtail_admin_mail_without_mailers_would_warn(settings):
     with warnings.catch_warnings():
         # Raise at the warning, before Django falls back to its SMTP default.
         warnings.filterwarnings("error", message=".*default mailer")
-        with pytest.raises(RemovedAfterNextVersionWarning, match="default mailer"):
+        # Django 6.1 calls it a pending deprecation, Django 6.2 a deprecation.
+        with pytest.raises((PendingDeprecationWarning, DeprecationWarning), match="default mailer"):
             send_mail("Moderation", "A page awaits review.", ["editor@example.org"])
 
     assert mail.outbox == []

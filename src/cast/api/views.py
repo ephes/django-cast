@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 from collections import OrderedDict
+from functools import cached_property
 from typing import Any, cast
 
 from django.db import transaction
@@ -20,7 +21,6 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.cache import patch_cache_control, patch_vary_headers
 from django.utils.decorators import method_decorator
-from django.utils.functional import cached_property
 from django.utils.http import parse_etags
 from django.views.decorators.csrf import csrf_protect
 from modelsearch.backends.base import BaseSearchResults

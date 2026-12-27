@@ -1,10 +1,10 @@
+from functools import cached_property
 from typing import Any
 from urllib.parse import urlencode
 
 from django.db import router
 from django.template import Context
 from django.urls import reverse
-from django.utils.functional import cached_property
 from wagtail.admin.panels import Panel
 
 from cast.transcripts.generation_status import get_transcript_generation_status_context, transcript_voice_counts

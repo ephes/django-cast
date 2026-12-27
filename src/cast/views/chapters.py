@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import URLValidator
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
-from django.views.decorators.http import require_safe
+from django.views.decorators.http import require_http_methods
 
 from cast.audio_access import authorize_audio_access, prevent_private_media_caching
 from cast.models import Audio
@@ -15,7 +15,8 @@ from cast.player import iter_valid_chapters
 validate_chapter_url = URLValidator(schemes=["http", "https"])
 
 
-@require_safe
+# Not require_safe: Django 6.2 adds the HTTP method QUERY to it.
+@require_http_methods(["GET", "HEAD"])
 def chapters_json(request: HttpRequest, pk: int) -> HttpResponse:
     """Return Podcasting 2.0 chapters JSON for an audio object."""
     audio = get_object_or_404(Audio, pk=pk)

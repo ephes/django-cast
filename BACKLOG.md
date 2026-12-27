@@ -35,7 +35,8 @@ This is the canonical planning backlog for django-cast. Keep it small and action
     experiment mounted only in test settings. It serves no public reads; do not retire v2 because of it.
   - Wagtail 8.2: add a tox environment once it is released and run the contract test and the pages, facet and images
     API tests with `RemovedInWagtail90Warning` and `RemovedInWagtail100Warning` as errors. Wagtail 8.1 emits neither
-    on these paths (checked 2026-12-09).
+    on these paths (checked 2026-12-09), and neither does the 8.2 development version of 2026-12-27, although the
+    8.1 release notes announce the v2 deprecation for 8.2.
   - Wagtail 9: the dependency pin stays `<9` until this is settled. Widen it only when v2 still exists there or a
     Cast-owned read endpoint keeps the same response shape, pagination and filter parameters.
   - Done when: Wagtail 9 support is decided with the contract test green, or the public read API has moved to a

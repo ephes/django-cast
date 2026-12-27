@@ -3,13 +3,13 @@ import logging
 from abc import abstractmethod
 from collections.abc import Iterable, Iterator
 from copy import copy
+from functools import cached_property
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, Union
 
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db.models import Model, QuerySet, prefetch_related_objects
 from django.template.loader import TemplateDoesNotExist, get_template
-from django.utils.functional import cached_property
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
