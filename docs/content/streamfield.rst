@@ -218,13 +218,15 @@ User-uploaded video files.
 - Multiple format support (MP4, WebM, etc.)
 - Optional poster images
 - Responsive video sizing
+- With a poster, browsers are asked to load nothing before the reader starts the video
+  (``preload="none"``), without one only its metadata (``preload="metadata"``)
 - User access control
 
 **HTML Output**:
 
 .. code-block:: html
 
-    <video controls poster="...">
+    <video controls poster="..." preload="none">
         <source src="..." type="video/mp4">
     </video>
 

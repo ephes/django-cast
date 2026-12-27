@@ -283,6 +283,14 @@ Fixes
 - The keys in the keyboard shortcuts of the custom audio player are readable in themes
   that use Bootstrap: they had Bootstrap's text color for keys, light on light or dark on
   dark, on the background of the player.
+
+- Pages with a video no longer ask browsers to load as much of it as they like
+  (``preload="auto"``), also in post lists. For a video with a poster they are now asked to
+  load nothing until it is started, for one without a poster only its metadata.
+
+- The privacy link below the newsletter form is underlined in the Bootstrap 4 theme. It
+  differed from the text only by color.
+
 - The windows to choose an audio, a video or a transcript show search and upload in
   tabs again. Wagtail had dropped the styles and the script of the old tabs, so both
   forms stood below each other. The three templates share

@@ -428,3 +428,8 @@ a:hover {
     */
     display: block;
 }
+
+/* Bootstrap 4 removes underlines; links in running text need more than color. */
+.cast-newsletter-note a {
+    text-decoration: underline;
+}
