@@ -8,7 +8,9 @@ Upgrade actions
   tags and subtitles of existing audio files (see the fix below).
 
 - If ``CAST_RENDITION_TASK_BACKEND`` names a database backend, make sure that its
-  ``db_worker`` runs: it now creates the renditions of published posts, too.
+  ``db_worker`` runs: it now creates the renditions of published posts and of drafts, too.
+  Restart it together with the web processes, because an old worker does not know the new
+  tasks. Run ``collectstatic``: previews load a new script.
 - Delete ``CAST_REPOSITORY`` from your settings. Blog lists and feeds are always
   built from the Django models now; the system check ``cast.W003`` reports a
   leftover setting, which has no effect. For sites that never set it, only two
@@ -329,6 +331,14 @@ Fixes
   meanwhile. Until the renditions exist, pages show the originals, and a page
   queues lost renditions again (:ref:`published_images`). An image that cannot be read no longer
   prevents the publication.
+- The preview of a draft with many new photos no longer takes minutes. If
+  ``CAST_RENDITION_TASK_BACKEND`` names a database backend, saving the draft queues the
+  renditions, and the preview opens at once with small placeholders, which it replaces
+  while the worker creates the renditions. It marks images whose original cannot be read.
+  The worker also creates the thumbnails of the page editor. With an immediate backend, the default, the preview still creates the
+  renditions itself (:ref:`draft_images`).
+- A public page no longer stays in a page cache with the original images when the
+  renditions were created between its publication and the task of the publication.
 - A running transcription no longer occupies the ``cast_transcripts`` worker. The task
   looks at the job every 30 seconds instead of waiting for it, so mails and images
   queued behind it are not held up, and a restarted worker goes on with the transcript.

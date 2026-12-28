@@ -212,8 +212,8 @@ Programmatic Post Updates
 
 Publication updates the built-in media relationships and queues the image
 renditions (:ref:`published_images`). Wagtail previews instead resolve media from the preview body
-into a request-local lookup, including unsaved admin changes. They may create
-missing image renditions but do not synchronize stored media links or create
+into a request-local lookup, including unsaved admin changes. They may queue or create
+missing image renditions (:ref:`draft_images`) but do not synchronize stored media links or create
 Gallery records. Preview chooser identities must be positive integers within the
 selected database's primary-key field range (at most signed 64-bit); booleans,
 strings, nonpositive and oversized values are ignored, as are missing media.
@@ -240,10 +240,9 @@ media explicitly after persistence:
     post.save()
     prepare_post_media(post)
 
-``prepare_post_media`` creates the renditions before it returns. A preview does
-the same for the renditions it lacks, without changing the media relationships.
+``prepare_post_media`` creates the renditions before it returns.
 
-Either way, an image's original is opened in storage at most once per run, however
+In a preview, a worker or an explicit call, an image's original is opened in storage at most once per run, however
 many renditions are missing, and closed before moving on to the next image. With
 backends that buffer an opened file, such as the S3 backend of django-storages,
 that is a single download. Custom code that creates several renditions of one
@@ -256,6 +255,39 @@ image can do the same with ``cast.renditions.shared_original``:
     with shared_original(image):
         for spec in ("width-400", "width-800"):
             image.get_rendition(spec)
+
+.. _draft_images:
+
+Renditions of a Draft
+---------------------
+
+With a database worker on the backend named by :ref:`cast_rendition_task_backend`,
+neither the editor nor a preview waits for renditions:
+
+- Saving a draft, also by Wagtail's autosave or through the editor API, queues one
+  task per image that lacks renditions. A preview does the same for an image that is
+  not saved yet. The task also creates the thumbnail that Wagtail shows in the page
+  editor.
+- Until the renditions of an image exist, the preview shows the largest small picture
+  Wagtail already has of it, or a grey area of the same shape, instead of loading the original.
+  A notice says that image sizes are still being created. A script fetches the preview
+  again and replaces the pictures that are ready, without moving the page. It works
+  with every theme: the addresses of placeholders end in ``#cast-pending``. A theme that
+  does not use ``<picture>`` gets one reload at the end.
+- The renditions of drafts do not touch the image row, so the pages of visitors stay
+  in a page cache with database triggers.
+- If an original cannot be read, the task is logged as failed. The preview then links the
+  original, like a published page, marks the image and asks to check its file. Saving the draft or opening the preview more than ten
+  minutes later tries again. A lost task is queued again after the same time. The worker
+  and the web processes need a shared default cache to know that. Without one the
+  preview stops asking after ten minutes.
+
+The preview of the editor API works the same way, but its pictures are not replaced,
+because the script has no API token. Fetch it again instead.
+
+The preview creates missing renditions itself, inside the request, on an immediate backend
+(the default), for a custom image model, and for a GIF or another format django-cast has no
+renditions for.
 
 .. _published_images:
 

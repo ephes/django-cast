@@ -396,7 +396,7 @@ Code Organization
     ├── podcast_numbering.py        # Automatic episode numbers
     ├── podcast_form.py             # Guided podcast form that sites can turn on
     ├── itunes_categories.py        # Apple's podcast categories and their form field
-    ├── preview.py, preview_media.py  # Editor API previews
+    ├── preview.py, preview_media.py  # Previews: editor API, media, placeholders
     ├── receivers.py                # Signal receivers
     │
     │   # Media handling

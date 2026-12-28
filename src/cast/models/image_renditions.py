@@ -319,6 +319,7 @@ def create_missing_renditions_for_images(
     using: str | None = None,
     strict_cache_invalidation: bool = False,
     inventoried: Image | None = None,
+    touch_image: bool = True,
 ) -> None:
     """Create required renditions on the source database without shared cache collisions.
 
@@ -328,7 +329,8 @@ def create_missing_renditions_for_images(
     ``inventoried`` is the image instance the missing renditions were computed from.
     If its file was replaced since then, the new renditions are discarded, because
     the replacement queues its own. That check locks the image row until the
-    transaction ends.
+    transaction ends. ``touch_image`` then writes the image row, so that page caches
+    notice; renditions that only a draft needs leave them alone.
     """
     using = using or router.db_for_write(Image)
     images = Image.objects.using(using)
@@ -349,7 +351,8 @@ def create_missing_renditions_for_images(
                     _require_current_file(inventoried, using=using)
                     # Pages that show the image change now. Page caches that watch the
                     # database ignore new renditions, because pages create some themselves.
-                    claim_row_write(Image, image_id, using=using)
+                    if touch_image:
+                        claim_row_write(Image, image_id, using=using)
         except RenditionCacheInvalidationError:
             raise
         except ImageReplacedError:
@@ -396,8 +399,8 @@ def create_missing_renditions_for_posts(posts: Iterable["Post"]) -> None:
         create_missing_renditions_for_images(missing, using=using)
 
 
-def get_missing_renditions_for_used_image(image: Image) -> RenditionStringsByImageId:
-    """Return the renditions that posts need of this image but that do not exist yet."""
+def get_used_image_types(image: Image) -> list[ImageType]:
+    """Return how published posts use this image. An image that only a draft shows has no use."""
     from cast.models import Post
 
     using = image._state.db
@@ -406,7 +409,12 @@ def get_missing_renditions_for_used_image(image: Image) -> RenditionStringsByIma
         "regular": posts.filter(images=image.pk).exists(),
         "gallery": posts.filter(galleries__images=image.pk).exists(),
     }
+    return [image_type for image_type, used in usages.items() if used]
+
+
+def get_missing_renditions_for_used_image(image: Image) -> RenditionStringsByImageId:
+    """Return the renditions that posts need of this image but that do not exist yet."""
     _, missing = get_obsolete_and_missing_rendition_strings(
-        [(image_type, image) for image_type, used in usages.items() if used], using=using
+        [(image_type, image) for image_type in get_used_image_types(image)], using=image._state.db
     )
     return missing

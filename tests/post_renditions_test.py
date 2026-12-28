@@ -38,14 +38,14 @@ def worker(settings):
     settings.CAST_RENDITION_TASK_BACKEND = "worker"
     backend = get_worker_backend()
 
-    def queued():
-        # Wagtail queues its own index updates elsewhere.
-        return [(*result.args, result.task.priority) for result in backend.results]
+    def queued(task=create_replaced_image_renditions):
+        # Saving the draft queued tasks of its own (tests/draft_renditions_test.py).
+        return [(*r.args, r.task.priority) for r in backend.results if r.task.func is task.func]
 
     def run():
         results, backend.results = backend.results, []
         for result in results:
-            create_replaced_image_renditions.func(*result.args, **result.kwargs)
+            result.task.func(*result.args, **result.kwargs)
 
     return SimpleNamespace(queued=queued, run=run)
 

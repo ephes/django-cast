@@ -14,7 +14,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect
-from django.template.response import TemplateResponse
+from django.template.response import SimpleTemplateResponse, TemplateResponse
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.cache import patch_cache_control
@@ -31,7 +31,7 @@ from wagtail.admin.panels import FieldPanel, InlinePanel, MultiFieldPanel
 from wagtail.api import APIField
 from wagtail.fields import StreamField
 from wagtail.images.models import Image, Rendition
-from wagtail.models import Page, PageManager, Site
+from wagtail.models import Page, PageManager, Revision, Site
 from wagtail.search import index
 
 from cast import appsettings
@@ -694,8 +694,20 @@ class Post(Page):
         if getattr(request, "cast_preview_as_visitor", False):
             request.user = AnonymousUser()
         response = super().serve_preview(request, mode_name)
+        if isinstance(response, SimpleTemplateResponse):
+            from cast.preview_media import announce_pending_images
+
+            response.add_post_render_callback(announce_pending_images)
         patch_cache_control(response, private=True, no_store=True)
         return response
+
+    def save_revision(self, *args: Any, **kwargs: Any) -> Revision:
+        """Save the draft, and let the worker start on the renditions its preview needs."""
+        from cast.preview_media import queue_draft_media
+
+        revision = super().save_revision(*args, **kwargs)
+        queue_draft_media(self)
+        return revision
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         sync_media = kwargs.pop("sync_media", False)

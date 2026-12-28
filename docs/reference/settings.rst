@@ -306,10 +306,10 @@ CAST_RENDITION_TASK_BACKEND
 ===========================
 
 Name of the ``settings.TASKS`` backend that creates the renditions of the images
-of a published post (:ref:`published_images`) and of an image whose file was
-replaced in the Wagtail admin (:ref:`replaced_images`). Defaults to
-``"default"``. On an immediate backend, publishing the post or saving the
-image waits for the renditions. A site that already runs a
+of a published post (:ref:`published_images`), of a draft (:ref:`draft_images`) and of
+an image whose file was replaced in the Wagtail admin (:ref:`replaced_images`). Defaults to
+``"default"``. On an immediate backend, publishing the post, opening the preview of a
+draft or saving the image waits for the renditions. A site that already runs a
 ``db_worker`` can reuse it, for example with
 ``CAST_RENDITION_TASK_BACKEND = "cast_transcripts"``. ``python manage.py check``
 reports ``cast.E015`` when the name is not configured.

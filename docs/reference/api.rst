@@ -957,6 +957,8 @@ Wagtail preview path. On success the response is the full themed page with
 client can load it directly in a browser or iframe. The endpoint renders the
 same latest revision that ``GET``, ``PATCH``, and the publish action operate on:
 an unpublished draft when one exists, otherwise the current live revision.
+While a worker still creates renditions, their pictures are placeholders
+(:ref:`draft_images`); fetch the preview again to see them.
 
 Errors still use the existing editor JSON envelopes (``application/json``), for
 example ``not_found`` for a missing post or ``permission_denied`` when the

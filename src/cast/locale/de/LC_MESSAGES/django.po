@@ -2930,6 +2930,22 @@ msgstr "Video"
 msgid "Audio"
 msgstr "Audio"
 
+#: preview_media.py
+msgid "Image sizes are still being created."
+msgstr "Bildgrößen werden noch berechnet."
+
+#: preview_media.py
+msgid "Some image sizes are still missing. Reload the preview later."
+msgstr "Einige Bildgrößen fehlen noch. Lade die Vorschau später neu."
+
+#: preview_media.py
+msgid ""
+"The marked images could not be scaled. Check whether their files can be "
+"opened."
+msgstr ""
+"Für die markierten Bilder ließen sich keine Größen berechnen. Prüfe, ob sich "
+"ihre Dateien öffnen lassen."
+
 #: publication.py
 msgid "An episode must have an audio file to be published."
 msgstr "Eine Episode braucht eine Audiodatei, um veröffentlicht zu werden."

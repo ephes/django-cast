@@ -70,6 +70,8 @@ def get_srcset_images_for_slots(
     was replaced, the original stands in for every format, also for one that is not its own:
     browsers go by the content of an image, not by the ``type`` of its ``<source>``. If a
     slot has none of its own renditions, they are queued again in case their task was lost.
+    In a preview, whose renditions a worker still creates, a light placeholder
+    (``cast_preview_url``) stands in instead of the original.
     """
     from .rendition_tasks import queue_lost_renditions
 
@@ -78,7 +80,8 @@ def get_srcset_images_for_slots(
         rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type=image_type)
     rendition_filters.set_filter_to_url_via_wagtail_renditions(renditions)
     fallback_specs = rendition_filters.format_fallback_specs
-    original_url = None
+    original_url: str | None = getattr(image, "cast_preview_url", None)
+    is_marked = original_url is not None
     renditions_lost = False
     for slot in rendition_filters.slots:
         try:
@@ -113,7 +116,7 @@ def get_srcset_images_for_slots(
             if not slot_image.srcset.get(image_format):
                 slot_image.srcset[image_format] = f"{url} {width}w"
         images_for_slots[slot] = _with_stored_src(slot_image)
-    if renditions_lost:
+    if renditions_lost and not is_marked:
         queue_lost_renditions(image)
     return images_for_slots
 
