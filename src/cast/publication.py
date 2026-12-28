@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.core.exceptions import ValidationError
 from django.db import router, transaction
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 if TYPE_CHECKING:
@@ -95,6 +96,37 @@ def check_publishable(page: Post, *, revision: Revision | None = None) -> None:
     violations = violations_for(page, revision=revision)
     if violations:
         raise PublicationRejected(violations)
+
+
+def _settle_automatic_visible_date(post: Post, revision: Revision) -> None:
+    """Give a post that goes live on schedule the date of the schedule, and keep it afterwards.
+
+    Dates that somebody chose, or whose origin is unknown, stay untouched.
+    """
+    from cast.models.pages import Post
+
+    if not post.visible_date_is_automatic:
+        return
+    if post.first_published_at is None:
+        if post.go_live_at is None or post.go_live_at > timezone.now():
+            return
+        date = post.go_live_at
+    else:
+        # A draft that is older than the publication still has the date from before.
+        published = Post.objects.using(post._state.db).get(pk=post.pk)
+        if not published.visible_date_is_automatic:
+            return
+        date = published.visible_date
+    if date == post.visible_date:
+        return
+    post.visible_date = post.automatic_visible_date = date
+    # Aliases and later drafts are made from the revision.
+    content = post.serializable_data()
+    revision.content = {
+        **revision.content,
+        **{name: content[name] for name in ("visible_date", "automatic_visible_date")},
+    }
+    revision.save(update_fields=["content"])
 
 
 def _validate_publish_revision_api(publish_revision: Any) -> None:
@@ -208,6 +240,7 @@ def install_publication_policy() -> None:
                         raise
                     _reject_scheduled_publication(revision, object_to_publish, rejection)
                     return None
+                _settle_automatic_visible_date(object_to_publish, revision)
                 result = original(self, *args, **kwargs)
                 if first_publication and object_to_publish.live:
                     from cast.newsletter.sending import queue_on_first_publication

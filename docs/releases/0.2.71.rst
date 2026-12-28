@@ -90,7 +90,8 @@ Upgrade actions
   ``Episode.external_guid`` field; existing feeds stay unchanged. Reversing it
   deletes the stored GUIDs, and earlier releases ignore them: do not go back once
   a feed with external GUIDs is public, or podcast apps download those episodes
-  again.
+  again. ``cast.0105`` adds the empty ``Post.automatic_visible_date`` field and
+  changes no date (see the fix below).
 - Speaker names whose decision was taken back before this release stay in the
   published transcript, because the stored files do not tell them apart from
   other names. *Passages to check* does not show the published name. If you took
@@ -281,6 +282,14 @@ Security and hardening
 
 Fixes
 ~~~~~
+
+- Posts and episodes that are published on schedule show the scheduled date and time in
+  the feeds, the lists and on their page. They showed the date on which the draft was
+  created, so podcast apps sorted a new episode below older ones, and some did not
+  announce it. A visible date that an editor or an API client chose stays, and so do the
+  dates and GUIDs of everything already published. Drafts from earlier releases keep
+  their date as well, because nobody knows whether it was chosen: check the visible date
+  of drafts that are scheduled already (:ref:`scheduling_posts`).
 
 - The keys in the keyboard shortcuts of the custom audio player are readable in themes
   that use Bootstrap: they had Bootstrap's text color for keys, light on light or dark on

@@ -5,9 +5,35 @@ from urllib.parse import urlencode
 from django.db import router
 from django.template import Context
 from django.urls import reverse
-from wagtail.admin.panels import Panel
+from django.utils.html import format_html
+from wagtail.admin.panels import FieldPanel, Panel
 
 from cast.transcripts.generation_status import get_transcript_generation_status_context, transcript_voice_counts
+
+
+class VisibleDatePanel(FieldPanel):
+    """Send the date the editor was shown along, so that the form can tell whether it was changed.
+
+    Django compares fields with a callable default to a hidden initial value, which
+    Wagtail's panel does not render. The value has the format of the visible input,
+    because that one has no seconds.
+    """
+
+    class BoundPanel(FieldPanel.BoundPanel):
+        def get_context_data(self, parent_context: Context | dict[str, Any] | None = None) -> dict[str, Any]:
+            context = super().get_context_data(parent_context)
+            field = self.bound_field
+            if field is None:
+                return context
+            if self.form.is_bound:
+                shown = self.form.data.get(field.html_initial_name)
+            else:
+                shown = field.field.widget.format_value(field.value())
+            if shown is not None:
+                context["rendered_field"] += format_html(
+                    '<input type="hidden" name="{}" value="{}">', field.html_initial_name, shown
+                )
+            return context
 
 
 class EpisodeTranscriptStatusPanel(Panel):

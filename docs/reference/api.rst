@@ -635,6 +635,8 @@ Request fields:
 - ``search_description`` (optional): Wagtail Promote-tab description used for search and social previews.
 - ``visible_date`` (optional): ISO 8601 datetime string. The date shown for the
   post, also used for sorting; a future date does not delay publication.
+  Without it, the draft gets the current time, and a scheduled first publication
+  replaces that with its go-live time (:ref:`scheduling_posts`).
 - ``cover_image`` (optional): ``{"id": <image id>, "alt_text": "…"}``.
 - ``tags`` (optional): list of tag name strings.
 - ``categories`` (optional): list of ``PostCategory`` IDs.
@@ -1026,6 +1028,8 @@ Update fields:
 - ``search_description`` (optional): Wagtail Promote-tab description; send ``""`` to clear it.
 - ``visible_date`` (optional): ISO 8601 datetime string. The date shown for the
   post, also used for sorting; a future date does not delay publication.
+  A date sent here counts as chosen, also if it is the current one, and a
+  scheduled publication keeps it. Omit the field to leave it as it is.
 - ``cover_image`` (optional): ``{"id": <image id>, "alt_text": "…"}``, or
   ``null`` to clear the draft cover image.
 - ``tags`` (optional): full replacement list of tag name strings.

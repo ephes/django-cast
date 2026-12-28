@@ -121,6 +121,7 @@ Main content model for blog posts with rich media support.
     class Post(Page):
         uuid = UUIDField()
         visible_date = DateTimeField()
+        automatic_visible_date = DateTimeField(null=True)
         comments_enabled = BooleanField()
         cover_image = ForeignKey('wagtailimages.Image')
         cover_alt_text = CharField(max_length=255)
@@ -162,6 +163,9 @@ episodes because episodes use ``Post.body``.
 **Properties:**
 
 - ``blog``: Parent Blog instance
+- ``visible_date_is_automatic``: Whether ``visible_date`` still equals
+  ``automatic_visible_date``, the date django-cast set itself. Only such a date is
+  replaced by the go-live time of a scheduled first publication (:ref:`scheduling_posts`)
 - ``has_audio``: Boolean indicating audio presence
 - ``comments_are_enabled``: Checks if comments allowed
 - ``media_lookup``: Dict mapping media types to objects

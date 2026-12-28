@@ -285,8 +285,8 @@ Scheduling Posts
 Posts and episodes are scheduled with Wagtail's publishing schedule, not with
 the visible date:
 
-1. Set the visible date to the planned date and time if the post should show it.
-   Publishing does not change the visible date
+1. Leave the visible date alone if the post should show the scheduled date and
+   time. Change it only if the post should show another date
 2. In the page editor, open the **Status** side panel, choose **Set schedule**,
    enter the date and time under **Go live date/time** and save the schedule
 3. Select **Schedule to publish**. The post stays a draft until its time comes.
@@ -296,6 +296,25 @@ Wagtail publishes the post the next time its ``publish_scheduled`` management
 command runs after that time. Nothing is published if the command never runs,
 so the site has to run it regularly, for example every few minutes from cron or
 a systemd timer (:ref:`scheduled_publishing`).
+
+When a scheduled post goes live for the first time, its visible date becomes the
+**Go live date/time**, so the feeds, the blog index and the post itself show the
+same date. The time of the ``publish_scheduled`` run does not matter. This only
+replaces the date that django-cast suggested for the new draft:
+
+- A date that you changed stays, also if it is in the past.
+- Posts that were published before keep their date, whatever you change or
+  schedule later.
+- django-cast does not know who set the date of drafts from releases before
+  0.2.71 or of posts created by your own code, so it leaves those dates alone.
+  Set the visible date yourself for them. Your code can store the date in
+  ``automatic_visible_date``, too, to mark it as replaceable.
+- Publishing without a schedule does not change the visible date.
+
+A theme or site that replaces ``content_panels`` or ``base_form_class`` of posts
+or episodes needs ``cast.wagtail_panels.VisibleDatePanel`` for the visible date and
+``cast.models.pages.PostForm`` as the base of the form. Otherwise the date of a
+draft created there counts as set by hand.
 
 A published post with a visible date in the future is public right away, at the
 top of the blog index and the feeds.

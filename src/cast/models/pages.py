@@ -49,7 +49,7 @@ from cast.presenters import render_post_description
 from cast.publication import PublicationRejected, PublicationViolation, episode_audio_violation
 from cast.robots import apply_blog_robots_header
 from cast.teaser import post_teaser
-from cast.wagtail_panels import EpisodeFeedStatusPanel, EpisodeTranscriptStatusPanel
+from cast.wagtail_panels import EpisodeFeedStatusPanel, EpisodeTranscriptStatusPanel, VisibleDatePanel
 
 from .image_renditions import ImagesWithType
 from .repository import (
@@ -72,7 +72,8 @@ logger = logging.getLogger(__name__)
 
 VISIBLE_DATE_HELP_TEXT = _(
     "The date shown for this page, also used for sorting. A date in the future does not delay "
-    "publication: to publish later, set a schedule in the Status panel."
+    "publication: to publish later, set a schedule in the Status panel. A new page then gets the "
+    "date and time of the schedule, unless you change the date here."
 )
 BODY_HELP_TEXT = _(
     "The overview is shown in the list and on the page itself, the detail section only on the page itself."
@@ -160,6 +161,29 @@ class HasPostDetails(Protocol):
     episode_contributors: list[Any] | None
 
 
+class PostForm(WagtailAdminPageForm):
+    """Remember whether an editor chose the visible date or left the suggested one."""
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        if cleaned_data.get("visible_date") is None:
+            return cleaned_data
+        post, field = self.instance, self["visible_date"]
+        # Without the hidden initial value of VisibleDatePanel, Django reports a change.
+        changed = "visible_date" in self.changed_data
+        if post.pk is None:
+            post.automatic_visible_date = None if changed else cleaned_data["visible_date"]
+            return cleaned_data
+        stored = field.field.widget.format_value(field.field.prepare_value(post.visible_date))
+        # The input drops the seconds, and an automatic date may have become the
+        # date of the schedule since the form was opened.
+        if field.data == stored or (post.visible_date_is_automatic and not changed):
+            cleaned_data["visible_date"] = post.visible_date
+        if changed:
+            post.automatic_visible_date = None
+        return cleaned_data
+
+
 class Post(Page):
     class Meta:
         verbose_name = _("post")
@@ -173,6 +197,8 @@ class Post(Page):
         help_text=_("The visible date of the post which is used for sorting."),
         db_index=True,
     )
+    # The visible date that django-cast set itself. Empty if nobody knows where the date came from.
+    automatic_visible_date = models.DateTimeField(null=True, editable=False)
     comments_enabled: models.BooleanField = models.BooleanField(
         _("comments enabled"),
         default=True,
@@ -232,7 +258,7 @@ class Post(Page):
     ]
 
     content_panels = Page.content_panels + [
-        FieldPanel("visible_date", help_text=VISIBLE_DATE_HELP_TEXT),
+        VisibleDatePanel("visible_date", help_text=VISIBLE_DATE_HELP_TEXT),
         FieldPanel("categories", widget=forms.CheckboxSelectMultiple),
         FieldPanel("tags"),
         MultiFieldPanel(
@@ -252,6 +278,12 @@ class Post(Page):
     parent_page_types = ["cast.Blog", "cast.Podcast"]
     # A copy is a new feed item, so it gets a UUID of its own.
     exclude_fields_in_copy = ["uuid"]
+    base_form_class = PostForm
+
+    @property
+    def visible_date_is_automatic(self) -> bool:
+        """Whether the visible date is still the one that django-cast set, not one that somebody chose."""
+        return self.automatic_visible_date is not None and self.visible_date == self.automatic_visible_date
 
     @property
     def feed_guid(self) -> str:
@@ -674,7 +706,7 @@ class Post(Page):
         return save_return
 
 
-class CustomEpisodeForm(WagtailAdminPageForm):
+class CustomEpisodeForm(PostForm):
     """
     Custom form for Episode to validate the podcast_audio field.
 
@@ -867,7 +899,7 @@ class Episode(Post):
     parent_page_types = ["cast.Podcast"]
 
     content_panels = Page.content_panels + [
-        FieldPanel("visible_date", help_text=VISIBLE_DATE_HELP_TEXT),
+        VisibleDatePanel("visible_date", help_text=VISIBLE_DATE_HELP_TEXT),
         FieldPanel("podcast_audio"),
         MultiFieldPanel(
             [InlinePanel("contributor_assignments", label=_("Contributor"))],

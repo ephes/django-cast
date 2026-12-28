@@ -570,6 +570,8 @@ class PostEditorMixin:
             self._apply_type_fields(page, data, user, get_parent=lambda: parent)
             if data.get("visible_date") is not None:
                 page.visible_date = data["visible_date"]
+            else:
+                page.automatic_visible_date = page.visible_date
             self._check_unique_slug(parent, slug)
             parent.add_child(instance=page)
             if data["tags"]:
@@ -622,6 +624,7 @@ class PostEditorMixin:
             draft.search_description = data["search_description"]
         if "visible_date" in data:
             draft.visible_date = data["visible_date"]
+            draft.automatic_visible_date = None
         if "cover_image" in data:
             draft.cover_image, draft.cover_alt_text = self._resolve_cover_image(data["cover_image"], user)
         if "tags" in data:
