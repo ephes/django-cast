@@ -339,8 +339,8 @@ instead of starting a second worker.
 Managing subscribers
 ====================
 
-**Newsletter subscribers** in the Wagtail admin menu lists all addresses with
-blog, status and dates, with a filter and a search by address. There you can
+**Newsletter** in the Wagtail admin menu lists all subscribers with blog, status
+and dates, with a filter and a search by address. There you can
 
 * delete an address (the same as unsubscribing it),
 * set an address to **Blocked**, for example after a bounce. A blocked address

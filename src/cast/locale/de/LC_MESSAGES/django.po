@@ -1958,7 +1958,7 @@ msgstr "Optionale Notiz, zum Beispiel „Hard Bounce“."
 msgid "Newsletter subscriber"
 msgstr "Newsletter-Abonnent"
 
-#: models/newsletter.py wagtail_hooks.py
+#: models/newsletter.py
 msgid "Newsletter subscribers"
 msgstr "Newsletter-Abonnenten"
 

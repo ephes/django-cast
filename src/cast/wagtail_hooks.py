@@ -338,7 +338,8 @@ class NewsletterSubscriberViewSet(SnippetViewSet):
 
     model = NewsletterSubscriber
     icon = "mail"
-    menu_label = _("Newsletter subscribers")
+    # Short enough for the sidebar, which cuts off longer labels.
+    menu_label = _("Newsletter")
     add_to_admin_menu = True
     menu_order = 220
     list_display = ["email", "blog", "status", "created", "confirmed_at"]

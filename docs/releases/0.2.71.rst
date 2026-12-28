@@ -291,6 +291,9 @@ Fixes
   their date as well, because nobody knows whether it was chosen: check the visible date
   of drafts that are scheduled already (:ref:`scheduling_posts`).
 
+- The Wagtail admin menu lists the newsletter subscribers under **Newsletter**. The longer
+  label did not fit into the sidebar and was cut off.
+
 - The keys in the keyboard shortcuts of the custom audio player are readable in themes
   that use Bootstrap: they had Bootstrap's text color for keys, light on light or dark on
   dark, on the background of the player.

@@ -4,6 +4,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import translation
 
 from cast.checks import check_newsletter_task_backend
 from cast.models import NewsletterDelivery, NewsletterIssue, NewsletterSettings, NewsletterSubscriber
@@ -208,6 +209,12 @@ def test_subscribers_are_listed_in_the_admin(admin_client, newsletter_settings, 
 
     assert response.status_code == 200
     assert "alice@example.org" in response.content.decode()
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_subscribers_have_a_menu_label_that_fits_into_the_sidebar(language):
+    with translation.override(language):
+        assert str(NewsletterSubscriber.snippet_viewset.menu_label) == "Newsletter"
 
 
 def test_subscriber_details_show_the_proof_of_consent_but_not_the_secret_key(client, subscribe_to):
