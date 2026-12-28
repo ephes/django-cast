@@ -32,6 +32,8 @@ timestamps).
 Admin deletion confirms the reviewed video, and a failing search index does not
 turn a committed upload into an error; see :ref:`media_admin_management`.
 
+A theme can show a small copy of a large poster, see :ref:`page_pictures`.
+
 .. _video_poster_generation:
 
 Poster Generation

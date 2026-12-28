@@ -117,6 +117,11 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- Themes can serve the pictures a phone shows first from the site itself, small enough for
+  phones: the cover of a post, the picture its text begins with and the posters of videos.
+  A site opts in with ``cast.picture_urls`` (:ref:`page_pictures`). The themes of
+  django-cast itself do not change.
+
 - Podcasts that move to django-cast from another host can keep the GUIDs of their
   episodes, so that podcast apps do not download them again. Set the new optional
   ``Episode.external_guid`` field to the GUID from the old feed; RSS and Atom

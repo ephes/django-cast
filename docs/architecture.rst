@@ -429,6 +429,8 @@ Code Organization
     │   # Feeds, players and HTTP
     ├── feeds.py                    # RSS/podcast feeds
     ├── follow_links.py             # Subscription link data
+    ├── page_pictures.py           # First pictures of a post from the site itself
+    ├── picture_urls.py            # Optional addresses for these pictures
     ├── player.py                   # Custom audio player payload
     ├── player_texts.py             # Translated texts of the audio players
     ├── podlove.py                  # Podlove Web Player config

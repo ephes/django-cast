@@ -337,6 +337,49 @@ what is missing.
 Code that assigns a new file to an image outside the Wagtail form has to delete
 the old renditions itself and run ``sync_renditions`` afterwards.
 
+.. _page_pictures:
+
+First Pictures from the Site Itself
+===================================
+
+The cover of a post, the picture its text begins with or the poster of a video is often the
+largest thing on the screen of a phone. If the media files are on another host, such as a CDN,
+that picture waits for a connection of its own, and a poster can be a photo of several megabytes.
+A theme can take these pictures from the site itself, in a size made for phones.
+
+The site includes the addresses, under a path of its choice:
+
+.. code-block:: python
+
+    path("page-pictures/", include("cast.picture_urls")),
+
+Without this line the same template code writes the addresses of the storage, and nothing changes.
+The themes of django-cast itself do not use these pictures.
+
+A theme puts the tags around the text of a post. ``cast_page_pictures`` takes the post and whether
+the first picture of the text is visible at once, because no player or cover stands above it:
+
+.. code-block:: html+django
+
+    {% load cast_page_pictures %}
+    {% cast_page_pictures page True as pictures %}
+    {% filter cast_place_pictures:pictures %}{% include "./post_body.html" %}{% endfilter %}
+
+    <img src="{{ cover|cast_picture_address }}" alt="">  {# cover is a Wagtail rendition #}
+
+- On screens up to 480 pixels, the first ``<picture>`` gets a WebP copy that is 760 pixels wide.
+  It is created like any other rendition when the page is first shown. GIF and SVG files stay.
+- Posters become WebP files of at most 960 x 1280 pixels. They are made when they are first
+  requested; the stored poster does not change.
+- The files stay in the default cache for 30 days and in browsers for a week. An original with a
+  new name gets a new address.
+- Every address carries a signature, so that only pictures named on a page are served. As with
+  the files in the storage, whoever knows the address of a picture on a restricted page can load it.
+- If the storage does not answer, the browser is sent to the address of the storage.
+
+Python code finds the same in ``cast.page_pictures``: ``picture_address()``, ``poster_address()``,
+``phone_picture()``, ``small_posters()`` and ``place_pictures()``.
+
 .. _rendition_system:
 
 Rendition System Internals
