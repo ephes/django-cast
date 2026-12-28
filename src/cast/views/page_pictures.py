@@ -13,17 +13,9 @@ from PIL import Image, ImageOps
 from wagtail.images import get_image_model
 
 from ..models import Video
-from ..page_pictures import CACHE_SECONDS, POSTER_BOX, cache_key, file_name, signature_is_valid
+from ..page_pictures import CACHE_SECONDS, CONTENT_TYPES, POSTER_BOX, cache_key, file_name, signature_is_valid
 
 BROWSER_SECONDS = 7 * 24 * 60 * 60
-# No SVG: from the site's own address it could run scripts.
-CONTENT_TYPES = {
-    ".avif": "image/avif",
-    ".jpeg": "image/jpeg",
-    ".jpg": "image/jpeg",
-    ".png": "image/png",
-    ".webp": "image/webp",
-}
 
 
 def _serve(
@@ -64,10 +56,12 @@ def picture(request: HttpRequest, image_id: int, signature: str, name: str) -> H
 def _small_poster(file: Any) -> bytes:
     with Image.open(file) as source:
         source.draft("RGB", POSTER_BOX)  # A large JPEG opens in a smaller size, which saves time and memory.
+        # The colors of a photo from a phone need its profile; those of other modes do not fit after converting.
+        profile = source.info.get("icc_profile") if source.mode == "RGB" else None
         small = ImageOps.exif_transpose(source).convert("RGB")
     small.thumbnail(POSTER_BOX)
     result = BytesIO()
-    small.save(result, "WEBP", quality=65)
+    small.save(result, "WEBP", quality=65, icc_profile=profile)
     return result.getvalue()
 
 

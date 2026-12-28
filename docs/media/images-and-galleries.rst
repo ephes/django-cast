@@ -370,15 +370,18 @@ the first picture of the text is visible at once, because no player or cover sta
 - On screens up to 480 pixels, the first ``<picture>`` gets a WebP copy that is 760 pixels wide.
   It is created like any other rendition when the page is first shown. GIF and SVG files stay.
 - Posters become WebP files of at most 960 x 1280 pixels. They are made when they are first
-  requested; the stored poster does not change. The ``<video>`` gets the width and height of its
-  poster, so that the text below does not move when the poster arrives. The theme needs the usual
+  requested; the stored poster does not change. The ``<video>`` gets the width and height of the
+  stored poster, so that the text below does not move when the poster arrives. The theme needs the usual
   ``video { max-width: 100%; height: auto; }``. The first view of a page reads the size from the
   storage; it then stays in the default cache for 30 days.
 - The files stay in the default cache for 30 days and in browsers for a week. An original with a
-  new name gets a new address.
+  new name gets a new address. A storage that overwrites files of the same name
+  (``AWS_S3_FILE_OVERWRITE``) shows the old picture until then, and a deleted picture stays
+  reachable at its address for as long. Clear the default cache if it has to go at once.
 - Every address carries a signature, so that only pictures named on a page are served. As with
   the files in the storage, whoever knows the address of a picture on a restricted page can load it.
-- If the storage does not answer, the browser is sent to the address of the storage.
+- If the storage does not answer, the browser is sent to the address of the storage. A broken
+  original leaves the page as it would be without these pictures. Both are logged and tried again.
 
 Python code finds the same in ``cast.page_pictures``: ``picture_address()``, ``poster_address()``,
 ``phone_picture()``, ``small_posters()`` and ``place_pictures()``.

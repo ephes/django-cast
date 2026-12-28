@@ -8,6 +8,7 @@ Themes call these functions, directly or through ``{% load cast_page_pictures %}
 work as soon as the site includes ``cast.picture_urls``; without it they are those of the storage.
 """
 
+import logging
 import re
 from collections.abc import Iterable, Mapping
 from hashlib import sha256
@@ -21,13 +22,22 @@ from django.urls import NoReverseMatch, reverse
 from django.utils.crypto import constant_time_compare
 from PIL import Image
 from wagtail.images import get_image_model
-from wagtail.images.models import SourceImageIOError
 
 from .models import Video
 
 if TYPE_CHECKING:
     from .models import Post
 
+logger = logging.getLogger(__name__)
+
+# What the site serves itself. No SVG: from the site's own address it could run scripts.
+CONTENT_TYPES = {
+    ".avif": "image/avif",
+    ".jpeg": "image/jpeg",
+    ".jpg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
 # As wide as most phones at two pixels per point.
 PHONE_PICTURE_SPEC = "width-760|format-webp|webpquality-65"
 # A small poster fits into this box. Upright ones get more height.
@@ -49,7 +59,7 @@ _SIZE = re.compile(r"(?<![\w-])(?:width|height)\s*=", re.IGNORECASE)
 
 
 class Poster(NamedTuple):
-    """The small poster of a video. The sides are 0 if the file could not be read."""
+    """The small poster of a video and the sides of the original, which are 0 if they are not known."""
 
     address: str
     width: int = 0
@@ -65,13 +75,20 @@ def cache_key(kind: str, pk: int, name: str) -> str:
     return f"cast:page-pictures:{kind}:{pk}:{sha256(name.encode()).hexdigest()}"
 
 
+def _signer() -> Signer:
+    return Signer(salt="cast.page_pictures")
+
+
 def signature(kind: str, pk: int, name: str) -> str:
     """Only addresses that a page of the site has named are served."""
-    return Signer(salt="cast.page_pictures").signature(f"{kind}:{pk}:{name}")
+    return _signer().signature(f"{kind}:{pk}:{name}")
 
 
 def signature_is_valid(kind: str, pk: int, name: str, given: str) -> bool:
-    return constant_time_compare(signature(kind, pk, name), given)
+    signer = _signer()
+    # Pages from a cache may be older than the current secret key.
+    keys = [signer.key, *signer.fallback_keys]
+    return any(constant_time_compare(signer.signature(f"{kind}:{pk}:{name}", key), given) for key in keys)
 
 
 def _own_address(kind: str, pk: int, file: Any) -> str:
@@ -83,7 +100,9 @@ def _own_address(kind: str, pk: int, file: Any) -> str:
 
 
 def picture_address(rendition: Any) -> str:
-    """The address of a rendition on this site."""
+    """The address of a rendition on this site; other formats than those for photos keep theirs."""
+    if PurePosixPath(rendition.file.name).suffix.lower() not in CONTENT_TYPES:
+        return rendition.url
     # Not the id of the rendition: Wagtail returns a fresh one without it.
     return _own_address("picture", rendition.image_id, rendition.file)
 
@@ -94,20 +113,19 @@ def poster_address(video: Video) -> str:
 
 
 def _poster_size(video: Video) -> tuple[int, int]:
-    """The sides of the small poster, so that the text below does not move when it arrives."""
+    """The sides of the poster, so that the text below does not move when it arrives."""
     key = cache_key("poster-size", video.pk, file_name(video.poster))
     size = cache.get(key)
     if size is None:
         try:
             with video.poster.open("rb") as file, Image.open(file) as source:
-                width, height = source.size
+                size = source.size
                 if source.getexif().get(_EXIF_ORIENTATION, 1) >= 5:  # a quarter turn
-                    width, height = height, width
+                    size = size[1], size[0]
         except Exception:  # Every storage has errors of its own. The page works without the size.
+            logger.warning("Could not read the poster of video %s", video.pk, exc_info=True)
             cache.set(key, (0, 0), _RETRY_SECONDS)
             return 0, 0
-        scale = min(1, POSTER_BOX[0] / width, POSTER_BOX[1] / height)
-        size = max(1, round(width * scale)), max(1, round(height * scale))
         cache.set(key, size, CACHE_SECONDS)
     return size
 
@@ -121,6 +139,18 @@ def _resolve(values: Iterable[Any], model: Any) -> list[Any]:
     return [item for item in objects if item is not None]
 
 
+def _phone_copy(image: Any) -> str:
+    failed = cache_key("phone-picture-failed", image.pk, file_name(image.file))
+    if cache.get(failed):
+        return ""
+    try:
+        return picture_address(image.get_rendition(PHONE_PICTURE_SPEC))
+    except Exception:  # A broken original or a storage that does not answer: the page shows what it has.
+        logger.warning("Could not create the phone picture of image %s", image.pk, exc_info=True)
+        cache.set(failed, True, _RETRY_SECONDS)
+        return ""
+
+
 def phone_picture(page: "Post") -> str:
     """The address of a small copy of the picture the text of a post begins with, or ""."""
     for section in page.body:
@@ -131,18 +161,31 @@ def phone_picture(page: "Post") -> str:
             # A GIF may move and an SVG scales, which the copy would not.
             if not image or image[0].file.name.lower().endswith((".gif", ".svg")):
                 return ""
-            try:
-                return picture_address(image[0].get_rendition(PHONE_PICTURE_SPEC))
-            except SourceImageIOError:
-                return ""
+            return _phone_copy(image[0])
     return ""
 
 
+def _without_query(address: str) -> str:
+    # Storages may sign every address anew.
+    return address.partition("?")[0]
+
+
 def small_posters(page: "Post") -> dict[str, Poster]:
-    """The small posters by the address of the original, for the videos in the text of a post."""
+    """The small posters by the address of the original without its query, for the videos in the text of a post."""
     values = [block.value for section in page.body for block in section.value if block.block_type == "video"]
-    videos = [video for video in _resolve(values, Video) if video.poster]
-    return {video.poster.url: Poster(poster_address(video), *_poster_size(video)) for video in videos}
+    posters = {}
+    readable = True
+    for video in _resolve(values, Video):
+        if not video.poster:
+            continue
+        original, address = video.poster.url, poster_address(video)
+        if address == original:
+            continue  # The site does not include the addresses, so nothing changes.
+        # A storage that did not answer once is not asked again for this page.
+        size = _poster_size(video) if readable else (0, 0)
+        readable = bool(size[0])
+        posters[_without_query(original)] = Poster(address, *size)
+    return posters
 
 
 def place_pictures(html: str, *, phone_picture: str = "", posters: Mapping[str, Poster] | None = None) -> str:
@@ -155,7 +198,7 @@ def place_pictures(html: str, *, phone_picture: str = "", posters: Mapping[str, 
 
     def with_small_poster(attributes: str) -> str:
         given = _POSTER.search(attributes)
-        poster = (posters or {}).get(unescape(given[1])) if given else None
+        poster = (posters or {}).get(_without_query(unescape(given[1]))) if given else None
         if not given or not poster:
             return attributes
         size = f' width="{poster.width}" height="{poster.height}"'

@@ -8,8 +8,7 @@ from django.http import Http404
 from django.template import Context, Template
 from django.test import RequestFactory, override_settings
 from django.urls import include, path, reverse
-from PIL import Image as PillowImage
-from wagtail.images.models import SourceImageIOError
+from PIL import Image as PillowImage, ImageCms
 
 from cast import page_pictures
 from cast.page_pictures import Poster, phone_picture, picture_address, place_pictures, poster_address, small_posters
@@ -20,9 +19,9 @@ urlpatterns = [path("bilder/", include("cast.picture_urls")), *test_urlpatterns]
 with_addresses = override_settings(ROOT_URLCONF=__name__)
 
 
-def jpeg(size, exif=None) -> ContentFile:
+def jpeg(size, mode="RGB", **options) -> ContentFile:
     content = io.BytesIO()
-    PillowImage.new("RGB", size, (200, 30, 30)).save(content, "JPEG", **({"exif": exif} if exif else {}))
+    PillowImage.new(mode, size).save(content, "JPEG", **options)
     return ContentFile(content.getvalue(), name="photo.jpg")
 
 
@@ -96,12 +95,13 @@ def test_only_addresses_from_a_page_are_served(client, image):
 def test_poster_becomes_small_and_upright(client, video):
     exif = PillowImage.Exif()
     exif[0x0112] = 6  # turned by a quarter
-    video.poster.save("photo.jpg", jpeg((3000, 2000), exif))
+    video.poster.save("photo.jpg", jpeg((3000, 2000), exif=exif))
     response = client.get(poster_address(video))
     assert response["Content-Type"] == "image/webp"
     [announced] = small_posters(page(("video", video.pk))).values()
     with PillowImage.open(io.BytesIO(response.content)) as small:
-        assert small.size == (announced.width, announced.height)
+        assert (announced.width, announced.height) == (2000, 3000)
+        assert small.width / small.height == pytest.approx(2 / 3, abs=0.01)
         assert small.format == "WEBP"
         assert small.width < small.height <= 1280
         assert small.width <= 960
@@ -128,7 +128,7 @@ def test_replaced_poster_is_gone(video_with_poster):
 
 @with_addresses
 @pytest.mark.django_db
-def test_phone_picture_is_the_one_the_text_begins_with(image, monkeypatch):
+def test_phone_picture_is_the_one_the_text_begins_with(image):
     address = phone_picture(page(("heading", "Hi"), ("paragraph", "Text"), ("image", image.pk)))
     assert address.startswith("/bilder/picture/") and address.endswith(".webp")
     assert phone_picture(page(("image", image))) == address  # a preview holds objects
@@ -137,11 +137,6 @@ def test_phone_picture_is_the_one_the_text_begins_with(image, monkeypatch):
     assert phone_picture(page(("image", 4711))) == ""
     assert phone_picture(page(("paragraph", "Text"))) == ""
 
-    def gone(self, spec):
-        raise SourceImageIOError
-
-    monkeypatch.setattr(type(image), "get_rendition", gone)
-    assert phone_picture(page(("image", image.pk))) == ""
     image.file.name = "moving.GIF"
     assert phone_picture(page(("image", image))) == ""
 
@@ -156,7 +151,7 @@ def test_post_with_an_image(post_with_image):
 @with_addresses
 @pytest.mark.django_db
 def test_post_with_a_video(post_with_video, video_with_poster, monkeypatch):
-    posters = {video_with_poster.poster.url: Poster(poster_address(video_with_poster), 960, 640)}
+    posters = {video_with_poster.poster.url: Poster(poster_address(video_with_poster), 3000, 2000)}
     assert small_posters(post_with_video) == posters
     monkeypatch.setattr("cast.page_pictures.Image", None)  # the size is not read again
     assert small_posters(post_with_video) == posters
@@ -170,7 +165,7 @@ def test_place_pictures():
         '<picture><source srcset="large.avif"><img src="large.jpg"></picture><picture><source srcset="b.avif"></picture>'
         '<video controls poster="https://cdn/a.jpg?x=1&amp;y=2" data-poster="a"></video><video poster="other.jpg"><video>'
     )
-    posters = {"https://cdn/a.jpg?x=1&y=2": Poster("/p/a.webp", 960, 640)}
+    posters = {"https://cdn/a.jpg": Poster("/p/a.webp", 960, 640)}
     placed = place_pictures(html, phone_picture="/small.webp?a&b", posters=posters)
     source = '<source media="(max-width: 480px)" srcset="/small.webp?a&amp;b" type="image/webp">'
     assert placed == html.replace('<source srcset="large', f'{source}<source srcset="large').replace(
@@ -185,6 +180,75 @@ def test_a_video_keeps_its_own_size():
     html = '<video width="10" poster="a.jpg">'
     assert place_pictures(html, posters={"a.jpg": Poster("b.webp", 2, 1)}) == '<video width="10" poster="b.webp">'
     assert place_pictures('<video poster="a.jpg">', posters={"a.jpg": Poster("b.webp")}) == '<video poster="b.webp">'
+
+
+@with_addresses
+@pytest.mark.django_db
+def test_a_broken_picture_does_not_break_the_page(image, monkeypatch, caplog):
+    calls = []
+
+    def broken(self, spec):
+        calls.append(spec)
+        raise OSError("image file is truncated")
+
+    monkeypatch.setattr(type(image), "get_rendition", broken)
+    assert phone_picture(page(("image", image.pk))) == phone_picture(page(("image", image.pk))) == ""
+    assert len(calls) == 1  # not tried again on every view
+    assert f"image {image.pk}" in caplog.text
+
+
+@pytest.mark.django_db
+def test_nothing_changes_without_the_urls(video_with_poster, monkeypatch):
+    monkeypatch.setattr("cast.page_pictures.Image", None)  # the storage is not read
+    assert small_posters(page(("video", video_with_poster.pk))) == {}
+
+
+@with_addresses
+@pytest.mark.django_db
+def test_a_silent_storage_is_asked_once_for_a_page(user, monkeypatch):
+    videos = [
+        SimpleNamespace(pk=pk, poster=SimpleNamespace(url=f"/{pk}.jpg?sig={pk}", name=f"{pk}.jpg")) for pk in (1, 2)
+    ]
+    asked = []
+
+    def no_answer(video):
+        asked.append(video.pk)
+        return 0, 0
+
+    monkeypatch.setattr("cast.page_pictures._poster_size", no_answer)
+    posters = small_posters(page(*(("video", video) for video in videos)))
+    assert posters == {f"/{video.pk}.jpg": Poster(poster_address(video)) for video in videos}
+    assert asked == [1]
+    # The storage signs the address anew when the block is rendered.
+    assert 'poster="/bilder/poster/1/' in place_pictures('<video poster="/1.jpg?sig=other">', posters=posters)
+
+
+@with_addresses
+@pytest.mark.django_db
+def test_formats_that_are_not_served_keep_their_address(image):
+    rendition = SimpleNamespace(image_id=1, file=SimpleNamespace(name="images/a.width-20.gif"), url="/media/a.gif")
+    assert picture_address(rendition) == "/media/a.gif"
+
+
+@with_addresses
+@pytest.mark.django_db
+@pytest.mark.parametrize(("mode", "kept"), [("RGB", True), ("L", False)])
+def test_colors_of_a_poster_keep_their_profile(client, video, mode, kept):
+    profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("sRGB")).tobytes()
+    video.poster.save("photo.jpg", jpeg((20, 10), mode=mode, icc_profile=profile))
+    with PillowImage.open(io.BytesIO(client.get(poster_address(video)).content)) as small:
+        assert (small.info.get("icc_profile") == profile) == kept
+    video.poster.delete(save=False)
+
+
+@pytest.mark.django_db
+def test_addresses_survive_a_new_secret_key(settings):
+    settings.SECRET_KEY = "old"
+    signature = page_pictures.signature("picture", 1, "a.webp")
+    settings.SECRET_KEY = "new"
+    assert not page_pictures.signature_is_valid("picture", 1, "a.webp", signature)
+    settings.SECRET_KEY_FALLBACKS = ["old"]
+    assert page_pictures.signature_is_valid("picture", 1, "a.webp", signature)
 
 
 @with_addresses
