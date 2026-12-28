@@ -168,11 +168,11 @@ def place_pictures(html: str, *, phone_picture: str = "", posters: Mapping[str, 
         name = (match["name"] or "").lower()
         if name == "video":
             return f"<{match['name']}{with_small_poster(match['attributes'])}>"
-        if name in {"img", "source"} and phone_picture:
+        if name in {"img", "picture"} and phone_picture:
             address, phone_picture = phone_picture, ""
-            if name == "source":  # An image without a <picture> around it has no place for a source.
+            if name == "picture":  # An image without a <picture> around it has no place for a source.
                 source = f'<source media="(max-width: 480px)" srcset="{escape(address)}" type="image/webp">'
-                return f"{source}{match[0]}"
+                return f"{match[0]}{source}"
         return match[0]
 
     return _PIECE.sub(place, html)

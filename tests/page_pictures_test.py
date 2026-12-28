@@ -166,7 +166,7 @@ def test_post_with_a_video(post_with_video, video_with_poster, monkeypatch):
 
 def test_place_pictures():
     html = (
-        "<!-- <source> --><script>'<img>'</script>"
+        "<!-- <picture> --><script>'<img>'</script><audio><source src='a.mp3'></audio>"
         '<picture><source srcset="large.avif"><img src="large.jpg"></picture><picture><source srcset="b.avif"></picture>'
         '<video controls poster="https://cdn/a.jpg?x=1&amp;y=2" data-poster="a"></video><video poster="other.jpg"><video>'
     )
