@@ -12,7 +12,7 @@ from PIL import Image as PillowImage
 from wagtail.images.models import SourceImageIOError
 
 from cast import page_pictures
-from cast.page_pictures import phone_picture, picture_address, place_pictures, poster_address, small_posters
+from cast.page_pictures import Poster, phone_picture, picture_address, place_pictures, poster_address, small_posters
 from cast.views.page_pictures import poster as poster_view
 from tests.urls import urlpatterns as test_urlpatterns
 
@@ -99,7 +99,9 @@ def test_poster_becomes_small_and_upright(client, video):
     video.poster.save("photo.jpg", jpeg((3000, 2000), exif))
     response = client.get(poster_address(video))
     assert response["Content-Type"] == "image/webp"
+    [announced] = small_posters(page(("video", video.pk))).values()
     with PillowImage.open(io.BytesIO(response.content)) as small:
+        assert small.size == (announced.width, announced.height)
         assert small.format == "WEBP"
         assert small.width < small.height <= 1280
         assert small.width <= 960
@@ -113,6 +115,7 @@ def test_browser_goes_to_the_storage_if_the_file_cannot_be_read(client, video):
     response = client.get(poster_address(video))
     assert response.status_code == 302
     assert response["Location"] == video.poster.url
+    assert small_posters(page(("video", video.pk))) == {video.poster.url: Poster(poster_address(video))}
     video.poster.delete(save=False)
 
 
@@ -152,8 +155,11 @@ def test_post_with_an_image(post_with_image):
 
 @with_addresses
 @pytest.mark.django_db
-def test_post_with_a_video(post_with_video, video_with_poster):
-    assert small_posters(post_with_video) == {video_with_poster.poster.url: poster_address(video_with_poster)}
+def test_post_with_a_video(post_with_video, video_with_poster, monkeypatch):
+    posters = {video_with_poster.poster.url: Poster(poster_address(video_with_poster), 960, 640)}
+    assert small_posters(post_with_video) == posters
+    monkeypatch.setattr("cast.page_pictures.Image", None)  # the size is not read again
+    assert small_posters(post_with_video) == posters
     assert phone_picture(post_with_video) == ""
     assert small_posters(page(("video", SimpleNamespace(poster=None)), ("video", None))) == {}
 
@@ -162,16 +168,23 @@ def test_place_pictures():
     html = (
         "<!-- <source> --><script>'<img>'</script>"
         '<picture><source srcset="large.avif"><img src="large.jpg"></picture><picture><source srcset="b.avif"></picture>'
-        '<video controls poster="https://cdn/a.jpg?x=1&amp;y=2" data-poster="a"></video><video poster="other.jpg">'
+        '<video controls poster="https://cdn/a.jpg?x=1&amp;y=2" data-poster="a"></video><video poster="other.jpg"><video>'
     )
-    placed = place_pictures(html, phone_picture="/small.webp?a&b", posters={"https://cdn/a.jpg?x=1&y=2": "/p/a.webp"})
+    posters = {"https://cdn/a.jpg?x=1&y=2": Poster("/p/a.webp", 960, 640)}
+    placed = place_pictures(html, phone_picture="/small.webp?a&b", posters=posters)
     source = '<source media="(max-width: 480px)" srcset="/small.webp?a&amp;b" type="image/webp">'
     assert placed == html.replace('<source srcset="large', f'{source}<source srcset="large').replace(
-        "https://cdn/a.jpg?x=1&amp;y=2", "/p/a.webp"
+        'poster="https://cdn/a.jpg?x=1&amp;y=2"', 'poster="/p/a.webp" width="960" height="640"'
     )
     assert place_pictures(html) == html
     alone = '<img src="a.jpg"><picture><source srcset="b.avif"></picture>'
     assert place_pictures(alone, phone_picture="/small.webp") == alone
+
+
+def test_a_video_keeps_its_own_size():
+    html = '<video width="10" poster="a.jpg">'
+    assert place_pictures(html, posters={"a.jpg": Poster("b.webp", 2, 1)}) == '<video width="10" poster="b.webp">'
+    assert place_pictures('<video poster="a.jpg">', posters={"a.jpg": Poster("b.webp")}) == '<video poster="b.webp">'
 
 
 @with_addresses

@@ -370,7 +370,10 @@ the first picture of the text is visible at once, because no player or cover sta
 - On screens up to 480 pixels, the first ``<picture>`` gets a WebP copy that is 760 pixels wide.
   It is created like any other rendition when the page is first shown. GIF and SVG files stay.
 - Posters become WebP files of at most 960 x 1280 pixels. They are made when they are first
-  requested; the stored poster does not change.
+  requested; the stored poster does not change. The ``<video>`` gets the width and height of its
+  poster, so that the text below does not move when the poster arrives. The theme needs the usual
+  ``video { max-width: 100%; height: auto; }``. The first view of a page reads the size from the
+  storage; it then stays in the default cache for 30 days.
 - The files stay in the default cache for 30 days and in browsers for a week. An original with a
   new name gets a new address.
 - Every address carries a signature, so that only pictures named on a page are served. As with

@@ -1,7 +1,6 @@
 """Serves the first pictures of a post from the site itself, see :mod:`cast.page_pictures`."""
 
 from collections.abc import Callable
-from hashlib import sha256
 from io import BytesIO
 from pathlib import PurePosixPath
 from typing import Any
@@ -14,13 +13,9 @@ from PIL import Image, ImageOps
 from wagtail.images import get_image_model
 
 from ..models import Video
-from ..page_pictures import file_name, signature_is_valid
+from ..page_pictures import CACHE_SECONDS, POSTER_BOX, cache_key, file_name, signature_is_valid
 
-# The name of a file changes with its picture, so both copies may live long.
-CACHE_SECONDS = 30 * 24 * 60 * 60
 BROWSER_SECONDS = 7 * 24 * 60 * 60
-# Upright posters get more height.
-POSTER_BOX = (960, 1280)
 # No SVG: from the site's own address it could run scripts.
 CONTENT_TYPES = {
     ".avif": "image/avif",
@@ -34,8 +29,7 @@ CONTENT_TYPES = {
 def _serve(
     kind: str, pk: int, name: str, content_type: str, find: Callable[[], Any], read: Callable[[Any], bytes]
 ) -> HttpResponse:
-    # The name comes from the address, and not every cache takes every character in a key.
-    key = f"cast:page-pictures:{kind}:{pk}:{sha256(name.encode()).hexdigest()}"
+    key = cache_key(kind, pk, name)
     content = cache.get(key)
     if content is None:
         file = find()

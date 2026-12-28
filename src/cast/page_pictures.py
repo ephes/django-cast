@@ -10,13 +10,16 @@ work as soon as the site includes ``cast.picture_urls``; without it they are tho
 
 import re
 from collections.abc import Iterable, Mapping
+from hashlib import sha256
 from html import escape, unescape
 from pathlib import PurePosixPath
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
+from django.core.cache import cache
 from django.core.signing import Signer
 from django.urls import NoReverseMatch, reverse
 from django.utils.crypto import constant_time_compare
+from PIL import Image
 from wagtail.images import get_image_model
 from wagtail.images.models import SourceImageIOError
 
@@ -27,6 +30,12 @@ if TYPE_CHECKING:
 
 # As wide as most phones at two pixels per point.
 PHONE_PICTURE_SPEC = "width-760|format-webp|webpquality-65"
+# A small poster fits into this box. Upright ones get more height.
+POSTER_BOX = (960, 1280)
+# The name of a file changes with its picture, so what is known about it may live long.
+CACHE_SECONDS = 30 * 24 * 60 * 60
+_RETRY_SECONDS = 10 * 60
+_EXIF_ORIENTATION = 0x0112
 # Blocks that put no picture before the first picture block.
 _BLOCKS_WITHOUT_PICTURE = {"audio", "code", "heading", "paragraph"}
 # Tags as a whole. Comments, scripts and styles are one piece each, so nothing inside them counts.
@@ -36,10 +45,24 @@ _PIECE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _POSTER = re.compile(r"""(?<![\w-])poster="([^"]*)\"""", re.IGNORECASE)
+_SIZE = re.compile(r"(?<![\w-])(?:width|height)\s*=", re.IGNORECASE)
+
+
+class Poster(NamedTuple):
+    """The small poster of a video. The sides are 0 if the file could not be read."""
+
+    address: str
+    width: int = 0
+    height: int = 0
 
 
 def file_name(file: Any) -> str:
     return PurePosixPath(file.name).name
+
+
+def cache_key(kind: str, pk: int, name: str) -> str:
+    # Not every cache takes every character of a file name in a key.
+    return f"cast:page-pictures:{kind}:{pk}:{sha256(name.encode()).hexdigest()}"
 
 
 def signature(kind: str, pk: int, name: str) -> str:
@@ -70,6 +93,25 @@ def poster_address(video: Video) -> str:
     return _own_address("poster", video.pk, video.poster)
 
 
+def _poster_size(video: Video) -> tuple[int, int]:
+    """The sides of the small poster, so that the text below does not move when it arrives."""
+    key = cache_key("poster-size", video.pk, file_name(video.poster))
+    size = cache.get(key)
+    if size is None:
+        try:
+            with video.poster.open("rb") as file, Image.open(file) as source:
+                width, height = source.size
+                if source.getexif().get(_EXIF_ORIENTATION, 1) >= 5:  # a quarter turn
+                    width, height = height, width
+        except Exception:  # Every storage has errors of its own. The page works without the size.
+            cache.set(key, (0, 0), _RETRY_SECONDS)
+            return 0, 0
+        scale = min(1, POSTER_BOX[0] / width, POSTER_BOX[1] / height)
+        size = max(1, round(width * scale)), max(1, round(height * scale))
+        cache.set(key, size, CACHE_SECONDS)
+    return size
+
+
 def _resolve(values: Iterable[Any], model: Any) -> list[Any]:
     """The objects of chooser blocks, which hold ids on a page and objects in a preview."""
     values = [value for value in values if value is not None]
@@ -96,28 +138,36 @@ def phone_picture(page: "Post") -> str:
     return ""
 
 
-def small_posters(page: "Post") -> dict[str, str]:
-    """The addresses of small posters by the address of the original, for the videos in the text of a post."""
+def small_posters(page: "Post") -> dict[str, Poster]:
+    """The small posters by the address of the original, for the videos in the text of a post."""
     values = [block.value for section in page.body for block in section.value if block.block_type == "video"]
-    return {video.poster.url: poster_address(video) for video in _resolve(values, Video) if video.poster}
+    videos = [video for video in _resolve(values, Video) if video.poster]
+    return {video.poster.url: Poster(poster_address(video), *_poster_size(video)) for video in videos}
 
 
-def place_pictures(html: str, *, phone_picture: str = "", posters: Mapping[str, str] | None = None) -> str:
+def place_pictures(html: str, *, phone_picture: str = "", posters: Mapping[str, Poster] | None = None) -> str:
     """Put the small pictures into the finished HTML of a text.
 
     ``phone_picture`` becomes the first source of the first ``<picture>``, for narrow screens only.
-    ``posters`` replaces the posters of videos.
+    ``posters`` replaces the posters of videos and gives the videos their size, if they have none.
+    Without it a browser takes 300 x 150 pixels until the poster is there.
     """
 
-    def small_poster(match: re.Match[str]) -> str:
-        address = (posters or {}).get(unescape(match[1]))
-        return f'poster="{escape(address)}"' if address else match[0]
+    def with_small_poster(attributes: str) -> str:
+        given = _POSTER.search(attributes)
+        poster = (posters or {}).get(unescape(given[1])) if given else None
+        if not given or not poster:
+            return attributes
+        size = f' width="{poster.width}" height="{poster.height}"'
+        if not poster.width or _SIZE.search(attributes):
+            size = ""
+        return f'{attributes[: given.start()]}poster="{escape(poster.address)}"{size}{attributes[given.end() :]}'
 
     def place(match: re.Match[str]) -> str:
         nonlocal phone_picture
         name = (match["name"] or "").lower()
         if name == "video":
-            return f"<{match['name']}{_POSTER.sub(small_poster, match['attributes'])}>"
+            return f"<{match['name']}{with_small_poster(match['attributes'])}>"
         if name in {"img", "source"} and phone_picture:
             address, phone_picture = phone_picture, ""
             if name == "source":  # An image without a <picture> around it has no place for a source.
