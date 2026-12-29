@@ -46,6 +46,15 @@ def get_request_scopes(auth: Any) -> set[str] | None:
     return set()
 
 
+def is_drafts_only(auth: Any) -> bool:
+    """Whether this credential may change drafts only, whatever its user may do in Wagtail.
+
+    A site sets ``drafts_only = True`` on the object that its authentication class returns
+    as ``request.auth``. Without the attribute, and for sessions, nothing changes.
+    """
+    return bool(getattr(auth, "drafts_only", False))
+
+
 class HasEditorScope(BasePermission):
     """Enforce the per-method ``required_scopes`` mapping against ``request.auth`` scopes.
 

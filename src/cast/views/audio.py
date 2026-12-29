@@ -97,7 +97,7 @@ def _audio_uses_in_revisions(audio: Audio) -> dict[int, set[str]]:
     return uses
 
 
-def _pages_using_audio(audio: Audio) -> list[tuple[Post, list[str]]]:
+def pages_using_audio(audio: Audio) -> list[tuple[Post, list[str]]]:
     """The posts and episodes that lose this audio when it is deleted, and how they use it."""
     using = audio._state.db
     as_podcast_audio = set(audio.episodes.using(using).values_list("pk", flat=True))
@@ -187,7 +187,7 @@ audio_admin_config = MediaAdminConfig(
     edit_form_initial=_audio_edit_form_initial,
     get_files_for_size=_audio_files_for_size,
     extra_edit_context=_extra_audio_edit_context,
-    get_used_by=_pages_using_audio,
+    get_used_by=pages_using_audio,
     use_labels=AUDIO_USES,
 )
 

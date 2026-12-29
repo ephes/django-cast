@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
@@ -16,6 +16,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from cast.file_replacement import StagedFileReplacementGroup
+from cast.media_derivation import save_transcript_with_derivations
 
 from . import parsing, services
 
@@ -116,6 +117,31 @@ def replacing(transcript: Transcript) -> Iterator[None]:
                 transaction.on_commit(replacements.commit, using=transcript._state.db)
     except BaseException:
         _unwind(replacements)
+        raise
+
+
+ARTIFACT_SUFFIXES = {"podlove": "podlove.json", "dote": "dote.json", "vtt": "vtt", "speakers": "speakers.json"}
+
+
+def replace_artifacts(transcript: Transcript, artifacts: Mapping[str, bytes]) -> None:
+    """Store the files of another transcript for the same audio and keep the current one as the previous version.
+
+    ``artifacts`` has the contents of ``podlove``, ``dote`` and ``vtt``, and maybe of ``speakers``.
+    The glossary corrections belong to the replaced text.
+    """
+    replacements = StagedFileReplacementGroup()
+    try:
+        with replacing(transcript):
+            transcript.corrections = ""
+            for name, suffix in ARTIFACT_SUFFIXES.items():
+                if name in artifacts:
+                    filename = f"audio-{transcript.audio_id}.{suffix}"
+                    replacements.stage(getattr(transcript, name), filename, artifacts[name])
+                else:
+                    setattr(transcript, name, "")
+            replacements.save_model(transcript, save=save_transcript_with_derivations)
+    except Exception:
+        replacements.rollback()
         raise
 
 

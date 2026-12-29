@@ -21,8 +21,7 @@ from cast.transcripts.corrections import refresh_transcript_corrections
 from cast.transcripts.generation_status import DIARIZATION_WARNINGS, get_transcript_generation, transcript_complete
 from cast.transcripts.services import artifact_revision
 
-from ..file_replacement import StagedFileReplacementGroup, stage_file_replacement
-from ..media_derivation import save_transcript_with_derivations
+from ..file_replacement import stage_file_replacement
 from .client import TERMINAL_JOB_STATES, VoxhelmClient
 from .exceptions import VoxhelmError
 from .task_refs import build_audio_task_ref, resolve_audio_task_ref, strip_diarized_task_ref
@@ -653,24 +652,10 @@ class VoxhelmTranscriptService:
         named_cues = webvtt.add_missing_voices(cues, parse_json_artifact(podlove, format_name="podlove"))
         if named_cues != cues:
             vtt = named_cues.encode()
-        file_stem = f"audio-{audio.pk}"
-        replacements = StagedFileReplacementGroup()
-        from ..transcripts.versions import replacing
+        from ..transcripts.versions import replace_artifacts
 
-        try:
-            with replacing(transcript):
-                replacements.stage(transcript.podlove, f"{file_stem}.podlove.json", podlove)
-                replacements.stage(transcript.dote, f"{file_stem}.dote.json", dote)
-                replacements.stage(transcript.vtt, f"{file_stem}.vtt", vtt)
-                transcript.corrections = ""
-                if speakers is None:
-                    transcript.speakers = ""
-                if speakers is not None:
-                    replacements.stage(transcript.speakers, f"{file_stem}.speakers.json", speakers)
-                replacements.save_model(transcript, save=save_transcript_with_derivations)
-        except Exception:
-            replacements.rollback()
-            raise
+        artifacts = {"podlove": podlove, "dote": dote, "vtt": vtt}
+        replace_artifacts(transcript, artifacts if speakers is None else {**artifacts, "speakers": speakers})
 
 
 def _resolve_completion_task() -> Any:

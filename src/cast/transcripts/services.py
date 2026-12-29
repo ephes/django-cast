@@ -67,6 +67,21 @@ def artifact_revision(transcript: Transcript) -> str:
     return hashlib.sha256(json.dumps(artifact_state(transcript), sort_keys=True).encode()).hexdigest()
 
 
+def transcript_revision(transcript: Transcript) -> str:
+    """The state of a transcript for clients that replace it: its files and the names editors gave to voices.
+
+    Such a name is only in the speaker mapping and gets lost with the files. A label that is
+    the name of its contributor does not count, because django-cast assigns it by itself.
+    """
+    revision = artifact_revision(transcript)
+    names = sorted(
+        (row.speaker_label, row.contributor_id or 0, row.display_name)
+        for row in _current_mapping_rows(transcript)
+        if row.contributor is None or parsing.clean_speaker_label(row.contributor.display_name) != row.speaker_label
+    )
+    return hashlib.sha256(json.dumps([revision, names]).encode()).hexdigest() if names else revision
+
+
 def save_editor_artifacts(
     transcript: Transcript,
     replacements: StagedFileReplacementGroup,

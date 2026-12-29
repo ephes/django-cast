@@ -237,6 +237,15 @@ Features
   (WebVTT, SubRip or PodcastIndex JSON) into the Podlove, WebVTT and DOTe files of
   a ``Transcript`` (:ref:`foreign_transcripts`).
 
+- Programs that prepare episodes can send a finished transcript with the editor API:
+  ``PUT /api/editor/episodes/{id}/transcript/`` takes WebVTT, SubRip, Podlove or
+  PodcastIndex JSON and never overwrites an edit that the program has not seen
+  (:ref:`description <editor_api_finished_transcript>`). Transcript answers have a ``revision`` for this.
+- Audio answers of the editor API contain ``chaptermarks`` and ``metadata_revision``. ``PATCH`` of an audio
+  refuses with ``409 revision_conflict`` if the optional ``base_metadata_revision`` is outdated.
+- A site can issue API tokens that change drafts only, never what is published or scheduled,
+  by setting ``drafts_only`` on ``request.auth`` (:ref:`editor_api_drafts_only`).
+
 - New command ``add_missing_transcript_formats``: transcripts that only have the Podlove
   file for the player get the WebVTT and DOTe files that feeds offer to podcast apps
   (:ref:`add_missing_transcript_formats_command`). ``--dry-run`` lists them.

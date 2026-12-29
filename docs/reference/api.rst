@@ -1255,6 +1255,7 @@ exactly as documented for posts above. The endpoints are::
     GET   /api/editor/episodes/{id}/preview/
     GET   /api/editor/episodes/{id}/transcript/
     POST  /api/editor/episodes/{id}/transcript/
+    PUT   /api/editor/episodes/{id}/transcript/
     GET   /api/editor/contributors/
     POST  /api/editor/contributors/
 
@@ -1472,6 +1473,7 @@ Status document:
       },
       "transcript": {
         "id": 77,
+        "revision": "5f0c6f0e6c0b7a4b...",
         "complete": true,
         "edit_url": "/admin/transcript/transcript/edit/77/",
         "speaker_labels": ["Dominik", "Jochen", "Speaker 3"],
@@ -1514,7 +1516,8 @@ Fields:
   ``active`` is true only for a queued or running generation that is not
   interrupted. Both fields use the same cutoff check within a response.
   ``error`` carries the failure message. Poll ``GET`` until ``active`` is false.
-- ``transcript`` is ``null`` until a transcript exists. ``speaker_labels`` are
+- ``transcript`` is ``null`` until a transcript exists. ``revision`` is an opaque
+  value for ``base_revision`` of ``PUT`` (see below). ``speaker_labels`` are
   the labels stored in the transcript files. ``preview_speaker_labels`` are the
   names an editor sees in the preview after approved speaker mappings and the
   episode's contributor assignments are applied (the public labels for a live
@@ -1525,6 +1528,55 @@ Fields:
   known-speaker suggestions (``null`` without a suggestions file); applying
   suggestions to the transcript remains an editor review step in the Wagtail
   transcript admin.
+
+**Send a finished transcript**
+
+.. _editor_api_finished_transcript:
+
+::
+
+    PUT /api/editor/episodes/{id}/transcript/
+    Content-Type: multipart/form-data
+
+Stores a transcript made elsewhere for the podcast audio of the episode's latest
+draft. It never starts a generation and does not need Voxhelm. The permissions
+are those of ``POST``. ``OPTIONS`` lists ``PUT`` in ``Allow``. Fields:
+
+- ``transcript``: exactly one file with at most ``CAST_TRANSCRIPT_UPLOAD_MAX_BYTES`` (10 MiB):
+  WebVTT, SubRip, Podlove JSON or PodcastIndex JSON. django-cast makes the
+  Podlove, DOTe and WebVTT files from it, with the names of the speakers in each
+  (:ref:`foreign_transcripts`). The glossary is not applied.
+- ``base_revision``: ``transcript.revision`` of the last ``GET`` or ``PUT``. Leave it empty
+  if the audio has no transcript yet.
+
+Example::
+
+    curl -X PUT -H "Authorization: Token …" -F transcript=@episode.vtt -F base_revision= \
+        https://example.com/api/editor/episodes/141/transcript/
+
+The answer is the status document of ``GET`` plus ``changed``: ``201 Created`` for the
+first transcript of the audio, otherwise ``200 OK``. If the site already stores exactly
+these files, ``changed`` is ``false`` and the transcript stays as it is, whatever the
+``base_revision``. After a lost answer, send the same request again.
+
+``revision`` changes with every edit of the stored files, and when an editor gives a voice a
+name in Wagtail, because replacing the files loses it. The comparison and the
+replacement hold the locks that edits in Wagtail and the import from Voxhelm take, so an
+edit made at the same time is never overwritten unseen. The replaced transcript stays
+available as the previous version (:doc:`/media/audio-and-transcripts`).
+
+Errors, which all leave the stored transcript as it is:
+
+- ``400 validation_error`` at ``transcript`` when there is not exactly one file, or it is
+  too large or cannot be read as a transcript.
+- ``400 validation_error`` with ``required`` at ``podcast_audio`` when the draft has no
+  podcast audio.
+- ``409 revision_conflict`` when the site has another transcript than ``base_revision``
+  names. ``GET`` the current one before you decide to replace it.
+- ``409 generation_active`` while a generation is queued or running. An ``interrupted``
+  one does not count: it is recorded as ``failed``, so that it cannot replace the
+  transcript later.
+- ``403 permission_denied`` and ``404 not_found`` as for ``POST``.
 
 **Contributors**::
 
@@ -1657,6 +1709,8 @@ Audio result shape:
       "title": "Episode audio",
       "subtitle": "Interview mix",
       "transcript_diarization_mode": "inherit",
+      "chaptermarks": "00:00:00 Intro\n00:12:30.500000 Interview",
+      "metadata_revision": "b1946ac92492d234...",
       "file_formats": "m4a mp3",
       "mp3": "/media/cast_audio/episode.mp3",
       "m4a": "/media/cast_audio/episode.m4a",
@@ -1666,6 +1720,10 @@ Audio result shape:
       "tags": ["weeknotes"],
       "edit_url": "/admin/castaudio/edit/42/"
     }
+
+``chaptermarks`` has the text format that uploads and updates accept. ``metadata_revision`` is an
+opaque value that changes with the title, the subtitle, the chapter marks and the diarization
+mode, but not with the files or tags. Send it back as ``base_metadata_revision`` (see below).
 
 Video result shape:
 
@@ -1741,11 +1799,15 @@ of these fields:
 - At most one audio file in ``m4a``, ``mp3``, ``oga``, or ``opus``
   (multipart). It adds that format or replaces the stored file of that format;
   other formats are kept. Send one request per format.
-- ``chaptermarks`` (newline-delimited ``HH:MM:SS Title`` text). Only when this
+- ``chaptermarks`` (newline-delimited ``HH:MM:SS Title`` text, the seconds may have a fraction). Only when this
   field is sent are chapter marks synchronized, with the admin form's rules (an
   empty value extracts marks from the uploaded file, if any, or clears them).
   Without it, existing chapter marks are left untouched, so adding a format
   never replaces or wipes them.
+- ``base_metadata_revision``: the ``metadata_revision`` your change is based on. If the
+  title, subtitle, chapter marks or diarization mode have changed since, the answer is
+  ``409 revision_conflict``, and neither metadata nor files are saved. Without this field
+  there is no such check. It is compared under the write lock of the audio.
 
 Fields not stored on the object are kept. Unknown fields (including
 ``collection`` and file-clear fields) return ``unsupported_field``, an empty
@@ -1790,14 +1852,15 @@ that orphan may be required.
 
 Audio replacements serialize publication within the request. If a row changes
 after form binding, they return ``409 media_changed``; reload before retrying.
-This is not a client-supplied revision precondition for earlier edits.
+This does not detect earlier edits; send ``base_metadata_revision`` for those.
 
 Audio creation checks the collection, diarization mode and presence of one
 audio file before reserving admission for form binding and ingestion. Concurrent
 requests can transfer their bodies before one is refused with ``429 rate_limited``.
 
 With ``CAST_MEDIA_UPLOAD_LOCK_DIR``, a per-user file lock allows another upload
-as soon as processing ends, including after an error.
+as soon as processing ends, including after an error. Clients that send several
+formats of an episode one after the other need this setting on the site.
 By default audio and video uploads share an expiring lease per authenticated
 user. Another audio/video upload before expiry returns ``rate_limited``. The lock uses
 the default Django cache and requires a shared cache backend, such as Redis or
@@ -1874,7 +1937,7 @@ Authorization uses standard Wagtail page permissions:
 - ``GET /api/editor/episodes/{id}/transcript/`` — requires edit permission for
   the episode and choose permission for its latest draft's podcast audio.
 - ``POST /api/editor/episodes/{id}/transcript/`` — requires edit permission for
-  the episode and change permission for its draft podcast audio.
+  the episode and change permission for its draft podcast audio; ``PUT`` requires the same.
 - ``GET /api/editor/contributors/`` — requires Wagtail admin access.
 - ``POST /api/editor/contributors/`` — requires Wagtail admin access and ``cast.add_contributor``.
 - ``GET /api/editor/media/audios/{id}/`` — requires choose permission for the
@@ -1889,8 +1952,8 @@ editor API additionally enforces a per-action scope on top of the Wagtail permis
 checks above:
 
 - Read endpoints (all ``GET``) require no scope.
-- Create, update, media-upload, audio ``PATCH``, and transcript-generation
-  (``POST /api/editor/episodes/{id}/transcript/``) endpoints require the
+- Create, update, media-upload, audio ``PATCH``, and transcript
+  (``POST`` and ``PUT /api/editor/episodes/{id}/transcript/``) endpoints require the
   ``write`` scope.
 - The publish actions require the ``publish`` scope.
 
@@ -1906,6 +1969,38 @@ issuer's vocabulary without code changes. Scopes that mean something narrower in
 issuer's model (for example IndieAuth's ``media`` upload scope) are intentionally not
 bundled into ``write`` by default; add them via this setting if your deployment wants
 them to grant editor write access.
+
+.. _editor_api_drafts_only:
+
+Tokens for drafts only
+~~~~~~~~~~~~~~~~~~~~~~
+
+A site can issue tokens that prepare drafts but never change what visitors see or will
+see on schedule, whatever their user may do in Wagtail. Its authentication
+class sets ``drafts_only = True`` on the object it returns as ``request.auth``:
+
+.. code-block:: python
+
+    class DraftTokenAuthentication(TokenAuthentication):
+        def authenticate_credentials(self, key):
+            user, token = super().authenticate_credentials(key)
+            token.scope = "write"
+            token.drafts_only = True
+            return user, token
+
+For such a token the editor API refuses with ``409``, code ``published_post`` or
+``scheduled_post``, and without saving anything:
+
+- ``PATCH`` and ``publish`` of a post or episode that is live or scheduled, as if
+  ``require_unpublished`` were sent.
+- ``PATCH`` of an audio that a live or scheduled post or episode uses, which covers its
+  files, title and chapter marks.
+- ``POST`` and ``PUT`` of the transcript of such an audio, even from the draft of another episode.
+
+A generation that such a token requests for a draft still finishes when somebody publishes the
+episode in the meantime. The editor API cannot change an existing image. Give such a token the ``write`` scope only:
+``publish`` would let it publish a draft, and ``delete`` lets it delete an audio
+(``DELETE /api/audios/{id}/`` does not look at ``drafts_only``). Without the attribute nothing changes.
 
 Pagination
 ----------

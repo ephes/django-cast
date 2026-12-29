@@ -1128,6 +1128,8 @@ the site.
         "delete": {"delete", "media:delete"},
     }
 
+A token can also be limited to drafts (:ref:`editor_api_drafts_only`).
+
 Overrides replace the complete mapping. Sites that set ``CAST_EDITOR_SCOPES``
 must add a ``delete`` bucket before using scoped tokens with legacy audio/video
 deletion. A missing bucket fails closed with ``403 Forbidden``.

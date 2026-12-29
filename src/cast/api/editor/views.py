@@ -43,7 +43,7 @@ from .errors import (
     editor_exception_handler,
 )
 from .parsers import EditorJSONParser
-from .scopes import HasEditorScope
+from .scopes import HasEditorScope, is_drafts_only
 from .serializers import (
     EpisodeCreateSerializer,
     EpisodeUpdateSerializer,
@@ -608,7 +608,9 @@ class PostEditorMixin:
                 submitted_base_revision_id=submitted_base_revision_id,
                 edit_url=reverse("wagtailadmin_pages:edit", args=[page.id]),
             )
-        self._enforce_draft_only(page, required=data["require_unpublished"], noun=self.noun)
+        self._enforce_draft_only(
+            page, required=data["require_unpublished"] or is_drafts_only(request.auth), noun=self.noun
+        )
         self._check_edit_lock(page, user)
 
         draft = page.get_latest_revision().as_object()
@@ -659,6 +661,7 @@ class PostEditorMixin:
                 submitted_base_revision_id=submitted_revision_id,
                 edit_url=reverse("wagtailadmin_pages:edit", args=[page.id]),
             )
+        self._enforce_draft_only(page, required=is_drafts_only(request.auth), noun=noun)
         if page.live and not page.has_unpublished_changes:
             raise EditorFlatError(
                 "no_unpublished_draft",

@@ -4,6 +4,8 @@ from datetime import time, timedelta
 import pytest
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from cast import media_ingest
@@ -281,3 +283,109 @@ class TestEditorAudioPatchConcurrency:
 
         assert response.status_code == 404
         assert response.json()["code"] == "not_found"
+
+
+@pytest.fixture
+def client(api_client, superuser):
+    api_client.force_authenticate(user=superuser)
+    return api_client
+
+
+@pytest.mark.django_db
+class TestAudioMetadataRevision:
+    CONFLICT = {
+        "code": "revision_conflict",
+        "detail": "The title, subtitle, chapter marks or diarization mode changed since the submitted revision.",
+    }
+
+    def test_every_answer_has_the_chapters_and_the_same_revision(self, client, audio, mocker):
+        mocker.patch(
+            "cast.models.audio.run_media_probe", return_value=subprocess.CompletedProcess([], 0, stdout=b"9.000000\n")
+        )
+        chapters = "00:00:01 Intro\n00:12:34.5 Half a second\n01:02:03.456789 The end"
+        created = client.post(
+            reverse("cast:api:editor_media_audios"),
+            {"title": " New ", "subtitle": "Sub", "chaptermarks": chapters, "oga": oga_upload()},
+            format="multipart",
+        ).json()
+        assert created["chaptermarks"] == "00:00:01 Intro\n00:12:34.500000 Half a second\n01:02:03.456789 The end"
+
+        url = reverse("cast:api:editor_media_audio_detail", kwargs={"pk": created["id"]})
+        listed = client.get(reverse("cast:api:editor_media_audios")).json()["results"]
+        # What the site answers can be sent back as it is.
+        patched = client.patch(url, {"chaptermarks": created["chaptermarks"]}).json()
+        assert listed[0] == client.get(url).json() == created == patched
+
+    def test_the_list_reads_all_chapters_at_once(self, client, audio_with_chapters):
+        url = reverse("cast:api:editor_media_audios")
+        with CaptureQueriesContext(connection) as one:
+            client.get(url)
+        for title in "abc":
+            other = Audio.objects.create(user=audio_with_chapters.user, title=title)
+            ChapterMark.objects.create(audio=other, start=time(0, 0, 1), title=title)
+        reads = [query["sql"] for query in one if "cast_chaptermark" in query["sql"]]
+        with CaptureQueriesContext(connection) as many:
+            client.get(url)
+        assert len(reads) == len([query for query in many if "cast_chaptermark" in query["sql"]]) == 1
+
+    @pytest.mark.parametrize("content_format", ["json", "multipart"])
+    def test_a_known_revision_admits_the_change(self, client, audio_with_chapters, content_format):
+        url = detail_url(audio_with_chapters)
+        revision = client.get(url).json()["metadata_revision"]
+        data = {"chaptermarks": "00:00:02 New", "base_metadata_revision": revision}
+        response = client.patch(url, data, format=content_format)
+        assert response.status_code == 200, response.content
+        assert response.json()["chaptermarks"] == "00:00:02 New"
+        assert response.json()["metadata_revision"] not in (revision, "")
+
+        # The same request again, after a lost answer: refused, and the change stays.
+        response = client.patch(url, data, format=content_format)
+        assert (response.status_code, response.json()) == (409, self.CONFLICT)
+        assert client.get(url).json()["chaptermarks"] == "00:00:02 New"
+
+    @pytest.mark.parametrize("edited", ["title", "subtitle", "chapter", "chapter link", "transcript_diarization_mode"])
+    def test_an_edit_by_hand_is_not_overwritten(self, client, audio_with_chapters, edited):
+        audio, url = audio_with_chapters, detail_url(audio_with_chapters)
+        revision = client.get(url).json()["metadata_revision"]
+        if edited == "chapter":
+            audio.chaptermarks.filter(title="News").update(title="By hand")
+        elif edited == "chapter link":
+            audio.chaptermarks.filter(title="News").update(link="https://example.com/")
+        else:
+            Audio.objects.filter(pk=audio.pk).update(**{edited: "disabled"})
+        before = client.get(url).json()
+
+        for change in ({"title": "API", "chaptermarks": "00:00:02 API"}, {"oga": oga_upload()}):
+            response = client.patch(url, {**change, "base_metadata_revision": revision}, format="multipart")
+            assert (response.status_code, response.json()) == (409, self.CONFLICT)
+        assert client.get(url).json() == before
+
+    def test_an_edit_between_the_first_look_and_the_lock_is_not_overwritten(self, client, audio, mocker):
+        url = detail_url(audio)
+        revision = client.get(url).json()["metadata_revision"]
+        require = editor_media._require_audio_write_database
+
+        def edit_meanwhile(instance, using):
+            Audio.objects.filter(pk=audio.pk).update(title="By hand")
+            return require(instance, using)
+
+        mocker.patch.object(editor_media, "_require_audio_write_database", side_effect=edit_meanwhile)
+        response = client.patch(url, {"title": "API", "base_metadata_revision": revision})
+        assert response.status_code == 409
+        assert Audio.objects.get(pk=audio.pk).title == "By hand"
+
+    def test_another_format_keeps_the_revision(self, client, audio_with_chapters, mocker):
+        mocker.patch(
+            "cast.models.audio.run_media_probe", return_value=subprocess.CompletedProcess([], 0, stdout=b"9.000000\n")
+        )
+        url = detail_url(audio_with_chapters)
+        revision = client.get(url).json()["metadata_revision"]
+        data = {"oga": oga_upload(), "base_metadata_revision": revision}
+        response = client.patch(url, data, format="multipart")
+        assert response.status_code == 200, response.content
+        assert response.json()["metadata_revision"] == revision
+
+    def test_the_revision_alone_is_no_update(self, client, audio):
+        response = client.patch(detail_url(audio), {"base_metadata_revision": "x"})
+        assert response.status_code == 400
+        assert response.json()["errors"]["non_field_errors"][0]["code"] == "required"

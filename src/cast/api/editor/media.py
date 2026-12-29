@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -43,9 +45,11 @@ from ...media_ingest import (
 )
 from ...media_permissions import audio_permission_policy, get_image_permission_policy, video_permission_policy
 from ...models import Audio, Video
+from ...views.audio import pages_using_audio
 from ..pagination import StandardResultsSetPagination
 from .errors import EditorFlatError, EditorNotFound, EditorPermissionDenied, EditorValidationError
 from .parsers import EditorJSONParser
+from .scopes import is_drafts_only
 from .views import EditorAPIView
 
 logger = logging.getLogger(__name__)
@@ -130,6 +134,16 @@ def serialize_image(image: Any, *, user: Any) -> dict[str, Any]:
     }
 
 
+def audio_metadata_revision(audio: Audio) -> str:
+    """Hash of what editors enter for an audio. Adding a file format does not change it."""
+    chapters = [
+        [str(mark.start), mark.title, mark.link or "", mark.image or ""]
+        for mark in sorted(audio.chaptermarks.all(), key=lambda mark: mark.start)
+    ]
+    state = [audio.title or "", audio.subtitle or "", audio.transcript_diarization_mode, chapters]
+    return hashlib.sha256(json.dumps(state).encode()).hexdigest()
+
+
 def serialize_audio(audio: Audio, *, user: Any) -> dict[str, Any]:
     return {
         "id": audio.id,
@@ -137,6 +151,8 @@ def serialize_audio(audio: Audio, *, user: Any) -> dict[str, Any]:
         "title": audio.title,
         "subtitle": audio.subtitle,
         "transcript_diarization_mode": audio.transcript_diarization_mode,
+        "chaptermarks": audio.chapters_as_text,
+        "metadata_revision": audio_metadata_revision(audio),
         "file_formats": audio.file_formats,
         "mp3": _relative_field_url(audio.mp3),
         "m4a": _relative_field_url(audio.m4a),
@@ -428,7 +444,7 @@ class EditorAudioListCreateView(EditorMediaListMixin, EditorAPIView):
         q = request.query_params.get("q")
         if q:
             queryset = queryset.filter(Q(title__icontains=q) | Q(subtitle__icontains=q))
-        queryset = self._apply_tags(queryset, request).prefetch_related("tags")
+        queryset = self._apply_tags(queryset, request).prefetch_related("tags", "chaptermarks")
         return self._paginate(queryset.order_by("-created", "-id"), request)
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
@@ -476,6 +492,42 @@ def _require_audio_write_database(audio: Audio, using: str) -> None:
         )
 
 
+def refuse_public_audio(request: Request, audio: Audio) -> None:
+    """Keep a drafts-only token from changing an audio that visitors hear, or will hear on schedule.
+
+    Its chapters and its transcript are public together with it.
+    """
+    if not is_drafts_only(request.auth):
+        return
+    versions = {use.partition(":")[0] for _post, uses in pages_using_audio(audio) for use in uses}
+    for version, code in (("published", "published_post"), ("scheduled", "scheduled_post")):
+        if version in versions:
+            raise EditorFlatError(
+                code,
+                f"A {version} post uses this audio; this token may only change drafts.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+
+
+def lock_audio(request: Request, pk: int, *, using: str) -> Audio:
+    """Serialize the writers of this audio and return its current state, if the user may change it.
+
+    Call this first in a transaction: a no-op update takes the PostgreSQL row lock or the SQLite
+    write lock before anything is read. Permissions, collection and ownership may have changed
+    since the unlocked lookup.
+    """
+    queryset = Audio.objects.using(using).filter(pk=pk)
+    if not queryset.update(transcript_diarization_mode=F("transcript_diarization_mode")):
+        raise EditorNotFound("Audio not found.")
+    audio = queryset.select_related("collection", "user").get()
+    if not audio_permission_policy.user_has_permission_for_instance(request.user, "choose", audio):
+        raise EditorNotFound("Audio not found.")
+    if not audio_permission_policy.user_has_permission_for_instance(request.user, "change", audio):
+        raise EditorPermissionDenied("You cannot change this audio.")
+    refuse_public_audio(request, audio)
+    return audio
+
+
 class EditorAudioDetailView(EditorAPIView):
     """Read one selectable audio, or update its metadata and add/replace one audio file."""
 
@@ -501,7 +553,9 @@ class EditorAudioDetailView(EditorAPIView):
         audio = self._get_audio(request, pk)
         if not audio_permission_policy.user_has_permission_for_instance(request.user, "change", audio):
             raise EditorPermissionDenied("You cannot change this audio.")
-        unsupported = sorted(set(request.data) - set(AUDIO_UPDATE_FIELDS) - set(AUDIO_FILE_FIELDS))
+        unsupported = sorted(
+            set(request.data) - set(AUDIO_UPDATE_FIELDS) - set(AUDIO_FILE_FIELDS) - {"base_metadata_revision"}
+        )
         if unsupported:
             raise EditorValidationError(
                 {
@@ -526,20 +580,18 @@ class EditorAudioDetailView(EditorAPIView):
             return self._patch_locked(request, audio.pk, using=using)
 
     def _patch_locked(self, request: Request, pk: int, *, using: str) -> Response:
-        # Serialize writers of this audio before reading the state the form saves: a no-op
-        # update takes the PostgreSQL row lock or the SQLite write lock. Saving an instance
-        # read earlier could restore a file name another request just replaced, and the
-        # replacement guard would then delete that newer file.
-        queryset = Audio.objects.using(using).filter(pk=pk)
-        if not queryset.update(transcript_diarization_mode=F("transcript_diarization_mode")):
-            raise EditorNotFound("Audio not found.")
-        audio = queryset.select_related("collection", "user").get()
-        # Collection/ownership may have changed since the initial unlocked lookup.
-        if not audio_permission_policy.user_has_permission_for_instance(request.user, "choose", audio):
-            raise EditorNotFound("Audio not found.")
-        if not audio_permission_policy.user_has_permission_for_instance(request.user, "change", audio):
-            raise EditorPermissionDenied("You cannot change this audio.")
+        # Saving an instance read before the lock could restore a file name another request
+        # just replaced, and the replacement guard would then delete that newer file.
+        audio = lock_audio(request, pk, using=using)
         _require_audio_write_database(audio, using)
+        if "base_metadata_revision" in request.data and (
+            request.data["base_metadata_revision"] != audio_metadata_revision(audio)
+        ):
+            raise EditorFlatError(
+                "revision_conflict",
+                "The title, subtitle, chapter marks or diarization mode changed since the submitted revision.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
         # A bound ModelForm treats absent fields as cleared, so start from the stored
         # values and overlay only what the request sent.
         form_data: dict[str, Any] = {
