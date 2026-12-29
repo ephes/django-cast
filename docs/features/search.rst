@@ -73,7 +73,7 @@ Facet Behavior
   :ref:`conjunctive_vs_disjunctive` for details.
 - Facet options with count ``0`` are omitted from the standard filterset choices, except for the active
   date, tag or category: it stays selected in the form, so the next search keeps the filter.
-- Date facets are month buckets generated from ``visible_date``.
+- Date facets are month buckets generated from ``visible_date``, the newest month first.
 - Invalid facet values are ignored:
 
   - ``date_facets`` must be exactly ASCII ``YYYY-MM`` with year 0001–9999

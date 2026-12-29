@@ -200,10 +200,10 @@ class DateFacetChoicesMixin:
     @staticmethod
     def transform_facet_counts_to_choices(facet_counts: DateFacetCounts) -> Choices:
         """
-        Transform the facet counts into a list of choices for the field.
+        Transform the facet counts into a list of choices for the field, the newest month first.
         """
         facet_count_choices = []
-        for year_month, count in sorted(facet_counts.items()):
+        for year_month, count in sorted(facet_counts.items(), reverse=True):
             date_str = date_facet_slug(year_month)
             label = f"{date_str} ({count})"
             facet_count_choices.append((date_str, label))

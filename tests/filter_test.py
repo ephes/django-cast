@@ -7,7 +7,7 @@ from django.http import QueryDict
 from django.utils import timezone
 from django.utils.timezone import make_aware
 
-from cast.filters import CountFacetWidget, PostFilterset, SlugChoicesField
+from cast.filters import CountFacetWidget, DateFacetChoicesMixin, PostFilterset, SlugChoicesField
 from cast.models import Post, PostCategory
 from tests.factories import PostFactory
 
@@ -383,6 +383,14 @@ class TestPostFilterset:
         # then the tag is counted twice
         tag_facets = filterset.filters["tag_facets"].facet_counts
         assert tag_facets["tag"] == ("tag", 2)
+
+    def test_months_are_listed_like_in_the_search_window(self):
+        counts = {datetime(2025, 12, 1): 1, datetime(2026, 2, 1): 3, datetime(2026, 1, 1): 2}
+        assert DateFacetChoicesMixin.transform_facet_counts_to_choices(counts) == [
+            ("2026-02", "2026-02 (3)"),
+            ("2026-01", "2026-01 (2)"),
+            ("2025-12", "2025-12 (1)"),
+        ]
 
     def test_bound_field_choices_should_be_set_from_facet_counts(self, post):
         """
