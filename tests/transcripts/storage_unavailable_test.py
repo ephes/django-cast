@@ -3,6 +3,7 @@ import types
 
 import pytest
 from django.urls import reverse
+from django.utils.translation import override
 
 from cast import storage_errors
 from cast.devdata import create_transcript
@@ -208,3 +209,49 @@ def test_permanent_storage_error_is_not_reported_as_missing_file(
     # Then it stays a server error instead of a 404 or a retryable 503
     with pytest.raises(SSLError):
         client.get(reverse(url_name, kwargs={"pk": transcript.id}))
+
+
+def _html_urls(transcript, episode) -> list[str]:
+    return [
+        episode.get_transcript_url(),
+        reverse("cast:html-transcript-no-post", kwargs={"transcript_pk": transcript.pk}),
+    ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("language,message", [("en", "not available right now"), ("de", "gerade nicht verfügbar")])
+@pytest.mark.parametrize(
+    "error", [ConnectionError("connection refused"), FakeEndpointConnectionError("Failed to resolve 's3.example'")]
+)
+def test_transcript_pages_say_that_the_storage_is_unavailable(client, episode, mocker, error, language, message):
+    # Given a transcript whose storage does not answer
+    transcript = create_transcript(audio=episode.podcast_audio, podlove={"transcripts": [{"text": "Hello"}]})
+    mocker.patch.object(
+        storage_errors,
+        "TRANSIENT_STORAGE_ERRORS",
+        (*storage_errors.TRANSIENT_STORAGE_ERRORS, FakeEndpointConnectionError),
+    )
+    urls = _html_urls(transcript, episode)
+    mocker.patch.object(transcript.podlove.storage, "open", side_effect=error)
+    with override(language):
+        responses = [client.get(url) for url in urls]
+    mocker.stopall()
+
+    # Then the pages say so instead of a server error or an empty transcript, which a page cache would keep
+    for response in responses:
+        assert response.status_code == 503
+        assert response["Retry-After"] == str(transcript_public.STORAGE_UNAVAILABLE_RETRY_AFTER)
+        assert message in response.content.decode()
+
+    # And the transcript is there as soon as the storage answers
+    for url in urls:
+        assert "Hello" in client.get(url).content.decode()
+
+
+@pytest.mark.django_db
+def test_transcript_page_with_a_missing_file_stays_available(client, episode):
+    transcript = create_transcript(audio=episode.podcast_audio, podlove={"transcripts": [{"text": "Hello"}]})
+    transcript.podlove.storage.delete(transcript.podlove.name)
+
+    for url in _html_urls(transcript, episode):
+        assert client.get(url).status_code == 200

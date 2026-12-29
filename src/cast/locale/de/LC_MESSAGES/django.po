@@ -5025,6 +5025,13 @@ msgstr ""
 msgid "You do not have permission to edit the glossary."
 msgstr "Du darfst das Glossar nicht bearbeiten."
 
+#: views/transcript_public.py
+msgid ""
+"The transcript is not available right now. Please try again in a few minutes."
+msgstr ""
+"Das Transkript ist gerade nicht verfügbar. Bitte versuche es in ein paar "
+"Minuten noch einmal."
+
 #: views/video.py
 msgid "Search video files"
 msgstr "Videodateien suchen"

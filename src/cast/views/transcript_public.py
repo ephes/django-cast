@@ -14,6 +14,8 @@ from typing import Any
 from django.db.models.fields.files import FieldFile
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.functional import Promise
+from django.utils.translation import gettext_lazy as _
 
 from ..audio_access import authorize_transcript_access, prevent_private_media_caching, request_may_view_page
 from ..models import Episode, Post, Transcript, get_template_base_dir
@@ -32,7 +34,9 @@ logger = logging.getLogger(__name__)
 STORAGE_UNAVAILABLE_RETRY_AFTER = 30
 
 
-def _storage_outage_as_503(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+def _storage_outage_as_503(
+    view: Callable[..., HttpResponse], message: str | Promise = "Transcript storage temporarily unavailable"
+) -> Callable[..., HttpResponse]:
     """Answer 503 with ``Retry-After`` when any storage read in ``view`` hits a transient outage."""
 
     @functools.wraps(view)
@@ -43,11 +47,17 @@ def _storage_outage_as_503(view: Callable[..., HttpResponse]) -> Callable[..., H
             if not is_transient_storage_error(exc):
                 raise
             logger.warning("Transcript storage unavailable for %s: %r", request.path, exc)
-            response = HttpResponse("Transcript storage temporarily unavailable", status=503)
+            response = HttpResponse(message, status=503)
             response["Retry-After"] = str(STORAGE_UNAVAILABLE_RETRY_AFTER)
             return response
 
     return wrapper
+
+
+_page_storage_outage_as_503 = functools.partial(
+    _storage_outage_as_503,
+    message=_("The transcript is not available right now. Please try again in a few minutes."),
+)
 
 
 def _authorized_transcript(request: HttpRequest, pk: int) -> tuple[Transcript, Any]:
@@ -146,9 +156,13 @@ def _render_transcript_html(
     if not transcript.podlove:
         return HttpResponse("Transcript JSON not available", status=404)
     try:
-        data = transcript.podlove_data
+        data = public.read_json_object(transcript.podlove)
     except json.JSONDecodeError:
         return HttpResponse("Invalid JSON format in podlove file", status=400)
+    except (OSError, parsing.TranscriptArtifactError) as exc:
+        if is_storage_failure(exc):
+            raise  # An empty page would look like the transcript, also to a page cache.
+        data = {}
     data = public.public_podlove_data(data, transcript, episode=episode)
     if episode is not None:
         context = episode.get_context(request)
@@ -164,6 +178,7 @@ def _render_transcript_html(
     return apply_blog_robots_header(render(request, templates, context), blog)
 
 
+@_page_storage_outage_as_503
 def episode_transcript(request: HtmxHttpRequest, blog_slug: str, episode_slug: str) -> HttpResponse:
     episode = get_site_specific_episode_or_404(request, blog_slug=blog_slug, episode_slug=episode_slug)
     if not request_may_view_page(episode, request):
@@ -175,6 +190,7 @@ def episode_transcript(request: HtmxHttpRequest, blog_slug: str, episode_slug: s
     return _render_transcript_html(request, transcript, base_template_dir, episode=episode)
 
 
+@_page_storage_outage_as_503
 def html_transcript(request: HtmxHttpRequest, transcript_pk: int, post_pk: int | None = None) -> HttpResponse:
     """Return the transcript content as HTML."""
     transcript = get_object_or_404(Transcript, pk=transcript_pk)

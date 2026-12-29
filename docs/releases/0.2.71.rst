@@ -345,6 +345,9 @@ Fixes
   because the storage does not answer or the file is damaged. The whole page answered with an
   error 500 before. The failure is logged and tried again after ten minutes. This concerns
   pages that create renditions while they are shown, such as a ``HomePage``.
+- The transcript page of an episode answers ``503`` with a short message while the storage
+  cannot be reached. It answered with an error 500 or showed an empty transcript, which
+  a page cache kept.
 - Deleting an audio that a post still contains leaves a gap in the text. The page of the post
   answered with an error 500, with the Podlove player also the list of the blog.
 - Uploading a new file for a video creates a new poster. The still of the old video stayed.
