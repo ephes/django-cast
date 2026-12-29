@@ -80,17 +80,17 @@ class RenditionQuerysetStub:
 
     def values_list(self, *_args):
         return [
-            (self.unrelated_width_pk, 1, "width-400"),
-            (self.wagtail_admin_pk, 1, "max-165x165"),
-            (self.unrelated_fill_pk, 1, "fill-1x1"),
-            (self.old_gallery_thumbnail_pk, 1, "width-120|format-avif"),  # old pre-srgb gallery thumbnail
-            (self.old_gallery_jpeg_thumbnail_pk, 1, "width-120"),  # old pre-srgb gallery thumbnail
-            (self.unrelated_format_pk, 1, "format-webp"),
-            (self.unrelated_width_format_pk, 1, "width-800|format-webp"),
-            (self.modal_srgb_pk, 1, "width-1110|srgb"),
-            (self.same_filter_other_image_pk, 2, "width-120|format-avif"),
-            (self.srgb_gallery_thumbnail_pk, 1, "width-120|srgb"),
-            (self.srgb_gallery_avif_thumbnail_pk, 1, "width-120|srgb|format-avif"),
+            (self.unrelated_width_pk, 1, "width-400", "a.jpg"),
+            (self.wagtail_admin_pk, 1, "max-165x165", "a.jpg"),
+            (self.unrelated_fill_pk, 1, "fill-1x1", "a.jpg"),
+            (self.old_gallery_thumbnail_pk, 1, "width-120|format-avif", "a.jpg"),  # old pre-srgb gallery thumbnail
+            (self.old_gallery_jpeg_thumbnail_pk, 1, "width-120", "a.jpg"),  # old pre-srgb gallery thumbnail
+            (self.unrelated_format_pk, 1, "format-webp", "a.jpg"),
+            (self.unrelated_width_format_pk, 1, "width-800|format-webp", "a.jpg"),
+            (self.modal_srgb_pk, 1, "width-1110|srgb", "a.jpg"),
+            (self.same_filter_other_image_pk, 2, "width-120|format-avif", "a.jpg"),
+            (self.srgb_gallery_thumbnail_pk, 1, "width-120|srgb", "a.jpg"),
+            (self.srgb_gallery_avif_thumbnail_pk, 1, "width-120|srgb|format-avif", "a.jpg"),
         ]
 
 

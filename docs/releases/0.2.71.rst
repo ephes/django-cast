@@ -440,7 +440,7 @@ Fixes
   format that not every browser shows, such as HEIC; ``cover_image_poster_url`` is the small one.
 - A stored rendition that names no file no longer takes down lists and pages with a server error. A cover or
   an avatar counts as missing then, and the original stands in for a picture in the text or in a gallery;
-  ``sync_renditions`` creates the files of those pictures again.
+  the background task that the page queues, or ``sync_renditions``, creates the files of those pictures again.
 - The editor API refuses several files in one upload with ``too_many_files``. It answered ``201``
   and stored only one of them, if they had the same field name or if one of them had a field name
   that the API does not know.

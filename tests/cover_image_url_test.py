@@ -14,9 +14,10 @@ from PIL import Image as PILImage
 from wagtail.images.models import Image
 
 from cast.models import Contributor, Post
-from cast.models.image_renditions import get_all_filterstrings
+from cast.models.image_renditions import get_all_filterstrings, get_obsolete_and_missing_rendition_strings
 from cast.models.pages import SOCIAL_COVER_RENDITION_SPEC
 from cast.models.repository import BlogIndexContext, FeedContext, PostDetailContext
+from cast.rendition_tasks import create_draft_renditions
 from cast.renditions import PODLOVE_POSTER_RENDITION_SPEC, get_cover_image_url, get_stand_in
 
 from .factories import PostFactory
@@ -241,3 +242,19 @@ def test_avatar_is_no_heic(rf):
 
     assert url == f"http://testserver{image.renditions.get(filter_spec=Contributor.AVATAR_RENDITION_FILTER).url}"
     assert not url.endswith(".heic")
+
+
+def test_the_task_creates_the_renditions_whose_rows_name_no_file(settings):
+    settings.CAST_IMAGE_FORMATS = ["jpeg"]
+    image = create_image()
+    images = [("gallery", image)]
+    lose_file_names(image, *(spec for _, spec in get_all_filterstrings(images)))
+    rows = set(image.renditions.values_list("pk", flat=True))
+    assert rows
+
+    create_draft_renditions.func(image.pk, "default", ["gallery"])
+
+    stored = image.renditions.filter(pk__in=rows)
+    assert stored.count() == len(rows)
+    assert all(rendition.file and rendition.file.storage.exists(rendition.file.name) for rendition in stored)
+    assert get_obsolete_and_missing_rendition_strings(images) == (set(), {})

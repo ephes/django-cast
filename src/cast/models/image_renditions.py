@@ -88,7 +88,8 @@ def get_obsolete_and_missing_rendition_strings(
     Get all obsolete and missing rendition strings from a queryset of posts.
 
     By default only database rows are compared, which keeps publication and
-    gallery paths free of per-rendition storage requests. With
+    gallery paths free of per-rendition storage requests. A row that names no
+    file counts as missing, because pages cannot show it. With
     ``check_files=True`` (``sync_renditions``) a required row whose stored file
     is absent also counts as missing. Keys and file names come from the same
     row read. If ``using`` is explicit, all database-bound images must come
@@ -114,7 +115,7 @@ def get_obsolete_and_missing_rendition_strings(
     # Only retire known gallery thumbnail counterparts whose specs are no
     # longer required. Other Wagtail specs do not encode cast ownership.
     obsolete_specs = srgb_counterpart_renditions - required_renditions
-    columns = ["pk", "image_id", "filter_spec"]
+    columns = ["pk", "image_id", "filter_spec", "file"]
     storage = None
     if check_files:
         specs_by_image: dict[int, set[str]] = defaultdict(set)
@@ -129,24 +130,21 @@ def get_obsolete_and_missing_rendition_strings(
         for shared_specs, image_ids in images_by_specs.items():
             scope |= Q(image_id__in=image_ids, filter_spec__in=shared_specs)
         renditions_queryset = renditions_queryset.filter(scope)
-        columns.append("file")
         storage = cast(FileField, rendition_model._meta.get_field("file")).storage
 
     existing_renditions: set[tuple[int, str]] = set()
     obsolete_rendition_pks: set[int] = set()
     missing_files: set[tuple[int, str]] = set()
     file_exists: dict[str, bool] = {}
-    for pk, image_id, filter_spec, *file_names in renditions_queryset.values_list(*columns):
+    for pk, image_id, filter_spec, name in renditions_queryset.values_list(*columns):
         key = (image_id, filter_spec)
         if key in required_renditions:
             existing_renditions.add(key)
-            if storage is not None:
-                (name,) = file_names
-                if name not in file_exists:
-                    file_exists[name] = bool(name) and storage.exists(name)
-                # A missing file on any focal-point row triggers repair of the spec.
-                if not file_exists[name]:
-                    missing_files.add(key)
+            if name and storage is not None and name not in file_exists:
+                file_exists[name] = storage.exists(name)
+            # A missing file on any focal-point row triggers repair of the spec.
+            if not name or not file_exists.get(name, True):
+                missing_files.add(key)
         elif key in obsolete_specs:
             obsolete_rendition_pks.add(pk)
     # build missing renditions aggregated by image id
