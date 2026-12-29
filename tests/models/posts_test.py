@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from io import BytesIO
 from types import SimpleNamespace
@@ -996,3 +997,29 @@ def test_published_post_with_a_future_visible_date_is_public(client, post, use_d
     assert post in post.blog.unfiltered_published_posts
     feed = client.get(reverse("cast:latest_entries_feed", kwargs={"slug": post.blog.slug}))
     assert post.get_url() in feed.content.decode()
+
+
+@pytest.mark.django_db
+def test_media_lookup_has_gallery_images_on_detail_pages_and_in_lists(client, post, image):
+    """The forms that the reference of the models documents for themes."""
+    regular = Image.objects.create(title="regular", file=image.file.name, width=1, height=1)
+    post.body = json.dumps(
+        [
+            {
+                "type": "overview",
+                "value": [
+                    {"type": "image", "value": regular.pk},
+                    {
+                        "type": "gallery",
+                        "value": {"layout": "default", "gallery": [{"type": "item", "value": image.pk}]},
+                    },
+                ],
+            }
+        ]
+    )
+    post.save_revision().publish()
+
+    detail = client.get(post.get_url()).context["page"].media_lookup
+    assert (set(detail["image"]), set(detail["gallery"])) == ({regular.pk}, {image.pk})
+    listed = client.get(post.blog.get_url()).context["posts"][0].media_lookup
+    assert {kind: set(media) for kind, media in listed.items()} == {"image": {regular.pk, image.pk}}

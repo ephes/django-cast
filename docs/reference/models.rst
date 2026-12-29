@@ -168,7 +168,15 @@ episodes because episodes use ``Post.body``.
   replaced by the go-live time of a scheduled first publication (:ref:`scheduling_posts`)
 - ``has_audio``: Boolean indicating audio presence
 - ``comments_are_enabled``: Checks if comments allowed
-- ``media_lookup``: Dict mapping media types to objects
+- ``media_lookup``: Dict mapping media types to objects. On a detail page,
+  ``media_lookup["gallery"]`` has the images of all galleries by ID and
+  ``media_lookup["image"]`` the other images. In blog lists and feeds,
+  ``media_lookup["image"]`` has both, there is no ``"gallery"``, and the key of a kind
+  without media is missing. This works everywhere:
+
+  .. code-block:: python
+
+      images = {**post.media_lookup.get("image", {}), **post.media_lookup.get("gallery", {})}
 - ``podlove_players``: Configuration for audio players
 
 Template Logic

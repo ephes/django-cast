@@ -67,7 +67,8 @@ Upgrade actions
   ``get_or_create_gallery`` and ``get_or_create_galleries``, the methods of ``Gallery``,
   its page in the Django admin and ``create_gallery`` in ``cast.devdata``, whose
   ``add_gallery_to_body`` takes ``images`` now. ``media_lookup["gallery"]`` maps image
-  IDs to images. The model ``Gallery`` and ``Post.galleries`` stay unused for one release.
+  IDs to images on a detail page; in blog lists and feeds these images are in
+  ``media_lookup["image"]``, without a key ``"gallery"`` (:doc:`/reference/models`). The model ``Gallery`` and ``Post.galleries`` stay unused for one release.
   To go back to an earlier release, run ``python manage.py migrate cast 0105`` first.
   Without it that release shows all pages, but cannot delete an image or a post with a
   gallery. Posts published in between keep working there; publish them again to
