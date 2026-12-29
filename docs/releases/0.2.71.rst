@@ -946,6 +946,8 @@ Fixes
 Internal
 ~~~~~~~~
 
+- The JavaScript tests of the windows to choose audio and video pass again. They stopped at
+  ``scrollIntoView``, which jsdom does not have.
 - ``pytest -n`` no longer fails at the start when none of the selected tests uses the
   database and the test databases of an earlier run still exist.
 - The coverage of a parallel test run no longer drops to 99% in some random orders. Tests replaced

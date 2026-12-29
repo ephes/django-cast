@@ -43,8 +43,13 @@ function mount(type: string, name: string, extra = "") {
   handlers.chooser(modal, { error_message: "Report this", error_label: "Error" });
   return { body, modal, handlers };
 }
+// jsdom does not scroll. The elements that a message was scrolled to are the contexts of the calls.
+const scroll = vi.fn();
+const { scrollIntoView } = Element.prototype;
 beforeEach(() => {
   requests = [];
+  scroll.mockClear();
+  Element.prototype.scrollIntoView = scroll;
   document.body.innerHTML = "";
   vi.useFakeTimers();
   Object.assign($.fn, { tagit: vi.fn().mockReturnThis() });
@@ -54,7 +59,7 @@ beforeEach(() => {
     return request;
   }) as unknown as typeof $.ajax);
 });
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); Element.prototype.scrollIntoView = scrollIntoView; });
 
 describe.each(["audio", "video"])("%s chooser modal", (type) => {
   it("isolates search, page, tag, links and upload errors with duplicate IDs", () => {
@@ -286,6 +291,7 @@ describe.each(["audio", "video"])("%s chooser integration boundaries", (type) =>
     body.find(".media-upload").trigger("submit");
     requests[0].error({ status: 403 }, "error", "Forbidden");
     expect(body.find(".media-upload .help-critical").text()).toBe("No permission");
+    expect(scroll.mock.contexts).toEqual([body.find(".media-upload .help-critical")[0]]);
     expect(body.find(":submit").prop("disabled")).toBe(false);
   });
   it.each([[403, "No permission"], [500, "Failed"]])("opens a window with the reason if the server answers %i", (status, text) => {
@@ -315,6 +321,7 @@ describe.each(["audio", "video"])("%s chooser integration boundaries", (type) =>
     vi.advanceTimersByTime(600);
     expect(requests).toHaveLength(0);
     expect(b.body.find(".error-message")).toHaveLength(1);
+    expect(b.body.find(".error-message")[0].contains(scroll.mock.contexts.at(-1) as Element)).toBe(true);
     expect(a.body.find(".error-message")).toHaveLength(0);
     expect(b.body.find(":submit").prop("disabled")).toBe(false);
     b.body.find('[name="media-chooser-upload-title"]').val("Corrected");
