@@ -17,6 +17,21 @@ Upgrade actions
   may load a media file, add ``VideoRendition.file`` there first. To go back to an earlier release, run
   ``python manage.py migrate cast 0109`` first: without it that release cannot delete a video that has a
   converted version. This removes the list of the converted versions, and their files stay in the storage.
+- Turn on ``CAST_VOXHELM_UPLOAD_AUDIO`` (see Features) only after all web processes and workers run
+  this release. A transcript that waits for its upload has no Voxhelm job yet, and an earlier
+  worker cannot upload: it marks the generation as failed. For the same reason, ask editors not to
+  start transcripts before you go back to an earlier release, and keep the worker of this release
+  running until this prints ``0``::
+
+      python manage.py shell -c "from cast.models import TranscriptGeneration as T; print(T.objects.filter(status__in=['queued', 'running'], voxhelm_job_id='').count())"
+
+  An editor can start a failed transcript again. Do not empty the queue: it also holds other tasks.
+- An earlier release shows a HEIC cover (see Features) in lists and players as the original,
+  which only Safari displays. Before you go back, list the posts with such a cover and give them
+  a JPEG::
+
+      python manage.py shell -c "from cast.models import Post; print(*Post.objects.filter(cover_image__file__iregex=r'\.hei[cf]').values_list('pk', 'title'), sep='\n')"
+
 - Run ``python manage.py update_index`` once, so that the audio search finds the
   tags and subtitles of existing audio files (see the fix below).
 
@@ -399,8 +414,26 @@ Fixes
   ``cover_image.meta.download_url`` stays the original, but is a JPEG if the original is in a
   format that not every browser shows, such as HEIC; ``cover_image_poster_url`` is the small one.
 - The editor API refuses several files in one upload with ``too_many_files``. It answered ``201``
-  and stored only one of them, if they had the same field name or an image came with a second
-  file.
+  and stored only one of them, if they had the same field name or if one of them had a field name
+  that the API does not know.
+- If the file of an audio is replaced while its transcript is generated, the generation ends with
+  a message, and nothing is imported. The transcript of the old recording ended up at the new one.
+  Generating again transcribes the new file, also with ``generate_transcripts``.
+- ``WAGTAILIMAGES_MAX_UPLOAD_SIZE`` and a low ``WAGTAILIMAGES_MAX_IMAGE_PIXELS`` apply before a
+  photo is decoded. For a HEIC they came only after most of the work, which takes several
+  hundred megabytes for a large photo.
+- The place a photo was taken at is also found and removed if a program wrote XMP with prefixes
+  of its own (``ps:City`` instead of ``photoshop:City``), or in UTF-16 into the second picture of
+  an HDR photo. Such a photo was stored unchanged. Images that are stored already do not change.
+- The filter for months lists the newest month first, as the search window already did.
+- After a click on "reply" the cursor is in the comment field, and after a comment was sent, the
+  keyboard goes on from the new comment. Before, it began again at the top of the page. The message
+  about the comment before disappears when the next one is sent. Run ``collectstatic``.
+- The bar of the custom audio player no longer stands out of the page on phones that are 360 to
+  392 pixels wide, its window for sharing keeps a margin there, and the window with the
+  keyboard shortcuts opens next to its button instead of in the corner. Run ``collectstatic``.
+- The page to select a theme has buttons that look like buttons in every theme.
+- A converted video reserves its place before it is loaded, so that the text below does not move.
 - An image that breaks off in the middle is refused with a message instead of a server error.
 - Chrome plays videos with the extension ``.mov``. Pages named the type ``video/quicktime``,
   which Chrome refuses without a look at the file (:ref:`video_mime_type`).
@@ -408,8 +441,11 @@ Fixes
   same transcript a second time. The second import replaced the previous version, and with it
   the corrections made by hand that **Restore previous version** should bring back.
 - An audio that was used in a post or episode after the confirmation to delete it was opened
-  is no longer deleted; the page shows the current list and asks again. The list also names
-  episodes and posts with a scheduled version that uses the audio, if there is a newer draft.
+  is no longer deleted; the page shows the current list and asks again. The same applies if a
+  draft with the audio was published in the meantime: the list says for every page whether the
+  audio is in the published text, a scheduled version or a draft, or the podcast audio of the
+  episode. It also names episodes and posts with a scheduled version that uses the audio, if there
+  is a newer draft.
 - If the media storage does not answer for a moment, the audio player reports an error and
   loads the transcript when the reader opens it again. Before, it kept an empty transcript
   until the page was loaded again.
@@ -418,8 +454,9 @@ Fixes
   file has no end times.
 - Links to documents and other addresses of the site in show notes and posts work in feeds.
   They came without the host. A document linked in every episode takes one query per feed.
-- A feed lists an episode and its alias in the same podcast only once, as the source. Both have
-  the same GUID. Every GUID stays as it is.
+- A feed lists an episode and its alias in the same podcast only once, as the source, also after
+  the alias was converted into an ordinary page, unless that page has another audio by now. Both
+  have the same GUID. Every GUID stays as it is, and copies from earlier releases stay in the feed.
 - The WebVTT file of a transcript from Voxhelm names the speakers, as the other two files
   already did. This applies to transcripts generated from now on.
 - The status of a transcript in the Wagtail admin goes on updating when you come back to the

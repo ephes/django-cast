@@ -598,7 +598,8 @@ number of contributors as a hint, and editors name them by hand.
 
 This and the next two settings are **deployment configuration only**: set them as Django
 settings or environment variables, for the web process and the worker alike. They
-cannot be changed in the Wagtail admin.
+cannot be changed in the Wagtail admin. Turn the setting on only when all processes run a release
+that knows it: an earlier worker marks a transcript that waits for its upload as failed.
 
 CAST_VOXHELM_UPLOAD_MAX_BYTES
 =============================
