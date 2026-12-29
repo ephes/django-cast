@@ -8,6 +8,7 @@ from typing import Any
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile, File
+from django.utils.html import format_html
 from django.utils.translation import gettext as _
 from PIL import ExifTags, Image, ImageSequence, UnidentifiedImageError
 from PIL.JpegImagePlugin import get_sampling
@@ -16,6 +17,7 @@ from wagtail.images.forms import BaseImageForm, get_image_base_form
 from wagtail.utils.file import hash_filelike
 from willow.image import Image as WillowImage
 
+from .image_conversion import get_state_text
 from .rendition_tasks import queue_replaced_image_renditions
 
 logger = logging.getLogger(__name__)
@@ -245,6 +247,8 @@ class GPSImageFormMixin(BaseImageForm):
         if isinstance(field, WagtailImageField):
             explain_refusals(field)
             check_before_decoding(field)
+            if text := get_state_text(self.instance):
+                field.help_text = format_html("{}<br>{}", field.help_text, text) if field.help_text else text
         upload = self.files.get(self.add_prefix("file"))
         name = getattr(upload, "name", None) or ""
         if name.lower().endswith(".heif"):

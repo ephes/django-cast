@@ -21,9 +21,10 @@ or contains user info, a query string or a fragment.
 missing from ``settings.TASKS``, so queueing a newsletter would fail.
 ``cast.E015`` means the same for ``CAST_RENDITION_TASK_BACKEND`` and the new
 renditions of a replaced image.
-``cast.E016`` reports wrong settings of the video conversion (:ref:`cast_video_converter`).
+``cast.E016`` reports wrong settings of the conversion service or of videos (:ref:`cast_mediahelm_api_base`), and
+``cast.E017`` that ``CAST_RENDITION_TASK_BACKEND`` cannot look after its jobs, because it runs tasks at once.
 ``cast.W004`` warns that visitors cannot play any video, because ``CAST_VIDEO_ORIGINAL_ACCESS`` hides the
-uploaded files and no converter is set. ``cast.W005`` means that ffmpeg or ffprobe is missing where the check runs.
+uploaded files and nothing converts them.
 
 ********
 Comments
@@ -325,6 +326,9 @@ draft or saving the image waits for the renditions. A site that already runs a
 ``db_worker`` can reuse it, for example with
 ``CAST_RENDITION_TASK_BACKEND = "cast_transcripts"``. ``python manage.py check``
 reports ``cast.E015`` when the name is not configured.
+
+The same backend looks after images and videos at the conversion service (:ref:`conversion_service`). That needs a
+database backend.
 
 .. _image_slot_dimensions:
 
@@ -1080,25 +1084,26 @@ values are accepted. Required audio duration probing fails the upload when the
 budget is exhausted; optional derivation work degrades without failing it.
 
 
-.. _cast_video_converter:
+.. _cast_mediahelm_api_base:
 
-CAST_VIDEO_CONVERTER
-====================
-
-The dotted path of the class that converts uploaded videos in the background
-(:ref:`video_conversion`). ``"cast.video_conversion.FFmpegConverter"`` does it with ffmpeg on the
-machine of the task worker. Defaults to ``""``: videos stay as they are uploaded.
-
-CAST_VIDEO_TASK_BACKEND
+CAST_MEDIAHELM_API_BASE
 =======================
 
-Name of the ``settings.TASKS`` backend that converts videos. Defaults to ``"default"``. Use a database
-backend with a ``db_worker``, because on an immediate backend the upload waits for the conversion.
+The address of the service that converts images and videos (:ref:`conversion_service`), for example
+``"https://convert.example.com"``. Defaults to ``""``: the site scales images itself, and videos stay as they are
+uploaded. Only works together with ``CAST_MEDIAHELM_API_KEY``.
+
+CAST_MEDIAHELM_API_KEY
+======================
+
+The key of this site at the service. Keep it out of the repository, like a password. Defaults to ``""``.
+
+.. _cast_video_long_edge:
 
 CAST_VIDEO_LONG_EDGE
 ====================
 
-The longer edge of a converted video in pixels, from 320 to 8192. Defaults to ``1920``, which is Full HD in
+The longer edge of a converted video in pixels, an even number from 320 to 7680. Defaults to ``1920``, which is Full HD in
 both orientations. A smaller video keeps its size. After a change, ``convert_videos`` converts
 the videos again.
 
@@ -1106,12 +1111,6 @@ CAST_VIDEO_MAX_FPS
 ==================
 
 The frames per second that a converted video has at most, from 1 to 120. Defaults to ``30``.
-
-CAST_VIDEO_TIME_LIMIT
-=====================
-
-The seconds that a conversion may take at most. Defaults to ``14400`` (4 hours). The ffmpeg converter also stops after 20
-times the length of the video, but not before ten minutes.
 
 CAST_VIDEO_ORIGINAL_ACCESS
 ==========================

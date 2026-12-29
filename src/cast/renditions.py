@@ -31,13 +31,18 @@ EMPTY_PICTURE = (
 def get_rendition_or_none(image: AbstractImage, filter_spec: str) -> AbstractRendition | None:
     """Return the rendition for a page that works without it, ``None`` if it has no file or cannot be created.
 
-    A failure is logged and remembered for a while, so that not every view tries it again.
+    A failure is logged and remembered for a while, so that not every view tries it again. If the
+    conversion service creates it, it is ordered and there is none until then.
     """
+    from .image_conversion import get_or_order_rendition, is_left_to_service
+
     digest = sha256(f"{image.file.name}:{filter_spec}".encode()).hexdigest()
     failed = f"cast:rendition-failed:{image.pk}:{digest}"
     if cache.get(failed):
         return None
     try:
+        if is_left_to_service(image, filter_spec):
+            return get_or_order_rendition(image, filter_spec)
         rendition = image.get_rendition(filter_spec)
         if not rendition.file:
             raise FileNotFoundError("The stored rendition names no file.")
@@ -61,14 +66,33 @@ def is_left_to_worker(file_name: str) -> bool:
     return get_image_format_by_name(file_name) is not None or file_name.lower().endswith((".heic", ".heif"))
 
 
+def _get_largest_preview(renditions: Iterable[AbstractRendition]) -> AbstractRendition | None:
+    stored = [rendition for rendition in renditions if rendition.filter_spec.startswith("max-") and rendition.file]
+    return max(stored, key=lambda rendition: rendition.width, default=None)
+
+
+def get_address_while_waiting(image: AbstractImage) -> str:
+    """Return what visitors get as long as the conversion service has not created what a page shows.
+
+    That is the original if every browser shows it, else a preview, and "" if there is none or nothing is ordered.
+    """
+    from .image_conversion import is_waiting
+
+    if not is_waiting(image):
+        return ""
+    if browsers_can_show(image.file.name):
+        return image.file.url
+    preview = _get_largest_preview(image.renditions.all())
+    return preview.url if preview else ""
+
+
 def get_stand_in(image: AbstractImage, renditions: Iterable[AbstractRendition]) -> tuple[str, int]:
     """Return address and width of what a page shows in place of an original it must not show.
 
     That is the largest preview Wagtail has made of the image for its admin, or a grey area.
     """
-    stored = [rendition for rendition in renditions if rendition.filter_spec.startswith("max-") and rendition.file]
-    if stored:
-        largest = max(stored, key=lambda rendition: rendition.width)
+    largest = _get_largest_preview(renditions)
+    if largest is not None:
         return largest.url, largest.width
     return "data:image/svg+xml," + quote(EMPTY_PICTURE.format(image.width, image.height)), image.width
 
@@ -83,7 +107,7 @@ def get_cover_image_url(image: AbstractImage | None, *, for_feed: bool = False) 
     if image.file.name.lower().endswith(".svg") or (for_feed and browsers_can_show(image.file.name)):
         return image.file.url
     rendition = get_rendition_or_none(image, PODLOVE_POSTER_RENDITION_SPEC)
-    return rendition.url if rendition else ""
+    return rendition.url if rendition else get_address_while_waiting(image)
 
 
 @dataclass

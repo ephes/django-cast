@@ -29,16 +29,6 @@ def media_probe_budget(seconds: float) -> Iterator[None]:
         _probe_deadline.reset(token)
 
 
-@contextmanager
-def without_media_probe_budget() -> Iterator[None]:
-    """Suspend the budget of an upload for work that has a time limit of its own."""
-    token = _probe_deadline.set(None)
-    try:
-        yield
-    finally:
-        _probe_deadline.reset(token)
-
-
 def remaining_probe_timeout(default: float) -> float:
     deadline = _probe_deadline.get()
     if deadline is None:

@@ -17,6 +17,19 @@
       {% if not post.live %}
         <p>{% if can_publish %}{% trans "Only people who may edit can see it. You can publish it in the editor." %}{% else %}{% trans "Only people who may edit can see it. Somebody else has to publish it." %}{% endif %}</p>
       {% endif %}
+      {% if conversion %}
+        <div class="cast-photos__conversion">
+          {% if conversion.waiting or conversion.running %}
+            <p>{% trans "The sizes for visitors are still being created. The post is complete, and you can close this page." %}</p>
+          {% endif %}
+          <ul>
+            {% if conversion.waiting %}<li>{% blocktrans count number=conversion.waiting %}1 photo is waiting for conversion{% plural %}{{ number }} photos are waiting for conversion{% endblocktrans %}</li>{% endif %}
+            {% if conversion.running %}<li>{% blocktrans count number=conversion.running %}1 photo is being converted{% plural %}{{ number }} photos are being converted{% endblocktrans %}</li>{% endif %}
+            {% if conversion.ready %}<li>{% blocktrans count number=conversion.ready %}1 photo is ready{% plural %}{{ number }} photos are ready{% endblocktrans %}</li>{% endif %}
+            {% if conversion.failed %}<li>{% blocktrans count number=conversion.failed %}1 photo could not be converted{% plural %}{{ number }} photos could not be converted{% endblocktrans %}{% for error in conversion.errors %}<br>{{ error }}{% endfor %}</li>{% endif %}
+          </ul>
+        </div>
+      {% endif %}
       <div class="cast-photos__buttons">
         {% if post.live and url %}
           <a class="button" href="{{ url }}">{% trans "View post" %}</a>

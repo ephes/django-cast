@@ -224,12 +224,11 @@ class TestCheckCastSettingTypes:
             ("CAST_GALLERY_IMAGE_SLOT_DIMENSIONS", list),
             ("CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB", bool),
             ("CAST_RENDITION_TASK_BACKEND", str),
-            ("CAST_VIDEO_CONVERTER", str),
+            ("CAST_MEDIAHELM_API_BASE", str),
+            ("CAST_MEDIAHELM_API_KEY", str),
             ("CAST_VIDEO_LONG_EDGE", int),
             ("CAST_VIDEO_MAX_FPS", int),
             ("CAST_VIDEO_ORIGINAL_ACCESS", str),
-            ("CAST_VIDEO_TASK_BACKEND", str),
-            ("CAST_VIDEO_TIME_LIMIT", int),
             ("CAST_FEED_ITUNES_SUMMARY", bool),
             ("CAST_FEED_ALL_EPISODES", bool),
             ("CAST_FEED_BODY_ONLY", bool),
@@ -535,44 +534,50 @@ class TestCheckBlogFeedItemLimit:
         assert [error.id for error in errors] == ["cast.E011"]
 
 
-class TestCheckVideoConversion:
-    FFMPEG = "cast.video_conversion.FFmpegConverter"
+class TestCheckConversion:
+    @pytest.fixture
+    def turned_on(self, settings):
+        settings.TASKS = {**settings.TASKS, "worker": {"BACKEND": "django_tasks.backends.dummy.DummyBackend"}}
+        settings.CAST_RENDITION_TASK_BACKEND = "worker"
+        settings.CAST_MEDIAHELM_API_BASE = "https://convert.example.com/service"
+        settings.CAST_MEDIAHELM_API_KEY = "a-key"
 
     def ids(self):
-        return [message.id for message in checks.check_video_conversion()]
+        return [message.id for message in checks.check_conversion()]
 
-    def test_is_silent_by_default_and_with_ffmpeg(self, settings, monkeypatch):
+    def test_is_silent_by_default(self):
         assert self.ids() == []
-        settings.CAST_VIDEO_CONVERTER = self.FFMPEG
-        monkeypatch.setattr("cast.checks.shutil.which", lambda program: f"/usr/bin/{program}")
+
+    def test_is_silent_with_the_service(self, turned_on):
         assert self.ids() == []
 
     def test_warns_if_visitors_cannot_play_any_video(self, settings):
         settings.CAST_VIDEO_ORIGINAL_ACCESS = "editors"
         assert self.ids() == ["cast.W004"]
 
-    def test_warns_without_ffmpeg_unless_another_converter_is_used(self, settings, monkeypatch):
-        monkeypatch.setattr("cast.checks.shutil.which", lambda program: None)
-        settings.CAST_VIDEO_CONVERTER = self.FFMPEG
-        [warning] = checks.check_video_conversion()
-        assert warning.id == "cast.W005" and "ffmpeg and ffprobe" in warning.msg
-        settings.CAST_VIDEO_CONVERTER = "cast.video_conversion.VideoConverter"
-        assert self.ids() == []
+    def test_needs_a_backend_that_can_wait(self, turned_on, settings):
+        settings.CAST_RENDITION_TASK_BACKEND = "default"
+        [error] = checks.check_conversion()
+        assert error.id == "cast.E017" and "database backend" in error.hint
+        settings.CAST_RENDITION_TASK_BACKEND = "missing"
+        assert self.ids() == [], "cast.E015 reports that"
 
     @pytest.mark.parametrize(
         "name, value",
         [
-            ("CAST_VIDEO_CONVERTER", "cast.video_conversion.Missing"),
-            ("CAST_VIDEO_TASK_BACKEND", "missing"),
+            ("CAST_MEDIAHELM_API_BASE", ""),
+            ("CAST_MEDIAHELM_API_BASE", "convert.example.com"),
+            ("CAST_MEDIAHELM_API_BASE", "https://user@convert.example.com"),
+            ("CAST_MEDIAHELM_API_BASE", "https://convert.example.com:port"),
+            ("CAST_MEDIAHELM_API_KEY", ""),
+            ("CAST_MEDIAHELM_API_KEY", "a-key\n"),
             ("CAST_VIDEO_ORIGINAL_ACCESS", "nobody"),
             ("CAST_VIDEO_LONG_EDGE", 100),
+            ("CAST_VIDEO_LONG_EDGE", 1281),
             ("CAST_VIDEO_MAX_FPS", 29.97),
-            ("CAST_VIDEO_TIME_LIMIT", True),
         ],
     )
-    def test_names_wrong_settings(self, settings, monkeypatch, name, value):
-        monkeypatch.setattr("cast.checks.shutil.which", lambda program: program)
-        settings.CAST_VIDEO_CONVERTER = self.FFMPEG
+    def test_names_wrong_settings(self, turned_on, settings, name, value):
         setattr(settings, name, value)
-        [error] = checks.check_video_conversion()
-        assert error.id == "cast.E016" and name in error.msg
+        [error] = checks.check_conversion()
+        assert error.id == "cast.E016" and name in error.msg and "a-key" not in error.msg

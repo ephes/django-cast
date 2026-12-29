@@ -11,6 +11,9 @@ from django.db.models import F, Prefetch, QuerySet
 from rich.progress import track
 from wagtail.images.models import Filter, Image, Rendition
 
+from ...conversion import resume
+from ...image_conversion import order_renditions
+from ...mediahelm import is_configured
 from ...models import Blog, Post
 from ...models.image_renditions import (
     RenditionCacheInvalidationError,
@@ -130,6 +133,18 @@ By default all posts are synced.
             missing_renditions.update(missing)
 
         print("len missing renditions: ", len(missing_renditions))
+        ordered = 0
+        for batch in image_batches(images, sorted(missing_renditions) if is_configured() else []):
+            for image_id, image in batch.items():
+                left_to_site = order_renditions(image, missing_renditions[image_id], again=True)
+                if left_to_site != missing_renditions[image_id]:
+                    # The old counterparts stay until the new ones are there, so until the next call.
+                    ordered += 1
+                    missing_renditions[image_id] = left_to_site
+                    obsolete_by_image.pop(image_id, None)
+        if ordered:
+            resume(using)
+            self.stdout.write(f"The conversion service creates the renditions of {ordered} image(s).")
         work_ids = missing_renditions.keys() | obsolete_by_image.keys()
         batches = image_batches(images, sorted(work_ids))
         # Keep only identities after verification. All repairs must finish

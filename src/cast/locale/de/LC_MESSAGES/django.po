@@ -617,6 +617,26 @@ msgstr "Löschen"
 msgid "Delete any transcript"
 msgstr "Jedes Transkript löschen"
 
+#: image_conversion.py
+msgid "The sizes for visitors could not be created."
+msgstr "Die Größen für die Besucher konnten nicht erstellt werden."
+
+#: image_conversion.py
+msgid ""
+"The sizes for visitors are still being created. Until then they see the "
+"uploaded image."
+msgstr ""
+"Die Größen für die Besucher werden noch erstellt. Bis dahin sehen sie das "
+"hochgeladene Bild."
+
+#: image_conversion.py
+msgid ""
+"The sizes for visitors are still being created. Until then they see a "
+"preview or a gray area."
+msgstr ""
+"Die Größen für die Besucher werden noch erstellt. Bis dahin sehen sie eine "
+"Vorschau oder eine graue Fläche."
+
 #: image_metadata.py
 #, python-format
 msgid ""
@@ -1719,6 +1739,64 @@ msgstr ""
 "Der Link %(url)s wurde behalten, weil diese Episoden ihn verwenden: "
 "%(episodes)s. Entferne ihn zuerst dort."
 
+#: models/conversion_job.py
+msgid ""
+"The file is damaged or of an unknown type. Upload it again or in another "
+"format."
+msgstr ""
+"Die Datei ist beschädigt oder von unbekannter Art. Lade sie noch einmal oder "
+"in einem anderen Format hoch."
+
+#: models/conversion_job.py
+msgid "The image has too many pixels. Upload a smaller version."
+msgstr "Das Bild hat zu viele Pixel. Lade eine kleinere Version hoch."
+
+#: models/conversion_job.py
+msgid "The file is too large to be converted. Upload a smaller version."
+msgstr "Die Datei ist zu groß zum Umwandeln. Lade eine kleinere Version hoch."
+
+#: models/conversion_job.py
+msgid "The file can be read, but not converted. Upload it in another format."
+msgstr ""
+"Die Datei lässt sich lesen, aber nicht umwandeln. Lade sie in einem anderen "
+"Format hoch."
+
+#: models/conversion_job.py
+msgid "The uploaded file is missing."
+msgstr "Die hochgeladene Datei fehlt."
+
+#: models/conversion_job.py
+msgid "The conversion took too long."
+msgstr "Die Umwandlung hat zu lange gedauert."
+
+#: models/conversion_job.py
+msgid ""
+"The conversion was interrupted several times. The file is probably fine, so "
+"try again."
+msgstr ""
+"Die Umwandlung wurde mehrmals unterbrochen. Die Datei ist wahrscheinlich in "
+"Ordnung, versuche es also noch einmal."
+
+#: models/conversion_job.py
+msgid "An error occurred. Your administrator finds it in the log."
+msgstr "Es ist ein Fehler aufgetreten. Näheres steht im Log des Servers."
+
+#: models/conversion_job.py models/video_rendition.py
+msgid "Waiting for conversion"
+msgstr "Wartet auf die Umwandlung"
+
+#: models/conversion_job.py models/video_rendition.py
+msgid "Is being converted"
+msgstr "Wird umgewandelt"
+
+#: models/conversion_job.py models/video_rendition.py
+msgid "Converted"
+msgstr "Umgewandelt"
+
+#: models/conversion_job.py models/video_rendition.py
+msgid "Conversion failed"
+msgstr "Umwandlung fehlgeschlagen"
+
 #: models/index_pages.py
 msgid "Podcast this season belongs to."
 msgstr "Der Podcast, zu dem diese Staffel gehört."
@@ -2583,68 +2661,8 @@ msgid "poster seconds"
 msgstr "Zeitpunkt des Vorschaubilds in Sekunden"
 
 #: models/video_rendition.py
-msgid ""
-"The file contains no video that can be read. Upload it again or in another "
-"format."
-msgstr ""
-"Die Datei enthält kein lesbares Video. Bitte lade sie noch einmal oder in "
-"einem anderen Format hoch."
-
-#: models/video_rendition.py
-msgid ""
-"The server cannot convert HDR videos. Its ffmpeg is too old or lacks zscale."
-msgstr ""
-"Der Server kann HDR-Videos nicht umwandeln. Sein ffmpeg ist zu alt oder "
-"kennt zscale nicht."
-
-#: models/video_rendition.py
-msgid ""
-"The converted video was incomplete. The uploaded file is probably damaged."
-msgstr ""
-"Das umgewandelte Video war unvollständig. Wahrscheinlich ist die "
-"hochgeladene Datei beschädigt."
-
-#: models/video_rendition.py
-msgid "The uploaded file is missing."
-msgstr "Die hochgeladene Datei fehlt."
-
-#: models/video_rendition.py
-msgid "The conversion took too long."
-msgstr "Die Umwandlung hat zu lange gedauert."
-
-#: models/video_rendition.py
-msgid "The conversion was interrupted, for example by a restart of the server."
-msgstr ""
-"Die Umwandlung wurde unterbrochen, zum Beispiel durch einen Neustart des "
-"Servers."
-
-#: models/video_rendition.py
-msgid "The conversion could not be started."
-msgstr "Die Umwandlung konnte nicht gestartet werden."
-
-#: models/video_rendition.py
-msgid "Waiting for conversion"
-msgstr "Wartet auf die Umwandlung"
-
-#: models/video_rendition.py
-msgid "Is being converted"
-msgstr "Wird umgewandelt"
-
-#: models/video_rendition.py
-msgid "Converted"
-msgstr "Umgewandelt"
-
-#: models/video_rendition.py
-msgid "Conversion failed"
-msgstr "Umwandlung fehlgeschlagen"
-
-#: models/video_rendition.py
 msgid "Conversion canceled"
 msgstr "Umwandlung abgebrochen"
-
-#: models/video_rendition.py
-msgid "An error occurred. Your administrator finds it in the log."
-msgstr "Es ist ein Fehler aufgetreten. Näheres steht im Log des Servers."
 
 #: models/voxhelm_settings.py
 msgid ""
@@ -3789,6 +3807,42 @@ msgstr ""
 "anderes."
 
 #: templates/cast/photos/done.html
+msgid ""
+"The sizes for visitors are still being created. The post is complete, and "
+"you can close this page."
+msgstr ""
+"Die Größen für die Besucher werden noch erstellt. Der Beitrag ist "
+"vollständig, und du kannst diese Seite schließen."
+
+#: templates/cast/photos/done.html
+#, python-format
+msgid "1 photo is waiting for conversion"
+msgid_plural "%(number)s photos are waiting for conversion"
+msgstr[0] "1 Foto wartet auf die Umwandlung"
+msgstr[1] "%(number)s Fotos warten auf die Umwandlung"
+
+#: templates/cast/photos/done.html
+#, python-format
+msgid "1 photo is being converted"
+msgid_plural "%(number)s photos are being converted"
+msgstr[0] "1 Foto wird umgewandelt"
+msgstr[1] "%(number)s Fotos werden umgewandelt"
+
+#: templates/cast/photos/done.html
+#, python-format
+msgid "1 photo is ready"
+msgid_plural "%(number)s photos are ready"
+msgstr[0] "1 Foto ist fertig"
+msgstr[1] "%(number)s Fotos sind fertig"
+
+#: templates/cast/photos/done.html
+#, python-format
+msgid "1 photo could not be converted"
+msgid_plural "%(number)s photos could not be converted"
+msgstr[0] "1 Foto konnte nicht umgewandelt werden"
+msgstr[1] "%(number)s Fotos konnten nicht umgewandelt werden"
+
+#: templates/cast/photos/done.html
 msgid "View post"
 msgstr "Beitrag ansehen"
 
@@ -4490,6 +4544,14 @@ msgstr "Fassung für Besucher"
 #: templates/cast/video/_conversion.html
 msgid "Not converted yet"
 msgstr "Noch nicht umgewandelt"
+
+#: templates/cast/video/_conversion.html
+msgid ""
+"It begins as soon as a machine is free, which can take a while. Reload the "
+"page to see the current state."
+msgstr ""
+"Es beginnt, sobald ein Rechner frei ist. Das kann eine Weile dauern. Lade "
+"die Seite neu, um den aktuellen Stand zu sehen."
 
 #: templates/cast/video/_conversion.html
 msgid ""

@@ -6,7 +6,7 @@
       <strong>{% if rendition %}{{ rendition.state_text }}{% else %}{% translate "Not converted yet" %}{% endif %}</strong>
       {% if rendition.error_text %}<br>{{ rendition.error_text }}{% endif %}
     </p>
-    {% if rendition.is_active %}<p>{% translate "This can take several minutes. Reload the page to see the current state." %}</p>{% endif %}
+    {% if rendition.is_active %}<p>{% if rendition.status == "queued" %}{% translate "It begins as soon as a machine is free, which can take a while. Reload the page to see the current state." %}{% else %}{% translate "This can take several minutes. Reload the page to see the current state." %}{% endif %}</p>{% endif %}
     {% if rendition.file and rendition.source_name == video.original.name %}
       <p><a href="{{ rendition.file.url }}">{% translate "Open the converted video" %}</a> ({{ rendition.width }} × {{ rendition.height }})</p>
     {% elif conversion_hides_original %}

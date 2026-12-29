@@ -1,13 +1,14 @@
 import logging
 from collections import defaultdict
-from collections.abc import Iterable, Iterator
-from contextlib import suppress
+from collections.abc import Iterable, Iterator, Mapping
+from contextlib import nullcontext, suppress
 from functools import partial
 from pathlib import Path
 from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
 from typing import TYPE_CHECKING, TypeAlias, cast
 from uuid import uuid4
 
+from django.core.files import File
 from django.core.files.storage import Storage
 from django.db import IntegrityError, connections, router, transaction
 from django.db.models import FileField, Q
@@ -169,6 +170,7 @@ def repair_missing_rendition_files(
     *,
     written: list[tuple[Storage, str]] | None = None,
     strict_cache_invalidation: bool = False,
+    results: Mapping[str, File] | None = None,
 ) -> set[str]:
     """Repair broken files without scheduling deletion of a reused storage key.
 
@@ -189,7 +191,7 @@ def repair_missing_rendition_files(
             attempt: list[tuple[Storage, str]] = []
             try:
                 with transaction.atomic(using=using):
-                    _save_rendition_file(image, rendition, Filter(rendition.filter_spec), attempt)
+                    _save_rendition_file(image, rendition, Filter(rendition.filter_spec), attempt, results)
                     rendition.save(using=using, update_fields=["file"])
             except BaseException:
                 if written is None:
@@ -206,11 +208,19 @@ def repair_missing_rendition_files(
 
 
 def _save_rendition_file(
-    image: Image, rendition: AbstractRendition, filter: Filter, written: list[tuple[Storage, str]]
+    image: Image,
+    rendition: AbstractRendition,
+    filter: Filter,
+    written: list[tuple[Storage, str]],
+    results: Mapping[str, File] | None = None,
 ) -> None:
-    """Save under a fresh key; only an exact acknowledged name proves ownership."""
-    with image.generate_rendition_file(filter) as generated:
-        filename = f"{Path(generated.name).stem[:30]}-{uuid4().hex}{Path(generated.name).suffix}"
+    """Save under a fresh key; only an exact acknowledged name proves ownership.
+
+    ``results`` has the finished files by filter if the conversion service has made them.
+    """
+    with nullcontext(results[filter.spec]) if results else image.generate_rendition_file(filter) as generated:
+        generated_name = Path(generated.name or "")
+        filename = f"{generated_name.stem[:30]}-{uuid4().hex}{generated_name.suffix}"
         expected = rendition.file.field.generate_filename(rendition, filename)
         if rendition.file.storage.exists(expected):
             raise FileExistsError(f"Rendition destination already exists: {expected}")
@@ -249,12 +259,14 @@ def _is_rendition_key_conflict(error: IntegrityError, rendition: AbstractRenditi
     return False
 
 
-def _generate_rendition(image: Image, filter: Filter, written: list[tuple[Storage, str]]) -> AbstractRendition:
+def _generate_rendition(
+    image: Image, filter: Filter, written: list[tuple[Storage, str]], results: Mapping[str, File] | None = None
+) -> AbstractRendition:
     """Scale and store one rendition. Its row is not saved yet, so this needs no transaction."""
     rendition = image.get_rendition_model()(
         image=image, filter_spec=filter.spec, focal_point_key=filter.get_cache_key(image)
     )
-    _save_rendition_file(image, rendition, filter, written)
+    _save_rendition_file(image, rendition, filter, written, results)
     return rendition
 
 
@@ -300,7 +312,12 @@ def create_rendition_with_receipt(
 
 
 def _generate_absent_renditions(
-    image: Image, filter_specs: Iterable[str], written: list[tuple[Storage, str]], *, using: str
+    image: Image,
+    filter_specs: Iterable[str],
+    written: list[tuple[Storage, str]],
+    *,
+    using: str,
+    results: Mapping[str, File] | None = None,
 ) -> list[AbstractRendition]:
     """Generate the renditions that have no row yet, without a transaction of its own."""
     clean_filter = getattr(image, "clean_filter_for_svg", lambda value: value)
@@ -308,7 +325,7 @@ def _generate_absent_renditions(
     filters = {cleaned.spec: cleaned for cleaned in (clean_filter(Filter(spec)) for spec in filter_specs)}
     stored = set(image.renditions.using(using).filter(filter_spec__in=filters).values_list("filter_spec", flat=True))
     with shared_original(image):
-        return [_generate_rendition(image, filters[spec], written) for spec in filters.keys() - stored]
+        return [_generate_rendition(image, filters[spec], written, results) for spec in filters.keys() - stored]
 
 
 def create_missing_renditions_for_images(
@@ -318,8 +335,12 @@ def create_missing_renditions_for_images(
     strict_cache_invalidation: bool = False,
     inventoried: Image | None = None,
     touch_image: bool = True,
+    results: Mapping[str, File] | None = None,
 ) -> None:
     """Create required renditions on the source database without shared cache collisions.
+
+    If the site uses the conversion service, this only orders them there, except for what the service
+    cannot do. It calls this function again with the ``results``, the finished files by filter.
 
     Scaling and uploading take seconds per image, so they happen before the
     transaction: SQLite lets nobody else write while one is open.
@@ -330,16 +351,26 @@ def create_missing_renditions_for_images(
     transaction ends. ``touch_image`` then writes the image row, so that page caches
     notice; renditions that only a draft needs leave them alone.
     """
+    from ..image_conversion import order_renditions
+
     using = using or router.db_for_write(Image)
     images = Image.objects.using(using)
     for image_id, filter_specs in missing_renditions.items():
         image = images.get(id=image_id)
+        if results is None:
+            filter_specs = order_renditions(image, filter_specs)
+            if not filter_specs:
+                continue
         written: list[tuple[Storage, str]] = []
         try:
-            generated = _generate_absent_renditions(image, filter_specs, written, using=using)
+            generated = _generate_absent_renditions(image, filter_specs, written, using=using, results=results)
             with transaction.atomic(using=using), shared_original(image):
                 repair_missing_rendition_files(
-                    image, filter_specs, written=written, strict_cache_invalidation=strict_cache_invalidation
+                    image,
+                    filter_specs,
+                    written=written,
+                    strict_cache_invalidation=strict_cache_invalidation,
+                    results=results,
                 )
                 # Save explicitly on the source alias; bulk creation and the
                 # shared cache can lose the source database identity.

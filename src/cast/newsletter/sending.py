@@ -50,6 +50,7 @@ DELIVERY_BATCH_SIZE = 100
 # Stop instead of working through the whole list when the mail backend keeps
 # refusing, for example because the sender address is not allowed.
 MAX_CONSECUTIVE_FAILURES = 5
+LONGEST_WAIT_FOR_IMAGES = timedelta(hours=6)
 # A claim this old belongs to a task that died; an editor's retry may send it again.
 STALE_CLAIM_AGE = timedelta(minutes=15)
 TEST_SUBJECT_PREFIX = "[Test] "
@@ -332,6 +333,28 @@ def _finish(issue: NewsletterIssue, *, error: str = "") -> None:
         NewsletterIssue.objects.filter(pk=issue.pk).update(**update)
         if update.get("status") == NewsletterIssue.Status.SENT:
             deliveries.delete()
+
+
+def waits_for_images(issue_id: int) -> bool:
+    """Whether the conversion service still works on images of this issue. A mail keeps its image addresses.
+
+    Without that, a mail would link to the originals of many megabytes, and to nothing instead of a HEIC.
+    After a while it is sent nevertheless.
+    """
+    from cast.image_conversion import is_waiting
+    from cast.mediahelm import is_configured
+    from cast.rendition_tasks import create_post_renditions_now
+
+    issue = NewsletterIssue.objects.select_related("post").filter(pk=issue_id).first()
+    if not is_configured() or issue is None or issue.created < timezone.now() - LONGEST_WAIT_FOR_IMAGES:
+        return False
+    try:
+        if _audience_site(issue).settings.content != NewsletterSettings.Content.FULL:
+            return False
+    except NewsletterError:
+        return False  # Sending notes the reason.
+    create_post_renditions_now(issue.post)
+    return any(is_waiting(image) for _, image in issue.post.get_all_images())
 
 
 def send_issue(issue_id: int) -> None:

@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-import shutil
 from collections.abc import Sequence
 from pathlib import Path
 from stat import S_ISREG
 from typing import Any
+from urllib.parse import urlsplit
 
 from django.apps import AppConfig, apps
 from django.conf import settings
 from django.core.checks import Error, Warning, register
 from django.template import TemplateDoesNotExist, TemplateSyntaxError
 from django.template.loader import get_template
-from django.utils.module_loading import import_string
 
 from cast import appsettings
 from cast.apps import CAST_MIDDLEWARE
@@ -531,13 +530,13 @@ def check_rendition_task_backend(
 
 
 @register("cast")
-def check_video_conversion(
+def check_conversion(
     app_configs: Sequence[AppConfig] | None = None,
     databases: Sequence[str] | None = None,
     **kwargs: Any,
 ) -> list[Error | Warning]:
-    """Validate the settings that turn on the conversion of uploaded videos."""
-    from cast.video_conversion import FFmpegConverter
+    """Validate the settings that have images and videos converted by the service."""
+    from cast.conversion import look_after_jobs
 
     messages: list[Error | Warning] = []
 
@@ -546,42 +545,49 @@ def check_video_conversion(
 
     if appsettings.CAST_VIDEO_ORIGINAL_ACCESS not in ("public", "editors"):
         error('CAST_VIDEO_ORIGINAL_ACCESS must be "public" or "editors".')
-    path = appsettings.CAST_VIDEO_CONVERTER
-    if not path:
+    base, key = appsettings.CAST_MEDIAHELM_API_BASE, appsettings.CAST_MEDIAHELM_API_KEY
+    if not base and not key:
         if appsettings.CAST_VIDEO_ORIGINAL_ACCESS == "editors":
             messages.append(
                 Warning(
-                    'CAST_VIDEO_ORIGINAL_ACCESS is "editors", but no CAST_VIDEO_CONVERTER is set, '
-                    "so visitors cannot play any video.",
-                    hint='Set CAST_VIDEO_CONVERTER to "cast.video_conversion.FFmpegConverter".',
+                    'CAST_VIDEO_ORIGINAL_ACCESS is "editors", but this site does not convert videos, '
+                    "so visitors cannot play any.",
+                    hint="Set CAST_MEDIAHELM_API_BASE and CAST_MEDIAHELM_API_KEY.",
                     id="cast.W004",
                 )
             )
         return messages
-
-    try:
-        converter = import_string(path)
-    except Exception as exc:
-        error(f"CAST_VIDEO_CONVERTER cannot be imported: {exc}")
-    else:
-        missing = [program for program in ("ffmpeg", "ffprobe") if shutil.which(program) is None]
-        if converter is FFmpegConverter and missing:
-            messages.append(
-                Warning(
-                    f"CAST_VIDEO_CONVERTER needs {' and '.join(missing)}, which cannot be found.",
-                    hint="Install ffmpeg on the machine of the task worker.",
-                    id="cast.W005",
-                )
-            )
-    alias = appsettings.CAST_VIDEO_TASK_BACKEND
-    if alias not in list(getattr(settings, "TASKS", {"default": {}})):
-        error(f'CAST_VIDEO_TASK_BACKEND is "{alias}", but settings.TASKS has no backend with that name.')
-    for name, lowest, highest in (
-        ("CAST_VIDEO_LONG_EDGE", 320, 8192),
-        ("CAST_VIDEO_MAX_FPS", 1, 120),
-        ("CAST_VIDEO_TIME_LIMIT", 60, 7 * 24 * 60 * 60),
-    ):
+    if not base or not key:
+        error("CAST_MEDIAHELM_API_BASE and CAST_MEDIAHELM_API_KEY only work together.")
+    if base and not _is_plain_address(base):
+        error("CAST_MEDIAHELM_API_BASE must be an http:// or https:// address without user, query or fragment.")
+    if key and not (isinstance(key, str) and key.isascii() and key.isprintable() and " " not in key):
+        error("CAST_MEDIAHELM_API_KEY contains characters that no key has, for example a line break.")
+    for name, lowest, highest in (("CAST_VIDEO_LONG_EDGE", 320, 7680), ("CAST_VIDEO_MAX_FPS", 1, 120)):
         value = getattr(appsettings, name)
         if type(value) is not int or not lowest <= value <= highest:
             error(f"{name} must be a whole number from {lowest} to {highest}.")
+        elif name == "CAST_VIDEO_LONG_EDGE" and value % 2:
+            error(f"{name} must be an even number.")
+    alias = appsettings.CAST_RENDITION_TASK_BACKEND
+    is_known = alias in list(getattr(settings, "TASKS", {"default": {}}))  # else cast.E015 reports it
+    if is_known and not look_after_jobs.using(backend=alias).get_backend().supports_defer:
+        messages.append(
+            Error(
+                f'CAST_RENDITION_TASK_BACKEND is "{alias}", which cannot run tasks later, '
+                "so images and videos are never sent to the conversion service.",
+                hint="Name a database backend with a running db_worker.",
+                id="cast.E017",
+            )
+        )
     return messages
+
+
+def _is_plain_address(address: object) -> bool:
+    try:
+        parts = urlsplit(str(address))
+        parts.port  # noqa: B018 - raises ValueError for an invalid port
+    except ValueError:
+        return False
+    is_complete = parts.scheme in {"http", "https"} and bool(parts.hostname)
+    return is_complete and not any(character in str(address) for character in "@?#\\ \n\r\t")

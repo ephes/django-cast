@@ -12,9 +12,12 @@ Upgrade actions
   ``WAGTAILIMAGES_EXTENSIONS``, add ``"heic"`` and ``"heif"``; if it should not accept them, set
   Wagtail's default there. Check templates and code of your own for ``image.file.url``: only
   Safari shows HEIC, so use a rendition.
-- ``cast.0110`` adds the table for converted videos (see Features). Nothing else changes until you set
-  ``CAST_VIDEO_CONVERTER``. Restart the workers together with the web processes. If you turn it on and your site decides itself who
-  may load a media file, add ``VideoRendition.file`` there first. To go back to an earlier release, run
+- ``cast.0110`` adds the table for converted videos and ``cast.0113`` the one for jobs at the conversion service (see
+  Features). Nothing else changes until you set ``CAST_MEDIAHELM_API_BASE`` and ``CAST_MEDIAHELM_API_KEY``, which need a
+  database backend in ``CAST_RENDITION_TASK_BACKEND``. Restart the workers together with the web processes. If you turn it
+  on and your site decides itself who may load a media file, add ``VideoRendition.file`` there first. If you ran a
+  development version, remove ``CAST_VIDEO_CONVERTER``, ``CAST_VIDEO_TASK_BACKEND`` and ``CAST_VIDEO_TIME_LIMIT``:
+  they have no effect anymore. To go back to an earlier release, run
   ``python manage.py migrate cast 0109`` first: without it that release cannot delete a video that has a
   converted version. This removes the list of the converted versions, and their files stay in the storage.
 - ``cast.0111`` adds the table for the page *Post photos* (see Features). Run ``collectstatic``: the page and the
@@ -204,11 +207,14 @@ Features
   for the account that began. Text and uploaded photos survive when the phone loads the page again.
 - Galleries in the page editor have a button that uploads several photos at once.
   ``CAST_POST_PHOTOS = False`` turns off both, the page and this button.
+- Another machine can scale the images and convert the videos of a site (:ref:`conversion_service`), so that the web
+  server does not compute for minutes after an upload. *Mediahelm* is a separate program with an HTTP API. If it cannot be reached,
+  images and videos wait and finish later by themselves; visitors see the originals or previews meanwhile, and editors
+  see the state. Off by default.
 - Uploaded videos can be converted in the background: visitors get an MP4 that every browser plays,
   in at most Full HD with 30 frames per second and without the place, and the uploaded file
-  stays as it is. The page of a video in the CMS shows the state. This is off until you set
-  ``CAST_VIDEO_CONVERTER`` (:ref:`video_conversion`). ``convert_videos`` converts the videos you
-  have already.
+  stays as it is. The page of a video in the CMS shows the state. This needs the conversion service
+  (:ref:`video_conversion`). ``convert_videos`` converts the videos you have already.
 - Editors can upload photos as iPhones store them, with the extension ``.heic`` or ``.heif``.
   Visitors get JPEG and AVIF (:ref:`heic_photos`). The renditions are created like those
   of other photos: by the worker, if there is one.

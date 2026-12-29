@@ -376,7 +376,8 @@ the filename then. This preserves files used outside the selected post or blog.
 
 Run this as a one-off migration step after a deployment that changes rendition
 specifications or policy; it is not required for every normal application
-deployment. During an sRGB policy transition, rendering falls back to an
+deployment. With the conversion service (:ref:`conversion_service`) the command only orders the renditions, also of
+images that failed before. Run it again after they have arrived: only then does it remove old counterparts. During an sRGB policy transition, rendering falls back to an
 existing predecessor/successor thumbnail rendition until synchronization has
 created the requested key.
 
@@ -499,8 +500,8 @@ convert_videos
 --------------
 
 Queue the conversion of all videos that have no converted version yet or one in another size
-(:ref:`video_conversion`). Requires ``CAST_VIDEO_CONVERTER``. The command prints ``queued=<n>``;
-the worker does the rest. It also queues conversions whose task was lost, and a conversion that is only waiting gets a new task.
+(:ref:`video_conversion`). Requires the conversion service (:ref:`conversion_service`). The command prints ``queued=<n>``;
+the worker does the rest. It also looks after all images and videos that wait already, in case their task was lost.
 Videos whose conversion somebody canceled stay as they are.
 
 .. code-block:: bash

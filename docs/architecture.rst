@@ -111,6 +111,8 @@ Cast models are organized into:
    - ``Video`` (``models/video.py``): Video files with poster frames
    - ``VideoRendition`` (``models/video_rendition.py``): The converted version of a
      video and the state of its conversion
+   - ``ConversionJob`` (``models/conversion_job.py``): An image or a video that the
+     conversion service is working on (:ref:`conversion_service`)
    - ``ChapterMark`` (``models/audio.py``): Timestamps for podcast chapters
    - ``Transcript`` (``models/transcript.py``): Text for audio/video
 
@@ -357,6 +359,7 @@ Code Organization
     │   ├── index_pages.py          # Blog, Podcast, Season
     │   ├── audio.py, video.py, gallery.py, transcript.py
     │   ├── video_rendition.py      # Converted version of a video
+    │   ├── conversion_job.py       # What the conversion service is working on
     │   ├── upload_receipt.py       # Keeps repeated uploads from storing anything twice
     │   ├── contributors.py, snippets.py, itunes.py, moderation.py
     │   ├── theme.py, voxhelm_settings.py, transcript_generation.py
@@ -400,13 +403,15 @@ Code Organization
     ├── artwork_chooser.py          # Window to upload the podcast cover
     ├── renditions.py               # Responsive image slots and widths
     ├── rendition_tasks.py          # django-tasks task for renditions (path is stable)
-    ├── video_conversion.py         # Converters for uploaded videos, without models
-    ├── video_tasks.py              # django-tasks task for video conversion (path is stable)
+    ├── mediahelm.py                # HTTP client of the conversion service, without models
+    ├── conversion.py               # The way to the service and back, one task (path is stable)
+    ├── image_conversion.py         # What is special about images there: filters, renditions, state
+    ├── video_tasks.py              # What is special about videos there: rendition, cancel, state
     ├── gallery_tokens.py           # Signed gallery image lists
     ├── private_storage.py          # Private media storage
     ├── storage_errors.py           # Tells storage outages from missing files
     ├── audio_access.py             # Access control for audio/transcripts
-    ├── safe_fetch.py               # Byte caps, redirects and uploads of the Voxhelm client
+    ├── safe_fetch.py               # Byte caps, redirects and uploads of the service clients
     ├── utils.py                    # Storage helpers
     │
     │   # Transcripts and Voxhelm

@@ -77,7 +77,8 @@ wait until it has been tried again or the person goes on without it. Whoever sav
 
 If :ref:`CAST_RENDITION_TASK_BACKEND <cast_rendition_task_backend>` names a worker, it makes the smaller
 versions of each photo while the others are still uploading. Without a worker the upload of each photo
-takes longer instead, so that the post itself is published quickly. Both need Wagtail's own image model.
+takes longer instead, so that the post itself is published quickly. With the conversion service
+(:ref:`conversion_service`) the page tells after publishing how many photos wait, are ready or have failed. Both need Wagtail's own image model.
 With an image model of its own a site does not get the menu item.
 :ref:`CAST_POST_PHOTOS <cast_post_photos>` turns the page and the button in galleries off.
 
@@ -364,6 +365,10 @@ example when the worker is killed. When a page finds an image without any
 renditions for its place, it therefore queues them again, at most once an hour per image and
 only on a backend that does not run tasks inside the request. ``sync_renditions``
 creates everything that is missing at once.
+
+If the site uses the conversion service (:ref:`conversion_service`), nothing of this is computed here: publishing,
+saving a draft or replacing a file orders the missing sizes there, in one job per image, and pages behave
+the same way until they arrive.
 
 A page that shows images without the data of a blog, such as a ``HomePage``, creates missing
 renditions itself while it is rendered. If that fails, because the storage does not answer

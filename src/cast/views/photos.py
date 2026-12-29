@@ -44,9 +44,11 @@ from ..api.editor.parsers import EditorJSONParser
 from ..api.editor.serializers import PAGE_TEXT_MAX_LENGTH, PostCreateSerializer
 from ..api.editor.views import EditorAPIView, PostEditorMixin, page_write_database
 from ..gallery_tokens import MAX_GALLERY_IMAGES
+from ..image_conversion import get_job
 from ..media_permissions import get_image_permission_policy
-from ..models import Blog, Post, UploadReceipt
+from ..models import Blog, ConversionJob, Post, UploadReceipt
 from ..models.image_renditions import get_used_image_types
+from ..post_media import media_ids_from_body
 from ..rendition_tasks import queue_draft_renditions
 from ..renditions import is_left_to_worker
 
@@ -244,8 +246,27 @@ def photos_posted(request: HttpRequest, post_id: int) -> HttpResponse:
         "url": post.get_url(request),
         "can_publish": permissions.can_publish(),
         "not_published": "publish" in request.GET and not post.live,
+        "conversion": photo_conversion(post),
     }
     return render(request, "cast/photos/done.html", context)
+
+
+def photo_conversion(post: Post) -> dict[str, Any] | None:
+    """How far the conversion service is with the photos of a post. ``None``: there is nothing to tell."""
+    using = post._state.db
+    ids = media_ids_from_body(post, post.body, using=using).get("gallery", set())
+    images = Image.objects.using(using).filter(pk__in=ids)
+    jobs = [job for image in images if (job := get_job(image)) is not None]
+    if not jobs:
+        return None
+    states = [job.state for job in jobs]
+    return {
+        "waiting": states.count(ConversionJob.State.WAITING),
+        "running": states.count(ConversionJob.State.RUNNING),
+        "failed": states.count(ConversionJob.State.FAILED),
+        "ready": len(ids) - len(jobs),
+        "errors": sorted({job.error_text for job in jobs if job.state == ConversionJob.State.FAILED}),
+    }
 
 
 def default_title() -> str:

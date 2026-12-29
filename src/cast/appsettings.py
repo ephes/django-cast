@@ -99,14 +99,13 @@ CAST_SETTING_REGISTRY: dict[str, CastSetting] = {
     "CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB": CastSetting(True, bool),
     # Validated by the cast.E015 system check (an alias in settings.TASKS).
     "CAST_RENDITION_TASK_BACKEND": CastSetting("default", str),
-    # The dotted path of a class like cast.video_conversion.FFmpegConverter. Empty: videos stay as they are.
-    # Validated by the cast.E016 system check, like the other settings of the conversion.
-    "CAST_VIDEO_CONVERTER": CastSetting("", str),
+    # The service that converts images and videos. Empty: the site scales images itself, and videos stay as they are.
+    # Validated by the cast.E016 system check, like the settings for videos.
+    "CAST_MEDIAHELM_API_BASE": CastSetting("", str),
+    "CAST_MEDIAHELM_API_KEY": CastSetting("", str),
     "CAST_VIDEO_LONG_EDGE": CastSetting(1920, int),
     "CAST_VIDEO_MAX_FPS": CastSetting(30, int),
     "CAST_VIDEO_ORIGINAL_ACCESS": CastSetting("public", str),
-    "CAST_VIDEO_TASK_BACKEND": CastSetting("default", str),
-    "CAST_VIDEO_TIME_LIMIT": CastSetting(4 * 60 * 60, int),
     "CAST_FEED_ITUNES_SUMMARY": CastSetting(True, bool),
     "CAST_FEED_ALL_EPISODES": CastSetting(False, bool),
     "CAST_FEED_BODY_ONLY": CastSetting(False, bool),
@@ -194,12 +193,11 @@ if TYPE_CHECKING:
     CAST_GALLERY_IMAGE_SLOT_DIMENSIONS: list[tuple[int, int]]
     CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB: bool
     CAST_RENDITION_TASK_BACKEND: str
-    CAST_VIDEO_CONVERTER: str
+    CAST_MEDIAHELM_API_BASE: str
+    CAST_MEDIAHELM_API_KEY: str
     CAST_VIDEO_LONG_EDGE: int
     CAST_VIDEO_MAX_FPS: int
     CAST_VIDEO_ORIGINAL_ACCESS: str
-    CAST_VIDEO_TASK_BACKEND: str
-    CAST_VIDEO_TIME_LIMIT: int
     CAST_FEED_ITUNES_SUMMARY: bool
     CAST_FEED_ALL_EPISODES: bool
     CAST_FEED_BODY_ONLY: bool

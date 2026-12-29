@@ -206,6 +206,8 @@ appear in the mail as they do in feeds. In detail:
   clients load images only on request. The mail stays readable without them,
   because the alt text takes their place, so give your images alt texts. The
   images are loaded from your media storage, so its URLs must not expire.
+  With the conversion service (:ref:`conversion_service`) the mails wait up to six
+  hours for images whose sizes are not there yet.
 * **Audio, video and embedded content** become a link to the post.
 * **Code** keeps its lines and loses the highlighting colors.
 * Scripts, forms' input fields, styles and hidden elements are left out.

@@ -169,19 +169,26 @@ def get_repository(context: dict | None) -> Any:
 
 
 def get_or_create_renditions(image: AbstractImage, image_type: ImageType) -> dict[str, AbstractRendition]:
-    """Return the renditions of an image that no repository prepared, creating missing ones.
+    """Return the renditions of an image that no repository prepared, creating or ordering missing ones.
 
     After the first one that cannot be created, the page shows what is stored or the original:
     asking a silent storage for each of them would keep the visitor waiting.
     """
+    from .image_conversion import order_renditions
+
     rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type=image_type)
     specs = rendition_filters.filter_strings
     stored = image.find_existing_renditions(*(Filter(spec) for spec in specs))
     renditions = {rendition_filter.spec: rendition for rendition_filter, rendition in stored.items()}
+    if missing := [spec for spec in specs if spec not in renditions]:
+        try:
+            left_to_site = order_renditions(image, missing, is_for_page=True)
+        except Exception:
+            logger.exception("Could not order the renditions of image %s.", image.pk)
+            left_to_site = set()
+        missing = [spec for spec in missing if spec in left_to_site]
     with shared_original(image):
-        for spec in specs:
-            if spec in renditions:
-                continue
+        for spec in missing:
             rendition = get_rendition_or_none(image, spec)
             if rendition is None:
                 break

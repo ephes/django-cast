@@ -20,7 +20,7 @@ from django.core.files.storage import FileSystemStorage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.db.models.fields.files import FieldFile
-from django.test import RequestFactory, override_settings
+from django.test import RequestFactory, TestCase, override_settings
 from django.utils import timezone
 from django_comments import get_model as get_comments_model
 from django_htmx.middleware import HtmxDetails
@@ -1233,3 +1233,42 @@ def disk_image(db, tmp_path, image_1px, monkeypatch):
     image = Image(title="Synthetic image", file=image_1px, collection=collection)
     image.save()
     return image
+
+
+@pytest.fixture
+def service(settings, tmp_path):
+    """The conversion service, turned on for this site, with a backend that keeps tasks until the test runs them.
+
+    ``service.run()`` runs what is queued now, and ``service.settle()`` goes on until nothing changes anymore.
+    """
+    from cast.conversion import look_after_jobs
+    from cast.models import ConversionJob
+    from tests.mediahelm_service import KEY, running_service
+
+    settings.MEDIA_ROOT = str(tmp_path / "media")
+    settings.FILE_UPLOAD_TEMP_DIR = str(tmp_path)
+    dummy = {"BACKEND": "django_tasks.backends.dummy.DummyBackend", "ENQUEUE_ON_COMMIT": False}
+    settings.TASKS = {**settings.TASKS, "service": dummy}
+    settings.CAST_RENDITION_TASK_BACKEND = "service"
+    backend = look_after_jobs.using(backend="service").get_backend()
+
+    def run():
+        due, backend.results = backend.results, []
+        for result in due:
+            with TestCase.captureOnCommitCallbacks(execute=True):
+                result.task.func(*result.args, **result.kwargs)
+        return due
+
+    def settle(rounds=8):
+        for _ in range(rounds):
+            run()
+
+    def wake():
+        """Let the time pass that jobs rest after an error."""
+        ConversionJob.objects.update(not_before=None)
+
+    with running_service() as service:
+        settings.CAST_MEDIAHELM_API_BASE = service.url + "/"
+        settings.CAST_MEDIAHELM_API_KEY = KEY
+        service.run, service.settle, service.wake, service.tasks = run, settle, wake, backend
+        yield service

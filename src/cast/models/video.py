@@ -22,6 +22,7 @@ from wagtail.search.queryset import SearchableQuerySetMixin
 
 from .. import appsettings
 from ..media_probe import input_protocol_args, run_media_probe, shown_video_size
+from ..mediahelm import is_configured
 
 if TYPE_CHECKING:
     from .video_rendition import VideoRendition
@@ -56,7 +57,7 @@ class PlayableVideo:
 
 def videos_to_prefetch() -> str:
     """Name what a list of posts loads at once, so that no video needs a query of its own."""
-    return "videos__renditions" if appsettings.CAST_VIDEO_CONVERTER else "videos"
+    return "videos__renditions" if is_configured() else "videos"
 
 
 class VideoQuerySet(SearchableQuerySetMixin, models.QuerySet):
@@ -260,7 +261,7 @@ class Video(CollectionMember, index.Indexed, TimeStampedModel):
     @property
     def web_rendition(self) -> "VideoRendition | None":
         """The converted version or the state of its conversion, if this site converts videos."""
-        if not appsettings.CAST_VIDEO_CONVERTER:
+        if not is_configured():
             return None
         from .video_rendition import VideoRendition
 

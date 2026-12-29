@@ -14,6 +14,7 @@ from .. import appsettings
 from ..forms import get_video_form
 from ..media_ingest import admin_policy
 from ..media_permissions import video_permission_policy
+from ..mediahelm import is_configured
 from ..models import Video
 from ..search_utils import normalize_modelsearch_query, safe_modelsearch_results
 from ..video_tasks import cancel_conversion, queue_conversion
@@ -53,13 +54,13 @@ def _video_files_for_size(video: Video) -> Iterable[Any]:
 
 def _extra_video_edit_context(request: HttpRequest, video: Video) -> dict[str, Any]:
     return {
-        "converts_videos": bool(appsettings.CAST_VIDEO_CONVERTER),
+        "converts_videos": is_configured(),
         "conversion_hides_original": appsettings.CAST_VIDEO_ORIGINAL_ACCESS != "public",
     }
 
 
 def _with_renditions(videos: QuerySet[Video]) -> QuerySet[Video]:
-    return videos.prefetch_related("renditions") if appsettings.CAST_VIDEO_CONVERTER else videos
+    return videos.prefetch_related("renditions") if is_configured() else videos
 
 
 video_admin_config = MediaAdminConfig(

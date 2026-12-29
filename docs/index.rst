@@ -30,6 +30,7 @@ package for `Django <https://www.djangoproject.com/>`_ based on `Wagtail <https:
    media/images-and-galleries
    media/audio-and-transcripts
    media/video
+   media/conversion-service
 
 .. toctree::
    :maxdepth: 1

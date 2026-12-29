@@ -1,4 +1,7 @@
-"""Create the renditions of posts and of replaced image files outside the request or transaction that needs them."""
+"""Create the renditions of posts and of replaced image files outside the request or transaction that needs them.
+
+With the conversion service, ``cast.image_conversion`` orders them and these tasks only find out what is missing.
+"""
 
 from __future__ import annotations
 
@@ -16,7 +19,10 @@ from django_tasks.backends.immediate import ImmediateBackend
 from wagtail.images.models import AbstractImage, Image
 
 from . import appsettings
+from .conversion import resume
 from .file_replacement import claim_row_write
+from .image_conversion import ADMIN_THUMBNAIL, has_failed, order_renditions
+from .mediahelm import is_configured
 from .models.image_renditions import (
     create_missing_renditions_for_images,
     get_missing_renditions_for_used_image,
@@ -38,8 +44,6 @@ DRAFT_NOTE_SECONDS = 10 * 60
 QUEUED, FAILED = "queued", "failed"
 # Mails on the same worker go first.
 PRIORITY = -10
-# Wagtail shows it for every image of the page editor and creates it inside the request.
-ADMIN_THUMBNAIL = "max-165x165"
 
 
 @task()
@@ -126,6 +130,8 @@ def draft_renditions_are_queued(image: AbstractImage) -> bool:
     """
     if not isinstance(image, Image) or not is_left_to_worker(image.file.name):
         return False
+    if is_configured() and not image.is_svg():
+        return True
     try:
         return not isinstance(_on_backend(create_draft_renditions).get_backend(), ImmediateBackend)
     except Exception:
@@ -138,6 +144,12 @@ def queue_draft_renditions(image: Image, image_types: Collection[ImageType], usi
 
     Return ``False`` if creating them failed a short while ago, so that nobody waits for them.
     """
+    if is_configured():
+        _, missing = get_obsolete_and_missing_rendition_strings(
+            [(image_type, image) for image_type in image_types], using=using
+        )
+        if not order_renditions(image, missing.get(image.pk, set())):
+            return not has_failed(image)
     note = _draft_key(image, image_types, using)
     state = cache.get(note)
     if state is None:
@@ -171,6 +183,8 @@ def queue_lost_renditions(image: AbstractImage) -> None:
     if not isinstance(image, Image) or image.pk is None:
         return
     try:
+        if is_configured() and cache.add(f"cast:conversions-resumed:{image._state.db}", True, QUEUED_SECONDS):
+            resume(image._state.db)
         backend = create_replaced_image_renditions.using(backend=appsettings.CAST_RENDITION_TASK_BACKEND).get_backend()
         using = image._state.db
         if not isinstance(backend, ImmediateBackend) and cache.add(_queued_key(image.pk, using), True, QUEUED_SECONDS):

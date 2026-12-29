@@ -1,5 +1,6 @@
 from .audio import Audio, ChapterMark, sync_chapter_marks
 from .contributors import Contributor, ContributorLink, EpisodeContributor
+from .conversion_job import ConversionJob
 from .gallery import Gallery
 from .index_pages import Blog, Podcast, Season
 from .itunes import ItunesArtWork
@@ -33,6 +34,7 @@ __all__ = [
     "ChapterMark",
     "sync_chapter_marks",
     "Blog",
+    "ConversionJob",
     "Gallery",
     "get_required_template_names",
     "get_soft_required_template_names",
