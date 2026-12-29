@@ -4,7 +4,7 @@
 <!DOCTYPE html>
 <html lang="{{ CURRENT_LANGUAGE|default:"en" }}">
   <head>
-    <title>{% block title %}{% endblock title %}</title>
+    <title>{% block title %}{% firstof page.seo_title page.title blog.title %}{% endblock title %}</title>
     {% block meta %}
       <meta charset="utf-8">
       <meta http-equiv="x-ua-compatible" content="ie=edge">

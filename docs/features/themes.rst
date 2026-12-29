@@ -25,6 +25,38 @@ External Themes
 
 * `React <https://github.com/ephes/cast-react>`_ (``react``) — a React frontend
 
+.. _installing_themes:
+
+Installing a Theme
+------------------
+
+Every theme needs its app in ``INSTALLED_APPS`` and its own entry in ``DJANGO_VITE`` next to the
+``"cast"`` entry of the :doc:`installation </installation>`. Without the entry, all pages answer
+with an error 500 (``Cannot find ... in DJANGO_VITE settings``). For Bootstrap 5:
+
+.. code-block:: shell
+
+    uv pip install cast-bootstrap5
+
+.. code-block:: python
+
+    # at the end of settings.py
+    INSTALLED_APPS += ["crispy_bootstrap5", "cast_bootstrap5.apps.CastBootstrap5Config"]
+    CRISPY_TEMPLATE_PACK = "bootstrap5"
+    CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
+    DJANGO_VITE["cast-bootstrap5"] = {"static_url_prefix": "cast_bootstrap5/vite/"}
+
+For Vue.js, after ``uv pip install cast-vue``:
+
+.. code-block:: python
+
+    # at the end of settings.py
+    INSTALLED_APPS += ["cast_vue.apps.CastVueConfig"]
+    DJANGO_VITE["cast_vue"] = {"static_url_prefix": "cast_vue/"}
+
+Then run ``python manage.py collectstatic``, restart the server and select the theme as described
+below. The names in the README of the theme apply if they differ.
+
 The built-in themes include feed autodiscovery in the HTML head. Custom themes
 can load ``cast_extras`` and render ``{% cast_feed_alternates %}`` there.
 

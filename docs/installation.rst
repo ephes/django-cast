@@ -50,7 +50,9 @@ Before you begin, ensure you have:
   (``python -c "import sqlite3; print(sqlite3.sqlite_version)"``), because it uses WAL
   mode; see :doc:`operations/deployment`
 - `uv <https://docs.astral.sh/uv/>`_ (recommended) or pip
-- `ffmpeg <https://ffmpeg.org/download.html>`_ (optional, for video/audio processing)
+- `ffmpeg <https://ffmpeg.org/download.html>`_ with ``ffprobe``, if you want to upload audio:
+  django-cast reads the duration of every audio file with it and refuses the upload
+  without it. Videos work without ffmpeg, but get no poster image
 
 Wagtail 7.3 is no longer supported starting with django-cast 0.2.66. Its upstream
 security support ended on 25 August 2026, and its modelsearch dependency range
@@ -98,6 +100,9 @@ starting the server fails. Quickstart launches the server without the
 autoreloader and opens the CMS at ``http://127.0.0.1:8000/cms/`` if that child reports a successful
 bind within 30 seconds and is still running. A nonzero server exit returns failure; Ctrl+C stops
 the server normally. The command restores its original working directory.
+Quickstart always uses port 8000. If another program uses it, the project is
+complete, but the server does not start: run ``cd mysite`` and then
+``uv run python manage.py runserver 8001``, and use 8001 instead of 8000 in the addresses below.
 Retry a completed project with ``cd mysite`` then
 ``uv run python manage.py runserver``; rerunning quickstart refuses that directory.
 Do not use the generated default credentials for a public deployment.
@@ -182,7 +187,10 @@ Once the server is running, you can:
 
 1. **Access the Wagtail admin** at ``http://localhost:8000/cms/``
 2. **Access the Django admin** at ``http://localhost:8000/admin/``
-3. **View your site** at ``http://localhost:8000/``
+3. **View your site** at ``http://localhost:8000/``. It shows Wagtail's welcome page
+   until you add your own pages.
+
+The :doc:`tutorial` continues here with your first blog and podcast.
 
 .. _integrating-into-existing-projects:
 
@@ -268,6 +276,28 @@ Add these essential settings:
    MEDIA_ROOT = BASE_DIR / "media"
    MEDIA_URL = "/media/"
 
+   # Static files: collectstatic copies them here
+   STATIC_ROOT = BASE_DIR / "staticfiles"
+
+   # The JavaScript of django-cast, built with Vite
+   DJANGO_VITE = {
+       "cast": {"static_url_prefix": "cast/vite/"},
+   }
+
+   # Allows the next audio or video upload as soon as one is done
+   CAST_MEDIA_UPLOAD_LOCK_DIR = str(BASE_DIR / "upload-locks")
+
+If your project already sets ``STATIC_ROOT``, keep your value. If it already uses
+django-vite, add the ``"cast"`` entry to your ``DJANGO_VITE``. Without ``STATIC_ROOT``
+no ``manage.py`` command starts, and without the ``"cast"`` entry the pages of a blog
+answer with an error 500.
+
+Without :ref:`CAST_MEDIA_UPLOAD_LOCK_DIR <cast_media_upload_lock_dir>`, a user who has
+uploaded an audio or video file has to wait two hours before the next one. The directory is
+for a site on one host and has to survive a new release. If several hosts take uploads,
+leave it out and shorten :ref:`CAST_EDITOR_MEDIA_UPLOAD_LOCK_SECONDS
+<cast_editor_media_upload_lock_seconds>` instead.
+
 Leave ``WAGTAILIMAGES_IMAGE_MODEL`` unset for a standard installation. django-cast
 uses Wagtail's built-in ``wagtailimages.Image`` and its rendition model; it does
 not provide a ``cast.Image`` model.
@@ -288,6 +318,7 @@ Configure additional features as needed:
    ]
 
    # Comments
+   CAST_COMMENTS_ENABLED = True
    COMMENTS_APP = "cast.comments"
    CAST_COMMENTS_EXCLUDE_FIELDS = ("email", "url", "title")
 
@@ -339,10 +370,14 @@ Create and run migrations:
    python manage.py migrate
    python manage.py createsuperuser
 
+Until you have collected the static files in the next step, Django warns that it cannot
+read the Vite manifest file (``django_vite.W001``). You can ignore that here.
+
 Static Files
 ============
 
-django-cast includes JavaScript for galleries and audio players. Collect static files:
+django-cast includes JavaScript for galleries and audio players. Collect static files,
+also for local development and again after every upgrade of django-cast:
 
 .. code-block:: shell
 
@@ -358,9 +393,12 @@ Create Initial Content
       python manage.py runserver
 
 2. Log into the Wagtail admin at http://localhost:8000/cms/
-3. Delete any default pages
-4. Create a **HomePage** at the root
-5. Create a **Blog** as a child of the HomePage
+3. Follow the :doc:`tutorial`, which creates a blog below the start page of your site.
+
+If your project had no Wagtail pages before, the start page is Wagtail's
+**Welcome to your new Wagtail site!**. Do not delete it: Wagtail would delete the site
+with it, and no page would have an address any more. :ref:`replace_welcome_page` shows how
+to use a page of your own instead.
 
 Advanced Integration
 ====================
@@ -410,24 +448,10 @@ Verify your installation:
 Next Steps
 *************************
 
-Creating Your First Blog
-========================
+Your First Blog and Podcast
+===========================
 
-1. Log into the Wagtail admin
-2. Navigate to **Pages** in the sidebar
-3. Click **Add child page** at the root level
-4. Choose **Blog** as the page type
-5. Fill in the blog details and publish
-
-Creating Your First Post
-========================
-
-1. Navigate to your blog page in the admin
-2. Click **Add child page**
-3. Choose **Post** as the page type
-4. Add your content using the rich text editor
-5. Optionally add images, galleries, or audio/video
-6. Publish your post
+The :doc:`tutorial` creates a blog, a post, a podcast and an episode step by step.
 
 Further Configuration
 =====================

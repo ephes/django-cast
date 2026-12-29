@@ -1,6 +1,7 @@
 {% load static i18n %}<!DOCTYPE html>
 <html lang="en">
   <head>
+    <title>{% block title %}{% firstof page.seo_title page.title %}{% endblock title %}</title>
     {% block meta %}
       <meta charset="utf-8">
       <meta http-equiv="x-ua-compatible" content="ie=edge">

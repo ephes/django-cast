@@ -64,6 +64,20 @@ def transcript_url(episode) -> str:
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("theme", ["plain", "bootstrap4"])
+@pytest.mark.parametrize("seo_title", ["", "Title for search engines"])
+def test_blog_index_has_a_title(client, blog, theme, seo_title):
+    blog.seo_title = seo_title
+    blog.search_description = ""
+    blog.save()
+
+    content = client.get(blog.get_url(), {"theme": theme}).content.decode()
+
+    assert re.findall(r"<title>\s*(.*?)\s*</title>", content) == [seo_title or blog.title]
+    assert f'<meta name="description" content="{blog.title}">' in content
+
+
+@pytest.mark.django_db
 class TestPlainThemePages:
     def test_post(self, client, post):
         response = client.get(post.get_url(), {"theme": "plain"})

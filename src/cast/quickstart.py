@@ -35,7 +35,7 @@ def render_quickstart_template(template_name: str, **context: str) -> str:
     """Render one packaged quickstart template."""
     template_path = files(QUICKSTART_TEMPLATE_PACKAGE).joinpath(QUICKSTART_TEMPLATE_DIR).joinpath(template_name)
     template = Template(template_path.read_text(encoding="utf-8"))
-    return template.substitute(context).strip()
+    return template.substitute(context).strip() + "\n"
 
 
 def create_project_structure(project_name: str, target_dir: Path) -> None:
@@ -100,7 +100,7 @@ def create_manage_py(project_name: str, target_dir: Path) -> None:
 def create_base_template(project_name: str, target_dir: Path) -> None:
     """Create a basic base.html template."""
     template_file = target_dir / project_name / project_name / "templates" / "base.html"
-    template_content = render_quickstart_template("base.html.template")
+    template_content = render_quickstart_template("base.html.template", project_name=project_name)
     template_file.write_text(template_content, encoding="utf-8")
 
 
@@ -347,6 +347,7 @@ def _run_quickstart() -> None:
         print("\nDevelopment server stopped.")
     except Exception as e:
         print(f"\nLaunch failed: {e}\nRetry: cd {project_path} && {sys.executable} manage.py runserver")
+        print("If another program uses port 8000, add a free port to that command, for example 8001.")
         sys.exit(1)
     finally:
         os.chdir(target_dir)

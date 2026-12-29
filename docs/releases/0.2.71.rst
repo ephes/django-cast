@@ -326,6 +326,22 @@ Security and hardening
 Fixes
 ~~~~~
 
+- The installation guide works in an empty project. For an existing project it did not name
+  ``STATIC_ROOT`` and the ``"cast"`` entry in ``DJANGO_VITE``: without the first, ``migrate``
+  and every other command stopped with an error, without the second, the pages of a blog
+  answered with an error 500. The tutorial put the first blog where it had no address, named
+  wrong feed addresses and an upload that the episode form does not have. :ref:`installing_themes`
+  names the settings of the Bootstrap 5 and the Vue.js theme.
+- Projects from ``django-cast-quickstart`` set ``CAST_MEDIA_UPLOAD_LOCK_DIR``. After one audio
+  or video, the same user had to wait two hours for the next upload. Add the setting to a
+  project that you created with an earlier release (:ref:`cast_media_upload_lock_dir`). New
+  projects also set ``WAGTAILADMIN_BASE_URL``, their page titles name the project, and quickstart
+  says what to do if port 8000 is taken.
+- Lists of posts and home pages have a ``<title>`` in the built-in themes. It was empty with
+  Bootstrap 4, and also in the plain theme unless the editor had filled in a title for search
+  engines.
+- ``cast_and_wagtail_urls`` contains the addresses of Wagtail's documents. The list of documents
+  in the admin answered with an error 500 as soon as there was one.
 - Editors who are not superusers can use audio, video and transcripts: Wagtail's group form
   offers these permissions per collection, as it does for images and documents. Only
   code could assign them before, so **Choose an audio item** did nothing for these editors.

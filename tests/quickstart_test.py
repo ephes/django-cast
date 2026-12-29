@@ -87,6 +87,10 @@ def test_quickstart_generates_project_files_from_packaged_templates(tmp_path, mo
     assert 'ROOT_URLCONF = "mysite.urls"' in settings_content
     assert 'WSGI_APPLICATION = "mysite.wsgi.application"' in settings_content
     assert 'WAGTAIL_SITE_NAME = "mysite"' in settings_content
+    assert 'WAGTAILADMIN_BASE_URL = "http://localhost:8000"' in settings_content
+    assert 'CAST_MEDIA_UPLOAD_LOCK_DIR = str(BASE_DIR / "upload-locks")' in settings_content
+    # Settings of themes are appended to the file.
+    assert settings_content.endswith("}\n")
     assert '"transaction_mode": "IMMEDIATE"' in settings_content
     assert '"timeout": 20' in settings_content
     assert '"PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA journal_size_limit=67108864"' in settings_content
@@ -106,8 +110,11 @@ def test_quickstart_generates_project_files_from_packaged_templates(tmp_path, mo
     assert manage_py.stat().st_mode & stat.S_IXUSR
 
     base_template = (project_dir / "mysite" / "templates" / "base.html").read_text()
-    assert "{% block title %}{% endblock %}" in base_template
-    assert "{{ settings.WAGTAIL_SITE_NAME }}" in base_template
+    assert (
+        "<title>{% block title %}{% firstof page.seo_title page.title %}{% endblock %} - mysite</title>"
+        in base_template
+    )
+    assert '<a class="navbar-brand" href="/">mysite</a>' in base_template
 
 
 @pytest.mark.parametrize("project_name", ["mysite", "café"])
@@ -551,7 +558,7 @@ def test_main_cleanup_preserves_replaced_root(quickstart_main_environment, monke
 
 
 @pytest.mark.parametrize("failure", ["spawn", "exit", "chdir", "interrupt"])
-def test_main_preserves_completed_project_on_launch_failure(quickstart_main_environment, monkeypatch, failure):
+def test_main_preserves_completed_project_on_launch_failure(quickstart_main_environment, monkeypatch, capsys, failure):
     target, project, _ = quickstart_main_environment
 
     def initialized(path):
@@ -578,6 +585,8 @@ def test_main_preserves_completed_project_on_launch_failure(quickstart_main_envi
         with pytest.raises(SystemExit) as error:
             quickstart.main()
         assert error.value.code == 1
+        # The same command fails again as long as another program uses the port.
+        assert "add a free port to that command" in capsys.readouterr().out
     assert (project / "db.sqlite3").read_bytes() == b"synthetic database"
     assert Path.cwd() == target
 

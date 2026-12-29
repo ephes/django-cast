@@ -923,6 +923,8 @@ size. Podlove and DOTe JSON uploads are also refused above the fixed 10 MiB
 limit of the stored-artifact reader, even when this setting is higher.
 
 
+.. _cast_media_upload_lock_dir:
+
 CAST_MEDIA_UPLOAD_LOCK_DIR
 ==========================
 
@@ -935,6 +937,8 @@ An open file holds the lock only during processing. Closing it on success,
 failure or worker exit allows immediate retries. An empty path selects
 the default cache lease below.
 
+
+.. _cast_editor_media_upload_lock_seconds:
 
 CAST_EDITOR_MEDIA_UPLOAD_LOCK_SECONDS
 =====================================
