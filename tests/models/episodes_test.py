@@ -136,7 +136,7 @@ class TestEpisodeModel:
         episode = Episode(title="Draft episode", slug="draft-episode", season=season)
         mocker.patch.object(episode, "get_parent", side_effect=ValueError)
 
-        episode._validate_season_matches_podcast()
+        assert episode.season_violation() is None
 
     def test_season_validation_defers_when_blog_has_no_pk(self, podcast):
         season = Season.objects.create(podcast=podcast, number=1)

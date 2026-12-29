@@ -159,7 +159,8 @@ Episodes can carry optional podcast publishing metadata:
 - ``episode_type``: one of ``full``, ``trailer``, or ``bonus``. Leaving it blank
   omits the feed tag and is equivalent to ``full``.
 - ``season``: a reusable podcast-scoped season with a positive season number
-  and optional name.
+  and optional name. After moving an episode to another podcast, choose a season
+  there: a scheduled publication with a season of the old podcast is rejected and logged.
 - ``external_guid``: only for episodes moved from another podcast host, the GUID
   from the old feed. Feeds use it instead of the episode UUID, so podcast apps do
   not download the episode again (:ref:`external_episode_guids`).

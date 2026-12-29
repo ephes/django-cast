@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.contenttypes.models import ContentType
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.http import HttpRequest, HttpResponse
@@ -973,9 +973,9 @@ class Episode(Post):
 
     def clean(self) -> None:
         super().clean()
-        self._validate_season_matches_podcast()
-        if (violation := self.external_guid_violation()) is not None:
-            raise PublicationRejected((violation,)).as_form_error()
+        for violation in (self.season_violation(), self.external_guid_violation()):
+            if violation is not None:
+                raise PublicationRejected((violation,)).as_form_error()
 
     @property
     def feed_guid(self) -> str:
@@ -1005,17 +1005,21 @@ class Episode(Post):
             message=str(_("Another episode of this podcast already has this GUID.")),
         )
 
-    def _validate_season_matches_podcast(self) -> None:
+    def season_violation(self) -> PublicationViolation | None:
+        """Report a season of another podcast, for example after the episode was moved."""
         if self.season_id is None:
-            return
+            return None
         try:
             parent_podcast_id = self.blog.pk
         except (AttributeError, ObjectDoesNotExist, ValueError):
-            return
-        if parent_podcast_id is None:
-            return
-        if self.season.podcast_id != parent_podcast_id:
-            raise ValidationError({"season": _("The selected season must belong to this episode's podcast.")})
+            return None
+        if parent_podcast_id is None or self.season.podcast_id == parent_podcast_id:
+            return None
+        return PublicationViolation(
+            field="season",
+            code="invalid",
+            message=str(_("The selected season must belong to this episode's podcast.")),
+        )
 
     def get_context(self, request: HttpRequest, **kwargs: Any) -> "ContextDict":
         context = super().get_context(request, **kwargs)

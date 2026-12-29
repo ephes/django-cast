@@ -1353,10 +1353,12 @@ conflict, just like posts.
 Publishing requires a non-null ``podcast_audio`` (the same rule the Wagtail admin
 enforces). A publish request for an episode without ``podcast_audio`` is rejected
 with a ``validation_error`` envelope (``required`` at ``podcast_audio``) and the
-episode stays unpublished. Because an ``Episode`` is a ``Post``,
-``POST /api/editor/posts/{id}/publish/`` also enforces this gate when its id
-resolves to an episode, so the audio requirement cannot be bypassed through the
-post publish endpoint.
+episode stays unpublished. An episode that was moved to another podcast needs a
+season of that podcast or none; otherwise the request is rejected with
+``invalid`` at ``season``. Because an ``Episode`` is a ``Post``,
+``POST /api/editor/posts/{id}/publish/`` also enforces these rules when its id
+resolves to an episode, so they cannot be bypassed through the post publish
+endpoint.
 
 The episode preview endpoint mirrors post preview: it returns the latest
 editable episode revision as full themed ``text/html`` on success, uses the

@@ -7,7 +7,7 @@ from django.utils import timezone
 from wagtail.models import PageLogEntry, Revision
 from wagtail.workflows import publish_workflow_state
 
-from cast.models import Audio, Episode, Post
+from cast.models import Audio, Episode, Post, Season
 from cast.publication import (
     EPISODE_AUDIO_REQUIRED,
     PublicationRejected,
@@ -19,7 +19,7 @@ from cast.publication import (
     install_publication_policy,
     violations_for,
 )
-from tests.factories import EpisodeFactory, HomePageFactory, PostFactory
+from tests.factories import EpisodeFactory, HomePageFactory, PodcastFactory, PostFactory
 
 
 def test_episode_audio_rule_accepts_an_audio_id():
@@ -390,6 +390,29 @@ def test_scheduled_publish_rejects_episode_after_audio_deletion_and_continues(
     assert str(log_entry.message) == "Rejected scheduled publication"
     assert "Publication policy rejected scheduled publication" in caplog.text
     assert "podcast_audio:required" in caplog.text
+
+
+@pytest.mark.django_db
+def test_scheduled_publish_skips_episode_moved_away_from_its_season_and_continues(podcast, audio, body, caplog):
+    due = timezone.now() - timedelta(minutes=2)
+    common = {"owner": podcast.owner, "podcast_audio": audio, "body": body, "live": False, "first_published_at": None}
+    season = Season.objects.create(podcast=podcast, number=1)
+    moved = EpisodeFactory(parent=podcast, title="Moved", slug="moved", season=season, **common)
+    moved_revision = moved.save_revision(approved_go_live_at=due)
+    other_podcast = PodcastFactory(owner=podcast.owner, parent=podcast.get_parent(), title="Other", slug="other")
+    moved.move(other_podcast, pos="last-child")
+    following = EpisodeFactory(parent=podcast, title="Following", slug="following", **common)
+    following.save_revision(approved_go_live_at=due + timedelta(minutes=1))
+    caplog.set_level("ERROR", logger="cast.publication")
+
+    call_command("publish_scheduled", verbosity=0)
+
+    for instance in (moved, moved_revision, following):
+        instance.refresh_from_db()
+    assert moved.live is False
+    assert moved_revision.approved_go_live_at is None
+    assert following.live is True
+    assert "season:invalid" in caplog.text
 
 
 @pytest.mark.django_db

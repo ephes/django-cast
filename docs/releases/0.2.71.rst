@@ -347,6 +347,9 @@ Fixes
   They had no address there.
 - The filter for tags works for tags with umlauts and other letters outside of ASCII. It
   showed all posts.
+- A scheduled episode whose season belongs to another podcast, because the episode was moved,
+  no longer keeps everything scheduled after it from being published. It is rejected and
+  logged like an episode without audio.
 - The page with the feeds of a podcast lists only the formats that have an episode, the most
   complete feed first. It linked empty feeds.
 - A newsletter that stops before all mails are out is logged as an error.
