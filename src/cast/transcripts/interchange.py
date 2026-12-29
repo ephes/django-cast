@@ -219,18 +219,31 @@ def _milliseconds(seconds: Decimal) -> int:
 
 def _join_words(passages: list[Passage]) -> list[Passage]:
     """Make sentences of a file that has every word on its own."""
+    words = sorted(passages, key=lambda passage: passage.start_ms)
+    following_starts = [*(word.start_ms for word in words[1:]), words[-1].start_ms + SHOWN_MS]
     joined: list[Passage] = []
-    for word in sorted(passages, key=lambda passage: passage.start_ms):
+    label = ""  # the name in the text of the last passage, which stays there for ``_in_order``
+    spoken_until = 0
+    for word, following_start in zip(words, following_starts, strict=True):
         last = joined[-1] if joined else None
+        text = word.text.strip()
+        named = None if word.speaker else webvtt.GENERIC_SPEAKER_PREFIX_RE.match(text)
+        # Without an end of its own, the last word would vanish the moment it is said.
+        end_ms = word.end_ms if word.end_ms > word.start_ms else following_start
         if (
             last is not None
             and last.speaker == word.speaker
-            and word.start_ms - last.end_ms <= MAX_PAUSE_MS
+            and (named is None or named["label"] == label)
+            and word.start_ms - spoken_until <= MAX_PAUSE_MS
             and word.end_ms - last.start_ms <= MAX_JOINED_MS
             and len(last.text) < MAX_JOINED_CHARACTERS
             and not _SENTENCE_END_RE.search(last.text[-5:])
         ):
-            joined[-1] = last._replace(end_ms=max(last.end_ms, word.end_ms), text=f"{last.text} {word.text.strip()}")
+            text = named["text"] if named else text
+            joined[-1] = last._replace(end_ms=max(last.end_ms, end_ms), text=f"{last.text} {text}")
+            spoken_until = max(spoken_until, word.end_ms)
         else:
-            joined.append(word._replace(text=word.text.strip()))
+            joined.append(word._replace(end_ms=end_ms, text=text))
+            label = named["label"] if named else ""
+            spoken_until = word.end_ms
     return joined

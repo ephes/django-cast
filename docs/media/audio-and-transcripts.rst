@@ -362,7 +362,8 @@ writes all three files with the same passages::
 Only times, speaker names and text are kept, not the markup of WebVTT and SubRip
 cues; the text of PodcastIndex JSON is plain text already. A name that is repeated in
 the text (``<v Anna>Anna: Hello``) and ``Speaker 1:`` become the speaker only.
-PodcastIndex JSON with a segment for every word becomes sentences. Passages that
+PodcastIndex JSON with a segment for every word becomes sentences, and a segment that
+starts with another ``Speaker 2:`` begins a new passage. Passages that
 start at the same time get starts one millisecond apart, because editors find a
 passage by its start. A
 file without times, such as HTML or plain text, raises ``TranscriptArtifactError``,

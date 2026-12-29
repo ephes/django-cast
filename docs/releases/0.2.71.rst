@@ -366,6 +366,9 @@ Fixes
 - If the media storage does not answer for a moment, the audio player reports an error and
   loads the transcript when the reader opens it again. Before, it kept an empty transcript
   until the page was loaded again.
+- ``cast.transcripts.interchange`` keeps the change of speakers in PodcastIndex JSON with short
+  segments whose text begins with ``Speaker 1:``, and shows the last word of a passage if the
+  file has no end times.
 - The WebVTT file of a transcript from Voxhelm names the speakers, as the other two files
   already did. This applies to transcripts generated from now on.
 - The status of a transcript in the Wagtail admin goes on updating when you come back to the

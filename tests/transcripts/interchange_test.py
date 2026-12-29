@@ -177,6 +177,23 @@ def test_podcastindex_with_single_words():
     ]
 
 
+def test_podcastindex_with_short_segments_keeps_the_names_in_the_text_and_the_last_word():
+    content = podcastindex(
+        {"startTime": 0, "body": "Speaker 1: Hi"},
+        {"startTime": 1, "body": "Speaker 2: Ja"},
+        {"startTime": 2, "body": "Speaker 2: nun"},
+        {"startTime": 3, "body": "gut"},
+        {"startTime": 8, "endTime": 8.5, "body": "Pause"},
+        {"startTime": 9, "body": "Speaker 1: Sicher?"},
+    )
+    assert read_transcript(content) == [
+        Passage(0, 1000, "Speaker 1", "Hi"),
+        Passage(1000, 8000, "Speaker 2", "Ja nun gut"),
+        Passage(8000, 8500, "", "Pause"),
+        Passage(9000, 11000, "Speaker 1", "Sicher?"),
+    ]
+
+
 @pytest.mark.parametrize(
     "content",
     [
