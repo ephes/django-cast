@@ -33,19 +33,34 @@ to accept these photos, or leave them out to refuse them.
 Templates of your own must not link ``image.file.url``, because that is the HEIC.
 ``{% image %}`` creates a JPEG by itself.
 
+.. _upload_gps_privacy:
+
 Upload GPS privacy
 ------------------
 
-New Wagtail image uploads (including replacement files, admin and editor API
-uploads, and direct model saves) have the EXIF GPS directory removed before
-storage. Other EXIF data, including orientation, is retained. Images without
-EXIF GPS and SVG files are unchanged. GPS-bearing raster images are re-encoded
-with Pillow; JPEG quantization settings are retained, but the encoding is not
-lossless. GPS removal supports JPEG, PNG, WebP, AVIF and HEIF. GPS-bearing
-multi-frame images and other formats (such as TIFF) are rejected rather than
-flattened or silently stored with GPS. This includes multi-picture JPEGs (MPO),
-such as phone photos containing HDR gain maps, even when named ``.jpg``.
-Admin and editor API uploads receive a file validation error for these files.
+A photo that names the place it was taken at loses it before django-cast stores the file. This
+applies to every new Wagtail image: uploads and replacements in the admin, the editor API and
+images that code saves through the model.
+
+django-cast looks for coordinates in EXIF and XMP, for names of places in XMP
+(city, state, country, location), and for the position in a video that some phones append to a
+photo. It searches the whole file, because phones store a second picture behind the photo: the
+gain map for HDR, with metadata of its own.
+
+An image without a place stays as it is, byte for byte. Otherwise django-cast writes a new file
+with the pixels of the photo, its color profile and its other EXIF data, such as the date and the
+orientation. XMP and the second picture are gone then, so the photo is shown without HDR. JPEGs
+keep their quantization, HEIC is saved with quality 90; neither is lossless. A PNG with 16 bits per
+color gets 8.
+
+This works for JPEG (including HDR photos of iPhones and Ultra HDR of Android), PNG, WebP, AVIF
+and HEIC. django-cast refuses an image that names a place if it is an animation or in another
+format, such as TIFF, and if the new file still names a place. Compressed text in a PNG counts
+as a place, because the search cannot look into it. SVG images are always refused.
+
+The search does not find a place in the notes of the camera's manufacturer, in IPTC data without
+any of the entries above, or in what the photo shows. If XMP or EXIF names a place, those notes
+stay in the file with the rest of the EXIF data, but IPTC goes.
 
 Cast wraps the configured ``WAGTAILIMAGES_IMAGE_FORM_BASE`` during app startup,
 retaining custom form behavior. Validation sanitizes files before Wagtail stores
@@ -55,8 +70,7 @@ storage. Custom upload code that writes
 files directly through storage or ``FieldFile.save()`` must call
 ``cast.image_metadata.sanitize_upload()`` before writing; model signals cannot
 intercept an earlier direct storage write.
-Unreadable raster uploads fail before storage. This policy covers EXIF GPS,
-not location information embedded in XMP, image content, or other metadata.
+Unreadable raster uploads fail before storage.
 
 Existing originals and renditions are not rewritten. To inventory existing
 Wagtail originals, run::
@@ -68,7 +82,9 @@ by counts. It opens files through their configured storage backend and never
 saves images, creates renditions, or changes files or database rows. SVG files
 are skipped. Missing or unreadable raster files are reported on stderr; the
 command continues scanning and exits with an error if the report is incomplete.
-No GPS coordinates are printed. Review and remediate existing files separately.
+No GPS coordinates are printed. The command only looks for coordinates in the EXIF data that
+Pillow shows, not for all the places that uploads are searched for. Review and remediate
+existing files separately.
 
 .. _response_images_overview:
 
@@ -557,16 +573,15 @@ outside that relationship write boundary.
 Body inspection collects the images of all galleries as one set. IDs without
 an image are ignored.
 
-Raster GPS inspection is limited to 100 frames and 50 million decoded pixels
-in total across frames. Every permitted frame is inspected, including when an
-earlier frame already contains GPS. Inputs exceeding either budget are refused
-before storage; uninspected uploads are never accepted. The frame count is not
-queried before this bounded walk because some decoders calculate it by seeking
-through the entire animation.
-
-These fixed limits also refuse GPS-free images: for example a 61 megapixel
-JPEG or a 101-frame animation. They are stricter than Wagtail's single-image
-pixel limit and apply in addition to its upload-size checks.
+An uploaded image has at most 75 megapixels, all frames of an animation together, and at most
+100 frames. That is enough for photos of 48 and 50 megapixels and for panoramas of phones. Larger
+ones, such as photos of 108 or 200 megapixels, have to be scaled down first. The limit protects the
+server: whoever creates a rendition has to decode the whole photo, which takes about 0.3 GB for a
+JPEG of 75 megapixels and 0.8 GB for a HEIC. Of a JPEG only the main picture counts, not the gain
+map behind it. django-cast reads the size from the header and refuses the file before it decodes
+it. The limits also apply to images without a place. A lower ``WAGTAILIMAGES_MAX_IMAGE_PIXELS`` of
+your site stays in force, and so does ``WAGTAILIMAGES_MAX_UPLOAD_SIZE``: Wagtail's default of
+10 MB is too small for many photos with 48 megapixels.
 
 The read-only ``report_image_gps`` command uses the same bounded inspection.
 Before identifying the format or reading raster metadata, it copies each original

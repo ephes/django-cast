@@ -130,7 +130,7 @@ podcast page. Turn it on in the ``ready()`` method of one of your apps::
 - **Podcast cover**: a window to upload the iTunes artwork, or to take one that is
   already there. It explains why Apple Podcasts would reject an image: covers have to be
   square, JPEG or PNG, and at least 1400 × 1400 pixels. Feeds scale larger ones down to
-  3000 × 3000. EXIF GPS coordinates are removed from new uploads. Uploading
+  3000 × 3000. The place a photo was taken at is removed from new uploads (:ref:`upload_gps_privacy`). Uploading
   needs the permission ``cast.add_itunesartwork``, which Wagtail's group form lists among the
   object permissions.
 - **Categories**: a main and a second category with their subcategories from

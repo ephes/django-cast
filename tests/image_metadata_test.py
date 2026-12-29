@@ -139,7 +139,7 @@ def test_multiframe_gps_upload_rejected(mocker):
     first.save(output, format="TIFF", save_all=True, append_images=[first.copy()], exif=exif.tobytes())
     image = get_image_model()(title="Frames", file=ContentFile(output.getvalue(), name="multi.tif"))
     save = mocker.patch.object(image.file.storage, "save")
-    with pytest.raises(ValueError, match="multi-frame"):
+    with pytest.raises(ValueError, match="cannot be removed from this TIFF file"):
         image.save()
     save.assert_not_called()
 
@@ -192,7 +192,7 @@ def test_report_is_read_only_and_handles_unreadable_files(mocker):
 @pytest.mark.django_db
 def test_unsupported_gps_format_rejected():
     image = get_image_model()(title="TIFF", file=ContentFile(image_bytes("TIFF"), name="gps.tif"))
-    with pytest.raises(ValueError, match="not supported"):
+    with pytest.raises(ValueError, match="cannot be removed from this TIFF file"):
         image.save()
 
 
@@ -223,40 +223,6 @@ def test_gps_detection_checks_later_frames(mocker):
     with Image.open(BytesIO(image_bytes(gps=False))) as first, Image.open(BytesIO(image_bytes())) as second:
         mocker.patch("cast.image_metadata.ImageSequence.Iterator", return_value=iter([first, second]))
         assert has_gps(first)
-
-
-def mpo_bytes():
-    first = Image.new("RGB", (16, 24), "red")
-    exif = Image.Exif()
-    exif[GPS_INFO] = {1: "N"}
-    output = BytesIO()
-    first.save(output, format="MPO", save_all=True, append_images=[first.copy()], exif=exif.tobytes())
-    return output.getvalue()
-
-
-@pytest.mark.django_db
-def test_gps_mpo_has_validation_errors_in_api_and_admin(api_client, admin_client, admin_user):
-    admin_user.is_superuser = True
-    admin_user.save()
-    api_client.force_authenticate(user=admin_user)
-    data = mpo_bytes()
-    with Image.open(BytesIO(data)) as raster:
-        assert raster.format == "MPO"
-        assert has_gps(raster)
-    response = api_client.post(
-        reverse("cast:api:editor_media_images"),
-        {"title": "MPO", "file": SimpleUploadedFile("phone.jpg", data, content_type="image/jpeg")},
-        format="multipart",
-    )
-    assert response.status_code == 400
-    assert response.json()["errors"]["file"][0]["code"] == "gps_metadata"
-    response = admin_client.post(
-        reverse("wagtailimages:add"),
-        {"title": "MPO", "file": SimpleUploadedFile("phone.jpg", data, content_type="image/jpeg")},
-    )
-    assert response.status_code == 200
-    assert "multi-picture JPEG" in response.content.decode()
-    assert not get_image_model().objects.filter(title="MPO").exists()
 
 
 @pytest.mark.django_db
@@ -346,7 +312,7 @@ def test_many_frame_upload_refuses_with_bounded_inspection_before_storage(mocker
     model = get_image_model()
     storage_save = mocker.spy(model._meta.get_field("file").storage, "save")
     exif = mocker.spy(Image.Image, "getexif")
-    with pytest.raises(ValueError, match="inspection budget"):
+    with pytest.raises(ValueError, match="animation is too large"):
         model.objects.create(title="Many frames", file=ContentFile(output.getvalue(), name="many.gif"))
     storage_save.assert_not_called()
     assert exif.call_count <= 100
@@ -360,7 +326,7 @@ def test_gps_pixel_budget_stops_before_exif_on_exhausting_frame(mocker, monkeypa
     with Image.open(BytesIO(image_bytes(gps=False))) as first, Image.open(BytesIO(image_bytes())) as second:
         inspect_second = mocker.spy(second, "getexif")
         mocker.patch("cast.image_metadata.ImageSequence.Iterator", return_value=iter([first, second]))
-        with pytest.raises(ValueError, match="inspection budget"):
+        with pytest.raises(ValueError, match="animation is too large"):
             has_gps(first)
         inspect_second.assert_not_called()
 
@@ -370,7 +336,7 @@ def test_frame_budget_is_cumulative_even_if_frame_count_is_unknown(monkeypatch, 
 
     frame = SimpleNamespace(width=1, height=1, getexif=mocker.Mock(return_value={}))
     mocker.patch("cast.image_metadata.ImageSequence.Iterator", return_value=iter([frame] * 101))
-    with pytest.raises(ValueError, match="inspection budget"):
+    with pytest.raises(ValueError, match="animation is too large"):
         has_gps(frame)
     assert frame.getexif.call_count == 100
 
@@ -392,7 +358,7 @@ def test_gps_report_separates_budget_exhaustion_without_writes(mocker, monkeypat
         call_command("report_image_gps", stdout=output, stderr=errors)
     assert "unreadable images: 0; budget-exceeded images: 1" in output.getvalue()
     assert f"Inspection budget exceeded for image {image.pk}" in errors.getvalue()
-    assert "1 cumulative pixels" in errors.getvalue()
+    assert "too large" in errors.getvalue()
     assert list(model.objects.values()) == before_rows
     with image.file.storage.open(image.file.name, "rb") as stored:
         assert stored.read() == before_bytes

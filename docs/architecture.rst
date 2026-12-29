@@ -391,7 +391,7 @@ Code Organization
     ├── media_derivation.py         # Persisted derived media metadata
     ├── media_permissions.py        # Collection permissions for media
     ├── file_replacement.py         # Guarded file replacement
-    ├── image_metadata.py           # Image form: GPS removal, refresh of replaced images
+    ├── image_metadata.py           # Image form: checks, removal of places, refresh of replaced images
     ├── image_operations.py         # Custom Wagtail rendition operations
     ├── artwork_chooser.py          # Window to upload the podcast cover
     ├── renditions.py               # Responsive image slots and widths

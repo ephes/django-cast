@@ -174,6 +174,12 @@ Features
 - Editors can upload photos as iPhones store them, with the extension ``.heic`` or ``.heif``.
   Visitors get JPEG and AVIF (:ref:`heic_photos`). The renditions are created like those
   of other photos: by the worker, if there is one.
+- HDR photos of phones can be uploaded with the place they were taken at, which django-cast
+  removes (:ref:`upload_gps_privacy`). Before, such a photo was refused. It loses its HDR then.
+- Images can have 75 megapixels instead of 50, and the gain map of an HDR photo does not count.
+  Photos of 48 and 50 megapixels fit now. A site that accepts them needs a higher
+  ``WAGTAILIMAGES_MAX_UPLOAD_SIZE`` than Wagtail's default of 10 MB.
+- Every message that refuses an image says in one sentence what to do about it.
 - Every podcast feed can list all episodes, whatever the format of their audio. A podcast
   that started with MP3 and went on with M4A had no complete feed. With the new setting
   :ref:`CAST_FEED_ALL_EPISODES <cast_feed_all_episodes>` an episode without a file in
@@ -340,6 +346,13 @@ Features
 Security and hardening
 ~~~~~~~~~~~~~~~~~~~~~~
 
+- The place a photo was taken at is also removed from XMP (coordinates and names of places), from
+  the second picture of an HDR photo and from a video behind the photo. django-cast only looked at
+  the EXIF data that Pillow shows, so the place stayed in Ultra HDR photos of Android phones whose
+  second picture named it, and in photos with a place in XMP only. Images stored earlier are not
+  changed (:ref:`upload_gps_privacy`).
+- Images that are too large are refused before the server decodes them.
+
 - The gallery modal view only accepts ``block_id`` values made of letters,
   digits, ``-`` and ``_`` (at most 64 characters) and answers anything else with
   ``400``. The value is reflected into htmx attributes, where ``hx-trigger``
@@ -375,6 +388,7 @@ Fixes
   Svelte theme. Feeds and pictures for social networks stay as they are. In the page API,
   ``cover_image.meta.download_url`` stays the original, but is a JPEG if the original is in a
   format that not every browser shows, such as HEIC; ``cover_image_poster_url`` is the small one.
+- An image that breaks off in the middle is refused with a message instead of a server error.
 - Chrome plays videos with the extension ``.mov``. Pages named the type ``video/quicktime``,
   which Chrome refuses without a look at the file (:ref:`video_mime_type`).
 - A worker that stops right after it saved a transcript from Voxhelm no longer imports the

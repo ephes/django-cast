@@ -613,6 +613,85 @@ msgstr "Löschen"
 msgid "Delete any transcript"
 msgstr "Jedes Transkript löschen"
 
+#: image_metadata.py
+#, python-format
+msgid ""
+"This image is too large; please scale it down to at most %(max)s megapixels "
+"and upload it again."
+msgstr ""
+"Dieses Bild ist zu groß; bitte verkleinere es auf höchstens %(max)s "
+"Megapixel und lade es noch einmal hoch."
+
+#: image_metadata.py
+msgid ""
+"This animation is too large; please shorten it or scale it down and upload "
+"it again."
+msgstr ""
+"Diese Animation ist zu groß; bitte kürze oder verkleinere sie und lade sie "
+"noch einmal hoch."
+
+#: image_metadata.py
+msgid ""
+"SVG images are not supported; please save the image as PNG and upload it "
+"again."
+msgstr ""
+"SVG-Bilder werden nicht unterstützt; bitte speichere das Bild als PNG und "
+"lade es noch einmal hoch."
+
+#: image_metadata.py
+#, python-format
+msgid ""
+"This image names the place it was taken at, which cannot be removed from "
+"this %(format)s file; please save it as JPEG and upload it again."
+msgstr ""
+"In diesem Bild steht, wo es aufgenommen wurde, und das lässt sich aus dieser "
+"%(format)s-Datei nicht entfernen; bitte speichere es als JPEG und lade es "
+"noch einmal hoch."
+
+#: image_metadata.py
+msgid ""
+"This file cannot be read as an image; please save it as JPEG and upload it "
+"again."
+msgstr ""
+"Diese Datei lässt sich nicht als Bild lesen; bitte speichere sie als JPEG "
+"und lade sie noch einmal hoch."
+
+#: image_metadata.py
+#, python-format
+msgid ""
+"This format is not supported; please save the image in one of these and "
+"upload it again: %(formats)s."
+msgstr ""
+"Dieses Format wird nicht unterstützt; bitte speichere das Bild in einem von "
+"diesen und lade es noch einmal hoch: %(formats)s."
+
+#: image_metadata.py
+#, python-format
+msgid ""
+"This is a %(image_format)s image, but the name of the file ends differently; "
+"please correct the ending and upload it again."
+msgstr ""
+"Das Bild hat das Format %(image_format)s, aber der Dateiname endet anders; "
+"bitte ändere die Endung und lade es noch einmal hoch."
+
+#: image_metadata.py
+#, python-format
+msgid ""
+"This file is too big (%(file_size)s); please scale the image down until the "
+"file has at most %(max_filesize)s and upload it again."
+msgstr ""
+"Diese Datei ist zu groß (%(file_size)s); bitte verkleinere das Bild, bis die "
+"Datei höchstens %(max_filesize)s hat, und lade es noch einmal hoch."
+
+#: image_metadata.py
+#, python-format
+msgid ""
+"This file is too big; please scale the image down until the file has at most "
+"%(max_filesize)s and upload it again."
+msgstr ""
+"Diese Datei ist zu groß; bitte verkleinere das Bild, bis die Datei höchstens "
+"%(max_filesize)s hat, und lade es noch einmal hoch."
+
 #: itunes_categories.py
 msgctxt "podcast category"
 msgid "Arts"
