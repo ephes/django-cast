@@ -321,7 +321,7 @@ def test_editor_refuses_split_page_routing(settings, case):
     from types import SimpleNamespace
 
     from cast.api.editor.errors import EditorValidationError
-    from cast.api.editor.views import _page_write_database
+    from cast.api.editor.views import page_write_database
 
     class SplitRouter:
         def db_for_write(self, model, **hints):
@@ -333,7 +333,7 @@ def test_editor_refuses_split_page_routing(settings, case):
     settings.DATABASE_ROUTERS = [SplitRouter()]
     page = SimpleNamespace(_state=SimpleNamespace(db="migration_other")) if case == "instance" else None
     with pytest.raises(EditorValidationError) as exc:
-        _page_write_database(page)
+        page_write_database(page)
     assert "database" in exc.value.error_map
 
 
@@ -404,7 +404,7 @@ def test_editor_collections_use_page_database_for_ancestors(api_client, admin_us
     assert routed_root.name != default_root.name
 
     permitted = Collection.objects.using(alias).filter(pk__in=[routed_second.pk, routed_first.pk])
-    monkeypatch.setattr(media, "_usable_image_collections", lambda user: permitted)
+    monkeypatch.setattr(media, "usable_image_collections", lambda user: permitted)
     api_client.force_authenticate(user=admin_user)
     url = reverse("cast:api:editor_media_collections")
     for number, child in enumerate((routed_first, routed_second), start=1):

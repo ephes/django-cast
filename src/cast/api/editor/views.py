@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from functools import wraps
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from django.contrib.auth import get_user_model
 from django.db import router, transaction
@@ -53,8 +53,10 @@ from .serializers import (
     PostUpdateSerializer,
 )
 
+T = TypeVar("T")
 
-def _page_write_database(instance: Any | None = None) -> str:
+
+def page_write_database(instance: Any | None = None) -> str:
     """Require one routed authority for the Wagtail page/revision write graph."""
     from django.contrib.contenttypes.models import ContentType
     from taggit.models import Tag
@@ -104,7 +106,7 @@ def _page_write_database(instance: Any | None = None) -> str:
 def _page_write_transaction(fn: Callable[..., Any]) -> Callable[..., Any]:
     @wraps(fn)
     def wrapped(*args: Any, **kwargs: Any) -> Any:
-        with transaction.atomic(using=_page_write_database()):
+        with transaction.atomic(using=page_write_database()):
             return fn(*args, **kwargs)
 
     return wrapped
@@ -289,7 +291,7 @@ class PostEditorMixin:
         """
         from wagtail.models import Page
 
-        alias = _page_write_database(parent)
+        alias = page_write_database(parent)
         updated = Page.objects.using(alias).filter(pk=parent.pk).update(numchild=F("numchild"))
         if updated != 1:
             raise EditorNotFound(f"{noun} parent not found.")
@@ -297,7 +299,7 @@ class PostEditorMixin:
 
     @staticmethod
     def _check_write_user(page: Any, user: Any) -> None:
-        if user._state.db != _page_write_database(page):
+        if user._state.db != page_write_database(page):
             raise EditorValidationError(
                 {"database": [{"code": "unsupported", "message": "The editor user must belong to the page database."}]}
             )
@@ -313,7 +315,7 @@ class PostEditorMixin:
     def _check_unique_slug(self, parent: Any, slug: str, *, exclude_id: int | None = None) -> None:
         from wagtail.models import Page
 
-        siblings = Page.objects.using(_page_write_database(parent)).child_of(parent)
+        siblings = Page.objects.using(page_write_database(parent)).child_of(parent)
         if exclude_id is not None:
             siblings = siblings.exclude(pk=exclude_id)
         # Wagtail validates edits against persisted Page.slug values, while editor
@@ -530,23 +532,38 @@ class PostEditorMixin:
                 {"publish": [{"code": "unsupported", "message": "Publishing is not available in this API version."}]}
             )
 
+    def _new_slug(self, parent: Any, data: dict[str, Any]) -> str:
+        """Hook: the slug of a new page. The caller holds the lock of the parent."""
+        slug = data.get("slug") or slugify(data["title"])
+        self._check_unique_slug(parent, slug)
+        return slug
+
     def _create_draft(self, request: Request) -> Response:
         serializer = self.create_serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        user = request.user
         self._reject_publish_flag(data)
+        payload = self._create_page(
+            data,
+            request.user,
+            finish=lambda page, revision, user: self._serialize(page, user=user, content_post=page, revision=revision),
+        )
+        return Response(payload, status=status.HTTP_201_CREATED)
 
+    def _create_page(self, data: dict[str, Any], user: Any, *, finish: Callable[[Post, Any, Any], T]) -> T:
+        """Create a draft from validated data.
+
+        ``finish`` gets the page, its revision and the user read under the lock, before the transaction ends.
+        """
         parent = self._get_parent(data["parent"]["id"])
         if not parent.permissions_for_user(user).can_add_subpage():
             raise EditorPermissionDenied(f"You cannot add {self.noun}s under this page.", parent_id=parent.id)
 
         self._check_write_user(parent, user)
         title = data["title"]
-        slug = data.get("slug") or slugify(title)
         categories = self._resolve_categories(data["categories"])
 
-        with transaction.atomic(using=_page_write_database(parent)):
+        with transaction.atomic(using=page_write_database(parent)):
             parent = self._lock_parent_for_slug_check(parent, noun=self.noun.capitalize())
             user = self._check_current_add_permission(parent, user, noun=f"{self.noun}s")
             # Resolve submitted media (cover, body, gallery and podcast audio) only
@@ -556,7 +573,6 @@ class PostEditorMixin:
             body_sections = self._submitted_body_sections(data, user=user)
             page = self.page_class(
                 title=title,
-                slug=slug,
                 seo_title=data["seo_title"],
                 search_description=data["search_description"],
                 owner=user,
@@ -572,7 +588,7 @@ class PostEditorMixin:
                 page.visible_date = data["visible_date"]
             else:
                 page.automatic_visible_date = page.visible_date
-            self._check_unique_slug(parent, slug)
+            page.slug = self._new_slug(parent, data)
             parent.add_child(instance=page)
             if data["tags"]:
                 page.tags.add(*data["tags"])
@@ -582,10 +598,7 @@ class PostEditorMixin:
                 # ClusterTaggableManager / ParentalManyToManyField accumulate changes
                 # in memory; flush them so the created page row and first revision agree.
                 page.save()
-            revision = page.save_revision(user=user)
-            payload = self._serialize(page, user=user, content_post=page, revision=revision)
-
-        return Response(payload, status=status.HTTP_201_CREATED)
+            return finish(page, page.save_revision(user=user), user)
 
     @_page_write_transaction
     def _patch_draft(self, request: Request, pk: int) -> Response:

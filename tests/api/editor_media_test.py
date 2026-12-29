@@ -140,7 +140,7 @@ def test_collection_breadcrumbs_survive_move_after_page_read(
     child = parent.add_child(name="Selected child")
     assert child.get_parent().get_parent().pk == source.pk
     permitted = Collection.objects.filter(pk=child.pk)
-    monkeypatch.setattr(editor_media, "_usable_image_collections", lambda user: permitted)
+    monkeypatch.setattr(editor_media, "usable_image_collections", lambda user: permitted)
     api_client.force_authenticate(user=UserFactory(is_staff=True, is_superuser=True))
 
     def move_parent():
@@ -191,7 +191,7 @@ def test_collection_count_and_page_survive_insert(api_client, monkeypatch, neste
     later = root.add_child(name="Later branch")
     original = later.add_child(name="Original collection")
     permitted = Collection.objects.filter(depth=original.depth)
-    monkeypatch.setattr(editor_media, "_usable_image_collections", lambda user: permitted)
+    monkeypatch.setattr(editor_media, "usable_image_collections", lambda user: permitted)
     api_client.force_authenticate(user=UserFactory(is_staff=True, is_superuser=True))
 
     def insert_collection():
@@ -440,7 +440,7 @@ class TestEditorMediaEndpoints:
     def test_collection_discovery_rejects_invalid_pages(self, api_client, superuser, monkeypatch, page):
         root = Collection.get_first_root_node()
         permitted = Collection.objects.filter(pk=root.pk)
-        monkeypatch.setattr(editor_media, "_usable_image_collections", lambda user: permitted)
+        monkeypatch.setattr(editor_media, "usable_image_collections", lambda user: permitted)
         api_client.force_authenticate(user=superuser)
 
         response = api_client.get(reverse("cast:api:editor_media_collections"), {"type": "image", "page": page})
@@ -453,7 +453,7 @@ class TestEditorMediaEndpoints:
     def test_collection_discovery_accepts_empty_first_page(self, api_client, superuser, monkeypatch, empty_tree):
         if empty_tree:
             Collection.objects.all().delete()
-        monkeypatch.setattr(editor_media, "_usable_image_collections", lambda user: Collection.objects.none())
+        monkeypatch.setattr(editor_media, "usable_image_collections", lambda user: Collection.objects.none())
         api_client.force_authenticate(user=superuser)
 
         response = api_client.get(reverse("cast:api:editor_media_collections"), {"type": "image", "page": "last"})
@@ -1288,7 +1288,7 @@ def test_image_permission_refusal_reports_cleanup_failure(
 ):
     storage, existing, original_bytes = image_upload_storage
     mocker.patch.object(
-        editor_media, "_usable_image_collections", side_effect=[Collection.objects.all(), Collection.objects.none()]
+        editor_media, "usable_image_collections", side_effect=[Collection.objects.all(), Collection.objects.none()]
     )
     cleanup = mocker.patch.object(editor_media, "_cleanup_media_object", return_value=False)
     api_client.force_authenticate(user=superuser)

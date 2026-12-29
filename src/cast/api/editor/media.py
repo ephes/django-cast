@@ -225,7 +225,7 @@ def _parse_collection_id(value: Any) -> int:
     return collection_id
 
 
-def _usable_image_collections(user: Any) -> QuerySet[Collection]:
+def usable_image_collections(user: Any) -> QuerySet[Collection]:
     image_permission_policy = get_image_permission_policy()
     addable = image_permission_policy.collections_user_has_permission_for(user, "add")
     choosable = image_permission_policy.collections_user_has_permission_for(user, "choose")
@@ -332,6 +332,18 @@ class EditorImageListCreateView(EditorMediaListMixin, EditorAPIView):
     parser_classes = (MultiPartParser, FormParser)
     serializer_func = staticmethod(serialize_image)
 
+    def _get_collection(self, request: Request) -> Collection:
+        """Hook: the collection of the new image."""
+        return _resolve_collection(request, usable_image_collections(request.user))
+
+    def _ingest(self, form: Any) -> Any:
+        """Hook: store the image of a valid form."""
+        return ingest_upload(form, policy=IngestPolicy(probe_seconds=None, file_fields=("file",)))
+
+    def _created(self, image: Any, user: Any) -> Response:
+        """Hook: answer that the image is stored."""
+        return Response(serialize_image(image, user=user), status=status.HTTP_201_CREATED)
+
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         _reject_unsupported_query_params(request, self.allowed_query_params)
         queryset = (
@@ -350,7 +362,7 @@ class EditorImageListCreateView(EditorMediaListMixin, EditorAPIView):
             _uploaded_files(request),
             "Submit only one image per request; nothing was saved.",
         )
-        collection = _resolve_collection(request, _usable_image_collections(request.user))
+        collection = self._get_collection(request)
         image_model = get_image_model()
         image = image_model(uploaded_by_user=request.user, collection=collection)
         # QueryDict.copy() deep-copies uploads, which fails for disk-backed files.
@@ -366,16 +378,16 @@ class EditorImageListCreateView(EditorMediaListMixin, EditorAPIView):
         # Wagtail truncates long stems in upload_to; keep the ingest UUID intact.
         image.file.name = f"image{PurePosixPath(image.file.name).suffix}"
         try:
-            image = ingest_upload(form, policy=IngestPolicy(probe_seconds=None, file_fields=("file",)))
+            image = self._ingest(form)
         except MediaIngestCleanupFailed:
             return _flat_error("cleanup_failed", "Upload cleanup failed.", http_status=500)
         # Permission policies cache grants on the user; reload at publication.
         current_user = get_user_model().objects.using(image._state.db).filter(pk=request.user.pk).first()
-        if current_user is None or not _usable_image_collections(current_user).filter(pk=image.collection_id).exists():
+        if current_user is None or not usable_image_collections(current_user).filter(pk=image.collection_id).exists():
             if not _cleanup_media_object(image, ("file",)):
                 return _flat_error("cleanup_failed", "Upload cleanup failed.", http_status=500)
             return _flat_error("post_save_permission_denied", "Uploaded image is not selectable.", http_status=403)
-        return Response(serialize_image(image, user=current_user), status=status.HTTP_201_CREATED)
+        return self._created(image, current_user)
 
 
 AUDIO_UPDATE_FIELDS = ("title", "subtitle", "transcript_diarization_mode", "tags", "chaptermarks")
@@ -796,7 +808,7 @@ class EditorMediaCollectionsView(EditorAPIView):
                 {"type": [{"code": "required", "message": "This query parameter is required."}]}
             )
         if media_type == "image":
-            queryset = _usable_image_collections(request.user)
+            queryset = usable_image_collections(request.user)
         elif media_type == "audio":
             queryset = _usable_owned_media_collections(request.user, policy=audio_permission_policy)
         elif media_type == "video":
