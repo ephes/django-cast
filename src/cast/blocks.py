@@ -87,8 +87,7 @@ def get_srcset_images_for_slots(
         try:
             slot_image = rendition_filters.get_image_for_slot(slot)
         except ValueError:
-            fitting_width = rendition_filters.slot_to_fitting_width[slot]
-            slot_image = ImageForSlot(Rectangle(fitting_width, slot.height), {}, {})
+            slot_image = ImageForSlot(rendition_filters.get_fitting_size(slot), {}, {})
         else:
             if any(slot_image.srcset.values()) and not fill_missing_formats:
                 images_for_slots[slot] = _with_stored_src(slot_image)

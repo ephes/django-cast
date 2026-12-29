@@ -256,6 +256,7 @@ class RenditionFilters:
         self.filters = self.build_filters()
         self.filter_to_url: dict[str, str] = {}
         self._filter_to_width: dict[str, int] = {}
+        self._filter_to_ratio: dict[str, float] = {}
 
     @classmethod
     def from_wagtail_image(
@@ -296,6 +297,11 @@ class RenditionFilters:
         self.filter_to_url = {spec: rendition.url for spec, rendition in renditions.items()}
         self._filter_to_width = {
             spec: width for spec, rendition in renditions.items() if (width := getattr(rendition, "width", None))
+        }
+        self._filter_to_ratio = {
+            spec: rendition.height / width
+            for spec, rendition in renditions.items()
+            if (width := getattr(rendition, "width", None)) and getattr(rendition, "height", None)
         }
 
     def build_filters(self) -> Filters:
@@ -429,11 +435,29 @@ class RenditionFilters:
             for rendition_filter in slot_filters
         )
 
+    def get_fitting_size(self, slot: Rectangle) -> Rectangle:
+        """Return the size of the image in the slot, so that nothing moves when the image is loaded.
+
+        A stored rendition knows the shape best: Wagtail turns photos by their EXIF orientation,
+        but the size of the image itself is the one before turning.
+        """
+        width = self.slot_to_fitting_width[slot]
+        specs = [
+            self._available_filter_spec(
+                rendition_filter, allow_srgb_counterpart=slot in self.srgb_counterpart_fallback_slots
+            )
+            for filters in self.filters[slot].values()
+            for rendition_filter in filters
+        ]
+        specs.extend(self.format_fallback_specs.values())
+        ratios = (self._filter_to_ratio[spec] for spec in specs if spec in self._filter_to_ratio)
+        ratio = next(ratios, self.image.height / self.image.width)
+        return Rectangle(width, Height(max(1, round(width * ratio))))
+
     def get_image_for_slot(self, slot: Rectangle) -> ImageForSlot:
         src = self.get_src_for_slot(slot)
         srcset = self.get_srcset_for_slot(slot)
-        fitting_image = Rectangle(width=self.slot_to_fitting_width[slot], height=slot.height)
-        return ImageForSlot(image=fitting_image, src=src, srcset=srcset)
+        return ImageForSlot(image=self.get_fitting_size(slot), src=src, srcset=srcset)
 
 
 @contextmanager

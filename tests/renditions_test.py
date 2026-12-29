@@ -399,3 +399,31 @@ def test_get_srgb_counterpart_filter_spec(filter_spec, expected):
 #     # When we get the renditions to fetch
 #     # Then we get the expected renditions to fetch
 #     assert False
+
+
+@pytest.mark.parametrize(
+    "size, renditions, expected",
+    [
+        # Wider than the slot: the image is lower than the slot, with and without renditions.
+        ((1672, 941), {"width-1110": (1110, 624)}, (1110, 624)),
+        ((1672, 941), {}, (1110, 625)),
+        ((900, 600), {"format-avif": (900, 600)}, (1110, 740)),
+        # The photo of a phone is stored lying down, and Wagtail turns it for the rendition.
+        ((4032, 3024), {"width-987": (987, 1316)}, (987, 1316)),
+        ((4032, 3024), {"format-avif": (3024, 4032)}, (987, 1316)),
+        ((4000, 6000), {}, (493, 740)),
+    ],
+)
+def test_image_for_slot_has_the_shape_of_the_image(mocker, size, renditions, expected):
+    slot = rect(w1110, h740)
+    image = mocker.Mock(width=size[0], height=size[1])
+    image.file.name = "photo.jpg"
+    filters = RenditionFilters.from_wagtail_image(image, [slot], list(DEFAULT_IMAGE_FORMATS))
+    filters.set_filter_to_url_via_wagtail_renditions(
+        {
+            spec: mocker.Mock(url=f"/{spec}.jpg", width=width, height=height)
+            for spec, (width, height) in renditions.items()
+        }
+    )
+    fitting = filters.get_fitting_size(slot)
+    assert (fitting.width, fitting.height) == expected

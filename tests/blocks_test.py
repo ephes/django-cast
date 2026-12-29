@@ -298,7 +298,9 @@ def test_get_srcset_images_for_slots_fallback_uses_renditions(monkeypatch):
             self.image_formats = ["jpeg", "webp", "png"]
             self.format_fallback_specs = {"webp": "format-webp", "png": "format-png"}
             self.slots = [slot]
-            self.slot_to_fitting_width = {slot: Width(100)}
+
+        def get_fitting_size(self, _slot):
+            return renditions.Rectangle(Width(100), Height(100))
 
         def set_filter_to_url_via_wagtail_renditions(self, image_renditions):
             self.filter_to_url = {spec: rendition.url for spec, rendition in image_renditions.items()}

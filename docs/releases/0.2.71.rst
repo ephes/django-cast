@@ -290,6 +290,9 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Images in posts and galleries have their real height in the HTML, so that the text below
+  does not move when they are loaded. The height of the slot stood there, also for images
+  that are lower, and photos of phones that are stored lying down had the wrong shape.
 - A post whose cover cannot be read, because the file is damaged or gone, is shown without
   the picture for social media and the player. The page answered with an error 500, and so did
   one with a broken avatar of a contributor. The failure is logged and tried again after ten
