@@ -264,8 +264,7 @@ Uploads of the removed generic ``File`` model lived under ``cast_files/``. If
 an older installation still has files there, delete them or keep serving that
 prefix with ``Content-Disposition: attachment``.
 
-For backup and restore of media files, see :doc:`backup` and the
-:ref:`media management commands <cast_management_commands>`.
+For backup and restore of media files, see :doc:`backup`.
 
 Database
 ========

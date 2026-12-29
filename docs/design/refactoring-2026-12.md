@@ -63,8 +63,9 @@ Most valuable first: code that changes often and where a missed copy is a defect
 
 What remains is either cohesive already or would only move code:
 
-- `management/commands/storage_backend.py` (614 lines, changed often) is one responsibility, publishing media files
-  safely between two storages. It sits oddly among the commands, but moving it changes no reason to touch it.
+- `management/commands/storage_backend.py` (614 lines, changed often) was one responsibility, publishing media files
+  safely between two storages. It was removed together with `media_backup` and `media_restore` on 2026-12-29; what the
+  other media commands use is in `_media_storage.py`.
 - `models/pages.py`, `transcripts/glossary.py` and `transcripts/corrections.py` are long, not mixed. What could leave
   the page models (D2, D3) is API for themes and sites.
 - `views/transcript.py` now holds only the transcript admin. Its edit view dispatches five form actions, one function

@@ -190,7 +190,7 @@ def pytest_report_header():
 
 @pytest.fixture(scope="session", autouse=True)
 def isolated_temporary_directory(tmp_path_factory):
-    """Keep host-wide media publication locks local to this worker and its children."""
+    """Keep temporary files local to this worker and its children."""
     directory = str(tmp_path_factory.mktemp("system-temp"))
     previous_directory = tempfile.tempdir
     previous_environment = os.environ.get("TMPDIR")

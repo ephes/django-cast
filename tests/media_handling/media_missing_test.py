@@ -1,4 +1,3 @@
-import shlex
 from io import StringIO
 
 import pytest
@@ -26,8 +25,7 @@ def test_shared_missing_key(user, mocker):
     for check in checks:
         check.assert_called_once_with(key)
     assert "keys=1 missing=1 backup_hits=1 errors=0" in report
-    (preview,) = [line for line in report.splitlines() if "media_restore" in line]
-    assert shlex.split(preview) == ["python", "manage.py", "media_restore", "--dry-run", f"--key={key}"]
+    assert f"backup has {key!r}" in report
     for store in (production, backup):
         assert not (store.opened or store.saved or store.deleted)
 
@@ -58,7 +56,7 @@ def test_video_and_missing_backup_object(user, mocker):
     check.assert_called_once_with("poster")
     assert f"cast.Video id={video.pk} field=poster" in output.getvalue()
     assert "backup missing 'poster'" in output.getvalue()
-    assert "media_restore" not in output.getvalue()
+    assert "backup has" not in output.getvalue()
 
 
 def test_partial_report(user, mocker):
@@ -79,7 +77,7 @@ def test_partial_report(user, mocker):
     assert "backup unknown 'unknown' (TimeoutError)" in errors.getvalue()
     assert "private" not in errors.getvalue()
     assert "timeout" not in output.getvalue()
-    assert output.getvalue().count("media_restore") == 1
+    assert output.getvalue().count("backup has") == 1
     assert "keys=4 missing=2 backup_hits=1 errors=3" in output.getvalue()
 
 
@@ -96,18 +94,32 @@ def test_local_files(user, tmp_path, mocker):
     assert "keys=3 missing=1 backup_hits=0 errors=1" in output.getvalue()
 
 
-def test_local_backup_hits_match_the_restore_lookup(user, tmp_path, mocker):
-    (tmp_path / "backup").mkdir()
-    (tmp_path / "backup" / "EPISODE.mp3").write_bytes(b"other spelling")
-    (tmp_path / "backup" / "exact.mp3").write_bytes(b"ok")
-    Audio.objects.bulk_create([Audio(user=user, mp3="episode.mp3", m4a="exact.mp3")])
-    backup = FileSystemStorage(location=tmp_path / "backup")
+def test_local_backup_holds_regular_files(user, tmp_path, mocker):
+    (tmp_path / "exact.mp3").write_bytes(b"ok")
+    (tmp_path / "linked.mp3").symlink_to(tmp_path / "exact.mp3")
+    Audio.objects.bulk_create([Audio(user=user, mp3="gone.mp3", m4a="exact.mp3", oga="linked.mp3")])
+    backup = FileSystemStorage(location=tmp_path)
     mocker.patch(STORAGES, {"production": StubOverwriteStorage(), "backup": backup})
-    output = StringIO()
-    call_command("media_missing", type="audio", check_backup=True, stdout=output)
-    assert "backup missing 'episode.mp3'" in output.getvalue()
-    assert "--key=exact.mp3" in output.getvalue()
-    assert "keys=2 missing=2 backup_hits=1 errors=0" in output.getvalue()
+    output, errors = StringIO(), StringIO()
+    with pytest.raises(CommandError, match="incomplete"):
+        call_command("media_missing", type="audio", check_backup=True, stdout=output, stderr=errors)
+    assert "backup missing 'gone.mp3'" in output.getvalue()
+    assert "backup has 'exact.mp3'" in output.getvalue()
+    assert "backup unknown 'linked.mp3' (ValueError)" in errors.getvalue()
+    assert "keys=3 missing=3 backup_hits=1 errors=1" in output.getvalue()
+
+
+def test_reserved_staging_key_is_never_looked_up(user, mocker):
+    key = "cast_audio/episode.mp3.Django-Cast-Refresh-" + "A" * 32 + ".tmp"
+    Audio.objects.bulk_create([Audio(user=user, mp3=key)])
+    production = StubOverwriteStorage()
+    check = mocker.spy(production, "exists")
+    mocker.patch(STORAGES, {"production": production})
+    errors = StringIO()
+    with pytest.raises(CommandError, match="incomplete"):
+        call_command("media_missing", type="audio", stdout=StringIO(), stderr=errors)
+    check.assert_not_called()
+    assert f"production unknown (ValueError) {key!r}" in errors.getvalue()
 
 
 def test_local_subclass_keeps_its_own_lookup(user, tmp_path, mocker):

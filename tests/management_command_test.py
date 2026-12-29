@@ -7,7 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 from django.core.files.base import ContentFile
-from django.core.files.storage import FileSystemStorage, storages
+from django.core.files.storage import FileSystemStorage
 from django.core.management import CommandError, call_command
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -15,7 +15,6 @@ from django.utils import timezone
 from wagtail.images.models import Image, Rendition
 
 from cast.devdata import create_transcript
-from cast.management.commands.media_backup import Command as MediaBackupCommand
 from cast.management.commands.media_stale import Command as MediaStaleCommand
 from cast.models import Audio, Contributor, Transcript, TranscriptGeneration, Video
 from cast.models.contributors import ContributorVoiceReference
@@ -27,11 +26,22 @@ from .factories import BlogFactory
 from .multisite_helpers import create_site_root
 
 
-def test_media_backup_without_storages(settings):
+@pytest.mark.parametrize("command", [("media_replace", "video.mp4"), ("media_stale",)])
+def test_media_commands_need_only_the_production_storage(settings, tmp_path, mocker, command):
+    settings.MEDIA_ROOT = str(tmp_path / "local")
+    mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
     settings.STORAGES = {}
-    with pytest.raises(CommandError) as err:
-        call_command("media_backup")
-    assert str(err.value) == "production or backup storage not configured"
+    with pytest.raises(CommandError, match="^production storage not configured$"):
+        call_command(*command)
+
+    settings.STORAGES = {
+        "production": {
+            "BACKEND": "django.core.files.storage.FileSystemStorage",
+            "OPTIONS": {"location": tmp_path / "production"},
+        }
+    }
+    (tmp_path / "production").mkdir()
+    call_command(*command)
 
 
 def _stub_styleguide_prefetch(mocker, *, default_theme="plain", available_themes=None):
@@ -53,42 +63,6 @@ def _stub_styleguide_prefetch(mocker, *, default_theme="plain", available_themes
         return_value=default_theme,
     )
     return styleguide_data, build_styleguide_data, render_styleguide_context, default_theme_mock
-
-
-class StubStorage:
-    def __init__(self) -> None:
-        self._files: dict[str, BytesIO] = {}
-        self._added: set[str] = set()
-
-    def exists(self, path: str) -> bool:
-        return path in self._files
-
-    def was_added_by_backup(self, name: str) -> bool:
-        return name in self._added
-
-    def was_not_added_by_backup(self, name: str) -> bool:
-        return name not in self._added
-
-    def save(self, name: str, content: BytesIO) -> str:
-        self.save_without_adding(name, content)
-        self._added.add(name)
-        return name
-
-    def save_without_adding(self, name: str, content: BytesIO) -> None:
-        self._files[name] = BytesIO(content.read())
-
-    def delete(self, path: str) -> None:
-        self._files.pop(path, None)
-
-    def listdir(self, _path: str) -> tuple[list, dict[str, BytesIO]]:
-        return [], self._files
-
-    @contextmanager
-    def open(self, name: str, _mode: str) -> Iterator[BytesIO]:
-        try:
-            yield BytesIO(self._files[name].getvalue())
-        finally:
-            pass
 
 
 class StubProductionStorage:
@@ -150,282 +124,14 @@ class StubWalkStorage:
         self.deleted.append(path)
 
 
-@pytest.fixture
-def stub_storages(settings):
-    storage_stub = {"BACKEND": "tests.management_command_test.StubStorage"}
-    settings.STORAGES = {"production": storage_stub, "backup": storage_stub}
-    return storages
-
-
-def test_media_backup_new_file_in_production(stub_storages):
-    production, backup = stub_storages["production"], stub_storages["backup"]
-
-    # given there's a new file added to production
-    production.save_without_adding("foobar.jpg", BytesIO(b"foobar"))  # type: ignore
-
-    # when we run the backup command
-    call_command("media_backup")
-
-    # then the file should have been added by the backup command
-    assert backup.was_added_by_backup("foobar.jpg")  # type: ignore
-
-
-def test_media_backup_existing_file_in_backup(stub_storages):
-    production, backup = stub_storages["production"], stub_storages["backup"]
-
-    # given there's a file in the backup
-    production.save_without_adding("foobar.jpg", BytesIO(b"foobar"))  # type: ignore
-    backup.save_without_adding("foobar.jpg", BytesIO(b"foobar"))  # type: ignore
-
-    # when we run the backup method
-    MediaBackupCommand().backup_media_files(production, backup)
-
-    # then the file should not have been added by the backup command
-    assert backup.was_not_added_by_backup("foobar.jpg")  # type: ignore
-
-
-def patch_backup_storages(mocker, production, backup):
-    mocker.patch(
-        "cast.management.commands.media_backup.get_production_and_backup_storage",
-        return_value=(production, backup),
-    )
-
-
-def test_media_backup_default_keeps_changed_backup_copy(mocker):
-    # the default mode stays a cheap copy of missing paths
-    production = StubOverwriteStorage({"video.mp4": b"new!", "added.mp4": b"added"})
-    backup = StubOverwriteStorage({"video.mp4": b"old!"})
-    patch_backup_storages(mocker, production, backup)
-    output = StringIO()
-
-    call_command("media_backup", stdout=output)
-
-    assert backup._files == {"video.mp4": b"old!", "added.mp4": b"added"}
-    assert "copied=1 refreshed=0 unchanged=1 errors=0" in output.getvalue()
-
-
-def test_media_backup_refresh_changed_replaces_equal_length_changed_copy(mocker):
-    # same path, same length, different bytes: size alone would call them identical
-    production = StubOverwriteStorage({"video.mp4": b"new!", "same.mp4": b"same", "added.mp4": b"added"})
-    backup = StubOverwriteStorage({"video.mp4": b"old!", "same.mp4": b"same"})
-    patch_backup_storages(mocker, production, backup)
-    output = StringIO()
-
-    call_command("media_backup", refresh_changed=True, stdout=output)
-
-    assert backup._files == {"video.mp4": b"new!", "same.mp4": b"same", "added.mp4": b"added"}
-    # the unchanged object was compared but never rewritten
-    assert "same.mp4" not in backup.saved
-    assert backup.staged() == []
-    assert "copied=1 refreshed=1 unchanged=1 errors=0" in output.getvalue()
-
-
-def test_media_backup_refresh_changed_checks_target_generation_when_sizes_differ(mocker):
-    production = StubOverwriteStorage({"video.mp4": b"longer than before"})
-    backup = StubOverwriteStorage({"video.mp4": b"short"})
-    patch_backup_storages(mocker, production, backup)
-
-    call_command("media_backup", refresh_changed=True, stdout=StringIO())
-
-    assert backup._files == {"video.mp4": b"longer than before"}
-    # Publication checks the old target twice and verifies the final bytes.
-    assert backup.opened.count("video.mp4") == 3
-
-
-def test_media_backup_refresh_changed_compares_content_without_size_support(mocker):
-    production = StubOverwriteStorage({"video.mp4": b"new!", "same.mp4": b"same"})
-    backup = StubOverwriteStorage({"video.mp4": b"old!", "same.mp4": b"same"})
-    mocker.patch.object(backup, "size", side_effect=NotImplementedError)
-    patch_backup_storages(mocker, production, backup)
-    output = StringIO()
-
-    call_command("media_backup", refresh_changed=True, stdout=output)
-
-    assert backup._files == {"video.mp4": b"new!", "same.mp4": b"same"}
-    assert "copied=0 refreshed=1 unchanged=1 errors=0" in output.getvalue()
-
-
-def test_media_backup_refresh_keeps_backup_copy_when_production_read_fails(mocker):
-    production = StubOverwriteStorage({"bad.mp4": b"new bad", "good.mp4": b"new good"})
-    backup = StubOverwriteStorage({"bad.mp4": b"old", "good.mp4": b"old"})
-    patch_backup_storages(mocker, production, backup)
-    original_save = backup.save
-
-    def fail_while_staging_bad(name, content):
-        if name.startswith("bad.mp4.django-cast-refresh-"):
-            content.read(3)
-            raise RuntimeError("connection reset")
-        return original_save(name, content)
-
-    mocker.patch.object(backup, "save", side_effect=fail_while_staging_bad)
-    output = StringIO()
-    error_output = StringIO()
-
-    with pytest.raises(CommandError, match=r"1 path\(s\) could not be backed up") as err:
-        call_command("media_backup", refresh_changed=True, stdout=output, stderr=error_output)
-
-    assert err.value.returncode == 1
-    # the previous backup bytes survive, and the later path was still refreshed
-    assert backup._files == {"bad.mp4": b"old", "good.mp4": b"new good"}
-    assert "error syncing bad.mp4: connection reset" in error_output.getvalue()
-    assert "copied=0 refreshed=1 unchanged=0 errors=1" in output.getvalue()
-
-
-def test_media_backup_refresh_removes_partial_staged_copy_when_staging_fails(mocker):
-    # like FileSystemStorage: the object exists under the requested key before save() raises
-    production = StubOverwriteStorage({"video.mp4": b"new!"})
-    backup = StubOverwriteStorage({"video.mp4": b"old!"})
-    patch_backup_storages(mocker, production, backup)
-
-    def write_partial_object_then_fail(name, content):
-        backup._files[name] = content.read(2)
-        raise RuntimeError("connection reset")
-
-    mocker.patch.object(backup, "save", side_effect=write_partial_object_then_fail)
-    error_output = StringIO()
-
-    with pytest.raises(CommandError):
-        call_command("media_backup", refresh_changed=True, stdout=StringIO(), stderr=error_output)
-
-    # no partial .tmp object is left for media_restore to copy into production
-    assert backup._files == {"video.mp4": b"old!"}
-    assert "error syncing video.mp4: connection reset" in error_output.getvalue()
-
-
-def test_media_backup_refresh_counts_failed_existence_check_and_continues(mocker):
-    production = StubOverwriteStorage({"bad.mp4": b"new bad", "good.mp4": b"new good", "added.mp4": b"added"})
-    backup = StubOverwriteStorage({"bad.mp4": b"old", "good.mp4": b"old"})
-    patch_backup_storages(mocker, production, backup)
-    original_exists = backup.exists
-
-    def fail_for_bad(path):
-        if path == "bad.mp4":
-            raise RuntimeError("service unavailable")
-        return original_exists(path)
-
-    mocker.patch.object(backup, "exists", side_effect=fail_for_bad)
-    output = StringIO()
-    error_output = StringIO()
-
-    with pytest.raises(CommandError, match=r"1 path\(s\) could not be backed up"):
-        call_command("media_backup", refresh_changed=True, stdout=output, stderr=error_output)
-
-    assert backup._files == {"bad.mp4": b"old", "good.mp4": b"new good", "added.mp4": b"added"}
-    assert "error syncing bad.mp4: service unavailable" in error_output.getvalue()
-    assert "copied=1 refreshed=1 unchanged=0 errors=1" in output.getvalue()
-
-
-def test_media_backup_default_mode_counts_each_existence_failure(mocker):
-    production = StubOverwriteStorage({"bad.mp4": b"bad", "later.mp4": b"later"})
-    backup = StubOverwriteStorage()
-    patch_backup_storages(mocker, production, backup)
-    mocker.patch.object(backup, "exists", side_effect=RuntimeError("service unavailable"))
-
-    with pytest.raises(CommandError, match="2 path"):
-        call_command("media_backup", stdout=StringIO(), stderr=StringIO())
-
-    assert backup._files == {}
-
-
-def test_media_backup_refresh_keeps_backup_copy_when_staged_copy_is_missing(mocker):
-    production = StubOverwriteStorage({"video.mp4": b"new!"})
-    backup = StubOverwriteStorage({"video.mp4": b"old!"})
-    patch_backup_storages(mocker, production, backup)
-    stage = "video.mp4.django-cast-refresh-" + "a" * 32 + ".tmp"
-    mocker.patch("cast.management.commands.storage_backend.temporary_refresh_path", return_value=stage)
-    mocker.patch.object(backup, "save", return_value=stage)
-    error_output = StringIO()
-
-    with pytest.raises(CommandError):
-        call_command("media_backup", refresh_changed=True, stdout=StringIO(), stderr=error_output)
-
-    assert backup._files == {"video.mp4": b"old!"}
-    assert f"error syncing video.mp4: staged copy {stage} was not saved" in error_output.getvalue()
-
-
-@pytest.mark.parametrize("generated_copy_exists", [True, False])
-def test_media_backup_refresh_keeps_backup_copy_when_storage_does_not_overwrite(mocker, generated_copy_exists):
-    production = StubOverwriteStorage({"video.mp4": b"new!"})
-    backup = StubOverwriteStorage({"video.mp4": b"old!"})
-    patch_backup_storages(mocker, production, backup)
-    original_save = backup.save
-
-    def save_under_generated_name(name, content):
-        if name == "video.mp4":
-            if generated_copy_exists:
-                return original_save("video_1.mp4", content)
-            return "video_1.mp4"
-        return original_save(name, content)
-
-    mocker.patch.object(backup, "save", side_effect=save_under_generated_name)
-    error_output = StringIO()
-
-    with pytest.raises(CommandError):
-        call_command("media_backup", refresh_changed=True, stdout=StringIO(), stderr=error_output)
-
-    [stage] = backup.staged()
-    expected = {"video.mp4": b"old!", stage: b"new!"}
-    if generated_copy_exists:
-        expected["video_1.mp4"] = b"new!"
-    assert backup._files == expected
-    assert "storage returned video_1.mp4 instead of requested video.mp4" in error_output.getvalue()
-    assert f"complete recovery copy retained at {stage}" in error_output.getvalue()
-
-
-@pytest.mark.parametrize("refresh", [False, True])
-def test_media_backup_counts_verified_publication_when_stage_delete_fails(mocker, refresh):
-    path = "video.mp4"
-    source = StubOverwriteStorage({path: b"new"})
-    target = StubOverwriteStorage({path: b"old"} if refresh else {})
-    patch_backup_storages(mocker, source, target)
-    mocker.patch.object(target, "delete", side_effect=OSError("synthetic delete failure"))
-    output, errors = StringIO(), StringIO()
-    call_command("media_backup", refresh_changed=refresh, stdout=output, stderr=errors)
-
-    (key,) = target.staged()
-    assert target._files == {path: b"new", key: b"new"}
-    assert f"copied={int(not refresh)} refreshed={int(refresh)} unchanged=0 errors=0" in output.getvalue()
-    assert f"could not remove staged copy {key}" in errors.getvalue()
-    output = StringIO()
-    call_command("media_backup", refresh_changed=refresh, stdout=output)
-    assert "copied=0 refreshed=0 unchanged=1 errors=0" in output.getvalue()
-    assert target.saved == [key, path]
-
-
-def test_sync_media_files_counts_refresh_errors_without_reporter():
-    from cast.management.commands.storage_backend import sync_media_files
-
-    production = StubOverwriteStorage({"video.mp4": b"new!"})
-    backup = StubOverwriteStorage({"video.mp4": b"old!"})
-    backup.save = Mock(side_effect=RuntimeError("boom"))  # type: ignore[method-assign]
-
-    result = sync_media_files(production, backup, refresh_changed=True)  # type: ignore[arg-type]
-
-    assert result.errors == 1
-    assert backup._files == {"video.mp4": b"old!"}
-
-
-def test_media_restore_never_overwrites_production(mocker):
-    production = StubOverwriteStorage({"video.mp4": b"new!"})
-    backup = StubOverwriteStorage({"video.mp4": b"old!", "lost.mp4": b"lost"})
-    mocker.patch(
-        "cast.management.commands.media_restore.get_production_and_backup_storage",
-        return_value=(production, backup),
-    )
-
-    call_command("media_restore")
-
-    assert production._files == {"video.mp4": b"new!", "lost.mp4": b"lost"}
-
-
 def test_media_replace_requires_explicit_confirmation(mocker):
     output = StringIO()
     production = StubProductionStorage()
     production.add("foo.jpg", b"old")
     local = StubLocalStorage({"foo.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
 
@@ -443,8 +149,8 @@ def test_media_replace_dry_run_does_not_write(mocker):
     production.add("foo.jpg", b"old")
     local = StubLocalStorage({"foo.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
 
@@ -464,8 +170,8 @@ def test_media_replace_yes_replaces_and_logs_summary(mocker):
     production.add("foo.jpg", b"old")
     local = StubLocalStorage({"foo.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
 
@@ -484,8 +190,8 @@ def test_media_replace_summary_includes_skipped(mocker):
     production = StubProductionStorage()
     local = StubLocalStorage({"ok.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
 
@@ -502,8 +208,8 @@ def test_media_replace_yes_saves_when_target_is_missing_in_production(mocker):
     production = StubProductionStorage()
     local = StubLocalStorage({"foo.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
 
@@ -524,9 +230,7 @@ def test_media_replace_accepts_normalized_filesystem_receipt(mocker, tmp_path, e
     if existing:
         production_path.mkdir()
         (production_path / "foo.jpg").write_bytes(b"old")
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(production, object())
-    )
+    mocker.patch("cast.management.commands.media_replace.get_production_storage", return_value=production)
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
 
     call_command("media_replace", "./foo.jpg", yes=True, stdout=StringIO(), stderr=StringIO())
@@ -540,8 +244,8 @@ def test_media_replace_without_yes_and_only_missing_paths_does_not_error(mocker)
     production = StubProductionStorage()
     local = StubLocalStorage({})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
 
@@ -631,9 +335,7 @@ def test_media_stale_preview_keeps_shared_and_distinct_image_paths(image, mocker
     image.renditions.create(filter_spec="original", file=image.file.name, width=1, height=1)
     orphan = "images/orphan.jpg"
     storage = StubWalkStorage({image.file.name: b"original", thumbnail: b"thumbnail", orphan: b"orphan"})
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
 
     call_command("media_stale")
 
@@ -659,8 +361,8 @@ def test_media_stale_handle_reports_and_deletes_managed_stale_files(mocker, caps
         }
     )
     mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_stale.get_production_storage",
+        return_value=production,
     )
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value={"cast_audio/keep.mp3"})
 
@@ -683,8 +385,8 @@ def test_media_stale_handle_reports_and_deletes_managed_stale_files(mocker, caps
 def test_media_stale_handle_without_delete_keeps_stale_files(mocker):
     production = StubWalkStorage({"cast_audio/stale.mp3": b"stale"})
     mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_stale.get_production_storage",
+        return_value=production,
     )
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
 
@@ -696,8 +398,8 @@ def test_media_stale_handle_without_delete_keeps_stale_files(mocker):
 def test_media_stale_handle_ignores_unmanaged_files(mocker, capsys):
     production = StubWalkStorage({"unrelated/stale.jpg": b"stale"})
     mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_stale.get_production_storage",
+        return_value=production,
     )
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
 
@@ -709,7 +411,7 @@ def test_media_stale_handle_ignores_unmanaged_files(mocker, capsys):
 
 @pytest.mark.parametrize("use_keyword", [False, True])
 def test_media_stale_rejects_unknown_prefix_before_storage_access(mocker, use_keyword):
-    resolve = mocker.patch("cast.management.commands.media_stale.get_production_and_backup_storage")
+    resolve = mocker.patch("cast.management.commands.media_stale.get_production_storage")
     with pytest.raises(CommandError, match="cast_videos_old"):
         if use_keyword:
             call_command("media_stale", prefix="cast_videos_old", delete=True)
@@ -771,8 +473,8 @@ def test_media_replace_dry_run_with_yes_warns_and_does_not_write(mocker):
     production.add("foo.jpg", b"old")
     local = StubLocalStorage({"foo.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
 
@@ -791,8 +493,8 @@ def test_media_replace_dry_run_with_yes_warns_once_for_multiple_files(mocker):
     production.add("bar.jpg", b"old")
     local = StubLocalStorage({"foo.jpg": b"new", "bar.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
 
@@ -815,8 +517,8 @@ def test_media_replace_logs_error_and_summary_when_save_fails(mocker):
     production = StubProductionStorage()
     local = StubLocalStorage({"foo.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     mocker.patch.object(production, "save", side_effect=RuntimeError("boom"))
@@ -836,8 +538,8 @@ def test_media_replace_continues_after_failure_and_exits_nonzero(mocker):
     production.add("good.jpg", b"old good")
     local = StubLocalStorage({"bad.jpg": b"new bad", "good.jpg": b"new good"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     original_save = production.save
@@ -871,9 +573,7 @@ def test_media_replace_retains_stage_when_final_reader_closes_with_error(mocker,
     production = StubProductionStorage()
     production.add(path, b"old")
     local = StubLocalStorage({path: b"replacement"})
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(production, object())
-    )
+    mocker.patch("cast.management.commands.media_replace.get_production_storage", return_value=production)
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     original_open = production.open
 
@@ -901,8 +601,8 @@ def test_media_replace_errors_when_staged_replacement_is_missing(mocker):
     production = StubProductionStorage()
     local = StubLocalStorage({"foo.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     stage = "foo.jpg.django-cast-refresh-" + "a" * 32 + ".tmp"
@@ -922,8 +622,8 @@ def test_media_replace_verifies_staged_and_published_bytes(mocker, failure):
     production.add("foo.jpg", b"old")
     local = StubLocalStorage({"foo.jpg": b"replacement"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     original_save = production.save
@@ -970,8 +670,8 @@ def test_media_replace_keeps_existing_file_when_final_save_fails(mocker):
     production.add("foo.jpg", b"old")
     local = StubLocalStorage({"foo.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     original_save = production.save
@@ -997,9 +697,7 @@ def test_media_replace_reports_renamed_publication_and_keeps_recovery_copy(mocke
     local = StubLocalStorage({"foo.jpg": b"new"})
     if initial == "existing":
         production.add("foo.jpg", b"old")
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(production, object())
-    )
+    mocker.patch("cast.management.commands.media_replace.get_production_storage", return_value=production)
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     original_save = production.save
 
@@ -1026,48 +724,14 @@ def test_media_replace_reports_renamed_publication_and_keeps_recovery_copy(mocke
     assert "planned=1 replaced=0 skipped=0 errors=1" in output.getvalue()
 
 
-@pytest.mark.parametrize("command", ["media_backup", "media_restore"])
-def test_media_sync_skips_explicit_replacement_stages(mocker, command):
-    path = "video.mp4"
-    source = StubOverwriteStorage({path: b"old"})
-    local = StubLocalStorage({path: b"new"})
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(source, object()),
-    )
-    mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
-    mocker.patch.object(source, "delete", side_effect=OSError("stage cleanup interrupted"))
-    call_command("media_replace", path, yes=True, stdout=StringIO(), stderr=StringIO())
-    stage = source.saved[0]
-
-    legacy_stage = f"{path}.django-cast-replace-{'a' * 32}_abc123.tmp"
-    neighbor = f"{path}.django-cast-replace-example.tmp"
-    source._files.update({legacy_stage: b"legacy stage", neighbor: b"ordinary file"})
-    target = StubOverwriteStorage({path: b"new", neighbor: b"ordinary file"})
-    storages_pair = (source, target) if command == "media_backup" else (target, source)
-    mocker.patch(
-        f"cast.management.commands.{command}.get_production_and_backup_storage",
-        return_value=storages_pair,
-    )
-
-    output, errors = StringIO(), StringIO()
-    call_command(command, stdout=output, stderr=errors)
-
-    assert target.saved == []
-    assert "copied=0 refreshed=0 unchanged=2 errors=0" in output.getvalue()
-    for staging_key in (stage, legacy_stage):
-        assert f"skipped reserved media staging key {staging_key}" in errors.getvalue()
-    assert stage.startswith(f"{path}.django-cast-refresh-")
-
-
 def test_media_replace_warns_when_staged_replacement_cleanup_fails(mocker):
     output = StringIO()
     error_output = StringIO()
     production = StubProductionStorage()
     local = StubLocalStorage({"foo.jpg": b"new"})
     mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage",
-        return_value=(production, object()),
+        "cast.management.commands.media_replace.get_production_storage",
+        return_value=production,
     )
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     original_delete = production.delete
@@ -1565,9 +1229,7 @@ def test_media_stale_age_boundary(mocker, settings, capsys, delete, seconds):
     production = StubWalkStorage({"cast_audio/stale.mp3": b"stale"})
     mocker.patch("cast.management.commands.media_stale.timezone.now", return_value=now)
     mocker.patch.object(production, "get_modified_time", return_value=now - timedelta(days=3, seconds=seconds))
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(production, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=production)
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
 
     call_command("media_stale", delete=delete)
@@ -1607,9 +1269,7 @@ def test_media_stale_storage_timestamps(mocker, kind):
 def test_media_stale_unknown_age_is_reported(mocker, capsys):
     storage = StubWalkStorage({"cast_audio/unknown.mp3": b"unknown"})
     mocker.patch.object(storage, "get_modified_time", side_effect=NotImplementedError)
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
     call_command("media_stale", delete=True)
     assert storage.deleted == []
@@ -1623,9 +1283,7 @@ def test_media_stale_unknown_age_is_reported(mocker, capsys):
 def test_media_stale_reference_created_after_selection(mocker, video, capsys, options):
     path = "cast_videos/in-flight.mp4"
     storage = StubWalkStorage({path: b"upload"})
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
     original_get_paths = MediaStaleCommand.get_paths
 
     def select_and_reference(production, prefix):
@@ -1662,9 +1320,7 @@ def test_filesystem_cleanup_rechecks_local_alias(mocker, tmp_path, video, alias,
     movie.write_bytes(b"movie")
     (tmp_path / "alias").symlink_to(directory, target_is_directory=True)
     aliases_match = (tmp_path / alias).exists()
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
     mocker.patch.object(MediaStaleCommand, "is_old_enough", return_value=True)
 
     def save_reference_and_size(path):
@@ -1759,9 +1415,7 @@ def test_media_stale_protects_configured_images_and_renditions(image, settings, 
         thumbnail: b"custom rendition",
     }
     storage = StubOverwriteStorage({**kept, orphan: b"orphan"})
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
     settings.WAGTAILIMAGES_IMAGE_MODEL = "preview_image_app.PreviewImage"
     settings.DATABASE_ROUTERS = [ReadWriteRouter("migration_other", "default")]
 
@@ -1806,9 +1460,7 @@ def test_media_stale_protects_configured_images_and_renditions(image, settings, 
 def test_media_stale_file_replaced_after_selection(mocker, capsys):
     now = timezone.now()
     storage = StubWalkStorage({"cast_audio/stale.mp3": b"stale"})
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
     mocker.patch.object(storage, "get_modified_time", side_effect=[now - timedelta(days=8), now])
     call_command("media_stale", delete=True)
@@ -1826,9 +1478,7 @@ def test_media_stale_without_timezone_support(mocker, settings, delete, aware_st
     if aware_storage_time:
         old = timezone.make_aware(old)
     mocker.patch.object(storage, "get_modified_time", return_value=old)
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
     call_command("media_stale", delete=delete)
     assert storage.deleted == (["cast_audio/old.mp3"] if delete else [])
@@ -1838,9 +1488,7 @@ def test_media_stale_without_timezone_support(mocker, settings, delete, aware_st
 def test_media_stale_rejects_invalid_min_age(mocker, settings, age):
     settings.CAST_MEDIA_STALE_MIN_AGE_DAYS = age
     storage = StubWalkStorage({"cast_audio/new.mp3": b"new"})
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
     with pytest.raises(CommandError, match="must be a non-negative integer"):
         call_command("media_stale", delete=True)
@@ -1869,9 +1517,7 @@ def test_media_replace_preserves_preexisting_staging_key(mocker):
     target.add("occupied.tmp", b"unrelated")
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=source)
     mocker.patch("cast.management.commands.media_replace.temporary_refresh_path", return_value="occupied.tmp")
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(target, object())
-    )
+    mocker.patch("cast.management.commands.media_replace.get_production_storage", return_value=target)
     errors = StringIO()
     with pytest.raises(CommandError):
         call_command("media_replace", "foo.jpg", yes=True, stdout=StringIO(), stderr=errors)
@@ -1886,9 +1532,7 @@ def test_media_replace_checks_the_normalized_staging_key(mocker):
     target.add("dir/occupied.tmp", b"recovery copy")
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=source)
     mocker.patch("cast.management.commands.media_replace.temporary_refresh_path", return_value="dir\\./occupied.tmp")
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(target, object())
-    )
+    mocker.patch("cast.management.commands.media_replace.get_production_storage", return_value=target)
     errors = StringIO()
     with pytest.raises(CommandError):
         call_command("media_replace", "foo.jpg", yes=True, stdout=StringIO(), stderr=errors)
@@ -1901,9 +1545,7 @@ def test_media_replace_retains_unconfirmed_requested_stage(mocker):
     production = StubProductionStorage()
     production.add("foo.jpg", b"original")
     local = StubLocalStorage({"foo.jpg": b"replacement"})
-    mocker.patch(
-        "cast.management.commands.media_replace.get_production_and_backup_storage", return_value=(production, object())
-    )
+    mocker.patch("cast.management.commands.media_replace.get_production_storage", return_value=production)
     mocker.patch("cast.management.commands.media_replace.FileSystemStorage", return_value=local)
     stage = "foo.jpg.django-cast-refresh-" + "a" * 32 + ".tmp"
     mocker.patch("cast.management.commands.media_replace.temporary_refresh_path", return_value=stage)
@@ -1921,59 +1563,6 @@ def test_media_replace_retains_unconfirmed_requested_stage(mocker):
     # Without a returned name the key may belong to a concurrent writer, so it is not deleted.
     assert production._files == {"foo.jpg": b"original", stage: b"rep"}
     assert production.deleted == []
-
-
-@pytest.mark.parametrize(
-    "command,refresh", [("media_backup", False), ("media_backup", True), ("media_restore", False)]
-)
-def test_media_sync_partial_failure_reports_and_continues(mocker, command, refresh):
-    source = StubOverwriteStorage({"bad.mp4": b"bad", "good.mp4": b"good"})
-    target = StubOverwriteStorage()
-    storages_pair = (target, source) if command == "media_restore" else (source, target)
-    mocker.patch(f"cast.management.commands.{command}.get_production_and_backup_storage", return_value=storages_pair)
-    original_open = source.open
-
-    def open_file(path, mode):
-        if path == "bad.mp4":
-            raise OSError("synthetic copy failure")
-        return original_open(path, mode)
-
-    mocker.patch.object(source, "open", side_effect=open_file)
-    output, errors = StringIO(), StringIO()
-    options = {"refresh_changed": refresh} if command == "media_backup" else {}
-    with pytest.raises(CommandError, match="1 path"):
-        call_command(command, stdout=output, stderr=errors, **options)
-    assert target._files == {"good.mp4": b"good"}
-    assert "copied=1 refreshed=0 unchanged=0 errors=1" in output.getvalue()
-    assert "bad.mp4" in errors.getvalue()
-
-
-def test_refresh_retains_verified_recovery_after_partial_final_write(mocker):
-    from cast.management.commands.storage_backend import refresh_existing_file, sync_media_files
-
-    source = StubOverwriteStorage({"video.mp4": b"complete synthetic new bytes"})
-    target = StubOverwriteStorage({"video.mp4": b"old bytes"})
-    original_save = target.save
-
-    def fail_final(name, content):
-        if name == "video.mp4":
-            target._files[name] = content.read(3)
-            source._files.clear()  # the source is gone when recovery is needed
-            raise OSError("partial final write")
-        return original_save(name, content)
-
-    mocker.patch.object(target, "save", side_effect=fail_final)
-    errors = []
-    with pytest.raises(OSError, match="partial final write"):
-        refresh_existing_file(source, target, "video.mp4", report_error=errors.append)
-    assert len(target.staged()) == 1
-    key = target.staged()[0]
-    assert target._files[key] == b"complete synthetic new bytes"
-    assert any(key in message for message in errors)
-    restored = StubOverwriteStorage({})
-    result = sync_media_files(target, restored)
-    assert key not in restored._files  # quarantined, never auto-promoted by restore
-    assert result.copied == 1
 
 
 @pytest.mark.django_db
@@ -2068,60 +1657,6 @@ def test_recalc_video_posters_closes_bounded_pages_before_publication(video, moc
     assert all(storage.exists(posters[pk]) for pk in initial_ids[:4])
 
 
-@pytest.mark.parametrize("sink", ["callback", "logger"])
-def test_refresh_cleans_owned_stages_when_recovery_reporting_fails(mocker, sink):
-    from cast.management.commands import storage_backend as media
-
-    path = "video.mp4"
-    source = StubOverwriteStorage({path: b"new"})
-    target = StubOverwriteStorage({path: b"old"})
-    original_save = target.save
-    overwrite_error = OSError("partial overwrite")
-    report = mocker.Mock(side_effect=RuntimeError("diagnostics unavailable"))
-    if sink == "logger":
-        mocker.patch.object(media.logger, "warning", report)
-
-    def save(name, content):
-        if name == path:
-            raise overwrite_error
-        original_save(name, content)
-        renamed = name.removesuffix(".tmp") + "_renamed.tmp"
-        target._files[renamed] = target._files[name]
-        return renamed
-
-    mocker.patch.object(target, "save", side_effect=save)
-    with pytest.raises(OSError, match="partial overwrite") as exc:
-        media.refresh_existing_file(source, target, path, report_error=report if sink == "callback" else None)
-
-    (key,) = target.staged()
-    assert target._files[key] == b"new"
-    assert target.deleted == target.saved
-    assert exc.value is overwrite_error
-    assert any(key in note for note in exc.value.__notes__)
-    report.assert_called_once()
-
-
-def test_sync_continues_when_error_reporting_fails(mocker):
-    from cast.management.commands.storage_backend import sync_media_files
-
-    source = StubOverwriteStorage({"bad.mp4": b"bad", "good.mp4": b"good"})
-    target = StubOverwriteStorage()
-    original_open = source.open
-    report = mocker.Mock(side_effect=OSError("diagnostics unavailable"))
-
-    def open_file(name, mode):
-        if name == "bad.mp4":
-            raise OSError("unreadable source")
-        return original_open(name, mode)
-
-    mocker.patch.object(source, "open", side_effect=open_file)
-    result = sync_media_files(source, target, report_error=report)
-
-    assert (result.copied, result.errors) == (1, 1)
-    assert target._files == {"good.mp4": b"good"}
-    report.assert_called_once_with("error syncing bad.mp4: unreadable source")
-
-
 @pytest.mark.parametrize("delete", [False, True])
 def test_media_stale_preserves_reserved_recovery_keys(mocker, capsys, delete):
     orphan = "cast_audio/old.django-cast-refresh-example.tmp"
@@ -2130,9 +1665,7 @@ def test_media_stale_preserves_reserved_recovery_keys(mocker, capsys, delete):
         f"cast_audio/active.mp3.django-cast-replace-{'b' * 32}_generated.tmp",
     }
     storage = StubOverwriteStorage({key: b"synthetic bytes" for key in (orphan, *stages)})
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
     mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
     size = mocker.spy(storage, "size")
@@ -2164,9 +1697,7 @@ def test_media_stale_uses_creation_only_when_modification_is_unsupported(mocker,
         mocker.patch.object(storage, "get_modified_time", return_value=None)
     else:
         mocker.patch.object(storage, "get_modified_time", side_effect=NotImplementedError)
-    mocker.patch(
-        "cast.management.commands.media_stale.get_production_and_backup_storage", return_value=(storage, None)
-    )
+    mocker.patch("cast.management.commands.media_stale.get_production_storage", return_value=storage)
     mocker.patch.object(MediaStaleCommand, "get_models_paths", return_value=set())
     mocker.patch.object(MediaStaleCommand, "is_referenced", return_value=False)
 

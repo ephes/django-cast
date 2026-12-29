@@ -28,14 +28,15 @@ Upgrade actions
   ``cast.blog_index`` and ``CountChoicesMixin.fetch_facet_counts`` in
   ``cast.filters`` are gone as well.
 
-- Configure disjoint directories for local ``production`` and ``backup``
-  storages. Backup and restore now refuse identical or nested roots,
-  including paths that overlap through symlinks.
-
-- Check for intentionally linked media below local production and backup
-  roots. ``media_backup`` and ``media_restore`` now skip those files and
-  directories and report ``skipped_links``. Back up their real locations
-  separately if needed.
+- The management commands ``media_backup`` and ``media_restore`` are gone. If a
+  script or cron job of yours calls them, set up another backup before you
+  upgrade, for example with ``rclone copy`` (see :doc:`/operations/backup`), and
+  check that it runs. Existing copies stay where they are. Code that imported from
+  ``cast.management.commands.storage_backend`` has to go as well.
+- You can delete the ``backup`` alias from ``STORAGES``: ``media_replace`` and
+  ``media_stale`` now only need ``production``. Keep the alias if you use
+  ``media_missing --check-backup``. Delete it only after the upgrade, because
+  in earlier releases ``media_replace`` and ``media_stale`` refuse to run without it.
 
 - Update parsers of ``media_sizes`` output. Podcast audio now has its own
   subtotal and leaves the ``misc`` subtotal. Sizes carry the ``MiB`` unit,
@@ -163,8 +164,8 @@ Features
   publishing.
 
 - Use ``media_missing`` to trace missing audio, video and original image files
-  to their database records. Add ``--check-backup`` to get restore previews
-  for keys found in backup storage.
+  to their database records. Add ``--check-backup`` to see which of them the
+  storage configured as ``backup`` holds.
 
 - ``media_stale --prefix cast_videos`` previews stale files in the video
   directory. Use ``--prefix`` with ``--delete`` to clean a single managed directory.
@@ -180,14 +181,6 @@ Features
 - Use ``media_sizes --top N`` to list the largest stored objects in bytes
   alongside category totals and the grand total. Pass ``--prefix DIR`` in any
   output mode to scan a single directory and its descendants.
-
-- Preview missing media backups with ``media_backup --dry-run``. Add
-  ``--refresh-changed`` to count the backup copies that would be replaced.
-
-- Use ``media_restore --dry-run`` to count readable backup files missing in
-  production before restoring them. Add ``--key PATH`` to preview or restore
-  a specific file. Repeat the option to select several files without walking the
-  whole backup; a filesystem backup only reads the parent directories of each selected path.
 
 - Retry individual videos with ``recalc_video_posters --video ID``. Repeat the
   option to select several videos. Unknown IDs stop the run before publication.
@@ -609,10 +602,6 @@ Fixes
   act on the gallery that showed it last, and a gallery that leaves the page
   closes such a modal while it is open.
   Stored content is unchanged.
-
-- When a final save returns a different storage key, ``media_backup`` and
-  ``media_restore`` report both keys and preserve their contents for inspection.
-  A failed refresh also reports the verified staging key for recovery.
 
 - ``media_stale`` now preserves originals and renditions referenced by a
   site's configured Wagtail image model (every file column) as well as the

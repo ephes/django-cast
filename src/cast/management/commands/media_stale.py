@@ -17,7 +17,7 @@ from wagtail.images.models import Image, Rendition
 
 from ... import appsettings
 from ...utils import StorageInventoryError, is_directory_link, storage_walk_paths
-from .storage_backend import get_production_and_backup_storage, is_media_staging_key
+from ._media_storage import get_production_storage, is_media_staging_key
 
 MANAGED_MEDIA_PREFIXES = (
     "cast_audio/",
@@ -102,7 +102,7 @@ def image_reference_models() -> tuple[type[models.Model], ...]:
 class Command(BaseCommand):
     help = (
         "show media files which are in the production storage backend, but not in database and optionally delete them "
-        "(requires production and backup storage backends configured)"
+        "(requires a production storage backend configured)"
     )
 
     def add_arguments(self, parser: ArgumentParser) -> None:
@@ -244,7 +244,7 @@ class Command(BaseCommand):
         # call_command() keyword arguments bypass argparse's choices.
         if prefix is not None and prefix not in MANAGED_MEDIA_DIRECTORIES:
             raise CommandError(f"Unknown managed media prefix: {prefix!r}")
-        production_storage, _ = get_production_and_backup_storage()
+        production_storage = get_production_storage()
         paths_from_models = self.get_models_paths()
         local_storage = production_storage if isinstance(production_storage, FileSystemStorage) else None
         local_references = (
