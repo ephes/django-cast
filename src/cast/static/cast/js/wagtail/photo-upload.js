@@ -75,6 +75,15 @@ window.castPhotos = (function() {
         }
     }
 
+    /* A picture for the case that the page is loaded again and the browser has no access to the file any more. */
+    function preview(canvas) {
+        var small = document.createElement('canvas');
+        small.width = 160;
+        small.height = Math.round(160 * canvas.height / canvas.width);
+        small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
+        return small.toDataURL('image/jpeg', 0.7);
+    }
+
     /* A small picture. Thirty photos in full size are too much for the memory of a phone. */
     async function drawThumbnail(file, canvas) {
         var bitmap = await createImageBitmap(file, {resizeWidth: THUMBNAIL, resizeQuality: 'medium'});
@@ -89,26 +98,48 @@ window.castPhotos = (function() {
         return [item.file.name, item.file.size, item.recorded].join('/');
     }
 
-    /* options: page_url, upload_url and texts from photo_script_options(), token, data() with further
-       fields of the request, onChange(). */
+    /* An answer that does not come at all must not keep anybody waiting for ever. */
+    async function answerTo(url, options, patience) {
+        var control = new AbortController();
+        var timer = setTimeout(() => control.abort(), patience);
+        try {
+            var response = await fetch(url, Object.assign({credentials: 'same-origin', signal: control.signal}, options));
+            return {status: response.status, text: await response.text()};
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    /* options: page_url, upload_url and texts from photo_script_options(), token, account that began this if
+       it is known, data() with further fields of the request, onChange(). */
     class Uploader {
         constructor(options) {
             this.pause = 2000;
-            this.patience = {sending: 60000, answer: 300000};
+            this.patience = {sending: 60000, answer: 300000, post: 60000};
             Object.assign(this, options);
             this.items = [];
-            this.reading = 0;  // calls of add() that do not know the time of their photos yet
-            window.addEventListener('online', () => this.retry());
+            this.reading = 0;  // photos in add() whose time is not known yet
+            window.addEventListener('online', () => this.reconnected());
         }
 
-        /* Returns the new photos; the ones that are there already are left out. */
+        reconnected() { this.retry(); }
+
+        /* Returns the new photos; the ones that are there already are left out. One that was refused is replaced. */
         async add(files) {
-            this.reading += 1;
+            this.reading += files.length;
             this.onChange();
             var chosen = await Promise.all(Array.from(files, async file => ({
                 file: file, key: uuid(), recorded: await takenAt(file), state: 'waiting', progress: 0, tries: 0,
             })));
-            this.reading -= 1;
+            this.reading -= files.length;
+            var refused = new Map(this.having('refused').map(item => [identity(item), item]));
+            chosen.forEach(item => {
+                var old = refused.get(identity(item));
+                if (!old) return;
+                // The server may have it already, although the answer never arrived.
+                if (old.lost) item.key = old.key;
+                this.items = this.items.filter(other => other !== old);
+            });
             var known = new Set(this.items.map(identity));
             var items = chosen.filter(item => {
                 var name = identity(item);
@@ -158,6 +189,7 @@ window.castPhotos = (function() {
             var xhr = item.xhr = new XMLHttpRequest();
             var body = new FormData();
             var fields = Object.assign({key: item.key, title: item.file.name.replace(/\.[^.]+$/, '')}, this.data());
+            if (this.account) fields.account = this.account;
             Object.keys(fields).forEach(name => body.append(name, fields[name]));
             body.append('file', item.file);
             // A phone that loses its network often says nothing at all.
@@ -190,7 +222,10 @@ window.castPhotos = (function() {
             var answer = parse(xhr.responseText);
             if (xhr.status >= 200 && xhr.status < 300 && answer) {
                 Object.assign(item, {state: 'done', progress: 1, id: answer.id, chooser: answer.chooser});
-            } else if (xhr.status === 400 && answer) {
+                this.account = this.account || answer.account;
+            } else if (isOtherAccount(answer)) {
+                Object.assign(item, {state: 'failed', error: this.texts.other_account, loggedOut: true});
+            } else if ((xhr.status === 400 || xhr.status === 409) && answer) {
                 Object.assign(item, {state: 'refused', error: messages(answer)});
             } else if (xhr.status === 413) {
                 Object.assign(item, {state: 'refused', error: this.too_big || this.texts.server});
@@ -207,7 +242,13 @@ window.castPhotos = (function() {
         /* The session has ended, or somebody logged in again in another tab. */
         async renew(item) {
             item.state = 'pausing';
-            var renewed = item.tries < TRIES && await this.refreshToken();
+            var renewed;
+            try {
+                renewed = item.tries < TRIES && await this.refreshToken();
+            } catch (error) {
+                this.postpone(item, this.texts.network);
+                return;
+            }
             item.tries += 1;
             Object.assign(item, renewed ? {state: 'waiting'} : {
                 state: 'failed', error: this.texts.logged_out, loggedOut: true,
@@ -227,43 +268,37 @@ window.castPhotos = (function() {
             }, this.pause * item.tries);
         }
 
+        /* Returns whether somebody is logged in. It may be somebody else, which the server notices. */
         async refreshToken() {
-            try {
-                var response = await fetch(this.page_url, {credentials: 'same-origin'});
-                var page = new DOMParser().parseFromString(await response.text(), 'text/html');
-                var field = page.querySelector('[data-photos-token] [name=csrfmiddlewaretoken]');
-                if (field) this.token = field.value;
-                return Boolean(field);
-            } catch (error) {
-                return false;
-            }
+            var response = await answerTo(this.page_url, {}, this.patience.post);
+            var page = new DOMParser().parseFromString(response.text, 'text/html');
+            var field = page.querySelector('[data-photos-token] [name=csrfmiddlewaretoken]');
+            if (field) this.token = field.value;
+            return Boolean(field);
         }
 
         /* Send JSON. The status is 0 if nobody knows whether the server did something. */
         async post(url, data) {
             for (var attempt = 0; ; attempt++) {
-                var response;
-                var answer;
                 try {
-                    response = await fetch(url, {
+                    var response = await answerTo(url, {
                         method: 'POST',
-                        credentials: 'same-origin',
                         headers: {
                             'Content-Type': 'application/json',
                             'Accept': 'application/json',
                             'X-CSRFToken': this.token,
                             'X-Requested-With': 'XMLHttpRequest',
                         },
-                        body: JSON.stringify(data),
-                    });
-                    answer = parse(await response.text());
+                        body: JSON.stringify(Object.assign({account: this.account}, data)),
+                    }, this.patience.post);
+                    var answer = parse(response.text);
+                    if (response.status !== 403 || (answer && answer.code) || attempt) {
+                        return {status: response.status, answer: answer};
+                    }
+                    if (!await this.refreshToken()) return {status: 403, answer: null};
                 } catch (error) {
                     return {status: 0, answer: null};
                 }
-                if (response.status !== 403 || (answer && answer.code) || attempt) {
-                    return {status: response.status, answer: answer};
-                }
-                if (!await this.refreshToken()) return {status: 403, answer: null};
             }
         }
     }
@@ -276,11 +311,15 @@ window.castPhotos = (function() {
         }
     }
 
+    function isOtherAccount(answer) {
+        return Boolean(answer) && answer.code === 'other_account';
+    }
+
     /* The texts in an answer of the editor API. */
     function messages(answer) {
         var errors = Object.values(answer.errors || {}).flat().map(error => error.message);
         return Array.from(new Set(errors)).join(' ') || answer.detail || '';
     }
 
-    return {Uploader, counted, drawThumbnail, messages, takenAt, uuid};
+    return {Uploader, counted, drawThumbnail, isOtherAccount, messages, preview, takenAt, uuid};
 })();

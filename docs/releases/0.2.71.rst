@@ -20,7 +20,8 @@ Upgrade actions
 - ``cast.0111`` adds the table for the page *Post photos* (see Features). Run ``collectstatic``: the page and the
   editor load new scripts. If a menu of your own lists the items it shows, add ``photos``. If your code
   exports or deletes the data of a user or site table by table, ``cast.UploadReceipt`` is new there and need not be
-  exported. To go back to an earlier release, run ``python manage.py migrate cast 0110`` first: without it that
+  exported. ``cast.0112`` adds a column to this table; between two versions of the development branch run
+  ``migrate`` and ``collectstatic`` again and load pages that are open in a browser once more. To go back to an earlier release, run ``python manage.py migrate cast 0110`` first: without it that
   release cannot delete a user, a post or an image that has such a receipt.
 - Turn on ``CAST_VOXHELM_UPLOAD_AUDIO`` (see Features) only after all web processes and workers run
   this release. A transcript that waits for its upload has no Voxhelm job yet, and an earlier
@@ -199,7 +200,8 @@ Features
 - *Post photos* in the menu of the CMS makes a post of many photos at once, in a few taps on a
   phone (:ref:`post_photos`). The photos upload while you write, sorted by the time they were taken. After an
   interruption only the missing ones are sent again, and nothing is stored twice. The post is published or saved as a
-  draft, depending on the permissions.
+  draft, depending on the permissions. What is published is exactly what the page showed at the tap, once and
+  for the account that began. Text and uploaded photos survive when the phone loads the page again.
 - Galleries in the page editor have a button that uploads several photos at once.
   ``CAST_POST_PHOTOS = False`` turns off both, the page and this button.
 - Uploaded videos can be converted in the background: visitors get an MP4 that every browser plays,

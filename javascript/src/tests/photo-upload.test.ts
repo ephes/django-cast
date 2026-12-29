@@ -21,7 +21,7 @@ type Api = {
 };
 
 const texts = {
-  network: "network", server: "server", forbidden: "forbidden", logged_out: "logged out",
+  other_account: "other account", network: "network", server: "server", forbidden: "forbidden", logged_out: "logged out",
   chosen: "%s photos", chosen_one: "1 photo",
 };
 let api: Api;
@@ -175,6 +175,40 @@ describe("uploads of many photos", () => {
     FakeRequest.all[1].answer(403, "<h1>CSRF</h1>");
     await settled();
     expect(uploader.items[0]).toMatchObject({ state: "failed", error: "logged out", loggedOut: true });
+  });
+
+  it("tries again when the new token does not arrive", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    const uploader = create({ pause: 0 });
+    await uploader.add([file("a.jpg")]);
+    FakeRequest.all[0].answer(403, "<h1>CSRF</h1>");
+    await settled();
+    await settled();
+    expect(states(uploader)).toEqual(["uploading"]);
+    expect(await uploader.post("/post/", {})).toEqual({ status: 0, answer: null });
+  });
+
+  it("says who began it, and stops for another account", async () => {
+    const uploader = create();  // like the page editor, which does not know the account
+    await uploader.add([file("a", 1), file("b", 2), file("c", 3)]);
+    expect(FakeRequest.all[0].body.has("account")).toBe(false);
+    FakeRequest.all[0].answer(201, { id: 1, account: "7" });
+    await settled();
+    expect(FakeRequest.all[2].body.get("account")).toBe("7");
+    FakeRequest.all[2].answer(409, { code: "other_account", detail: "Another account." });
+    await settled();
+    expect(uploader.items[2]).toMatchObject({ state: "failed", error: "other account", loggedOut: true });
+  });
+
+  it("uploads a photo as a new one if the first is no longer there", async () => {
+    const uploader = create();
+    await uploader.add([file("a")]);
+    FakeRequest.all[0].answer(409, { code: "removed", detail: "No longer in the library." });
+    await settled();
+    expect(uploader.items[0]).toMatchObject({ state: "refused", error: "No longer in the library." });
+    await uploader.add([file("a")]);
+    expect(uploader.items).toHaveLength(1);
+    expect(FakeRequest.all[1].body.get("key")).not.toBe(FakeRequest.all[0].body.get("key"));
   });
 
   it("stops the upload of a removed photo and goes on with the next", async () => {

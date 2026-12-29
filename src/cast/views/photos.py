@@ -1,12 +1,13 @@
 """Many photos from a phone: a page of the CMS that makes a post of them, and the uploads of galleries.
 
 The browser sends one request per photo and one for the post, each with a key of its own. If an answer
-gets lost it repeats the request, and ``UploadReceipt`` keeps that from storing anything twice.
+gets lost it repeats the request, and ``UploadReceipt`` keeps that from storing or publishing anything twice.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import timedelta
 from functools import wraps
 from typing import Any
@@ -27,6 +28,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_GET
 from rest_framework import serializers, status
 from rest_framework.authentication import SessionAuthentication
+from rest_framework.exceptions import APIException
 from rest_framework.request import Request
 from rest_framework.response import Response
 from wagtail.images import get_image_model
@@ -48,7 +50,7 @@ from ..models.image_renditions import get_used_image_types
 from ..rendition_tasks import queue_draft_renditions
 from ..renditions import is_left_to_worker
 
-# Nobody repeats a request after this time.
+# Nobody repeats the upload of a photo after this time.
 RECEIPT_AGE = timedelta(days=7)
 
 
@@ -63,8 +65,28 @@ def claim(user: Any, key: UUID) -> UploadReceipt:
             receipt = UploadReceipt.objects.create(user=user, key=key)
     except IntegrityError:
         raise AlreadyStored from None
-    UploadReceipt.objects.filter(user=user, created_at__lt=timezone.now() - RECEIPT_AGE).delete()
+    # The key of a post stays, even after the post was deleted: a tab that is still open must not bring it back.
+    old = UploadReceipt.objects.filter(user=user, created_at__lt=timezone.now() - RECEIPT_AGE)
+    old.filter(image__isnull=False).delete()
     return receipt
+
+
+def check_account(data: dict[str, Any], user: Any) -> None:
+    """Refuse to go on with what another account began.
+
+    After a new login in another tab the page gets a valid token for whoever is logged in now.
+    """
+    if data.get("account", str(user.pk)) != str(user.pk):
+        raise EditorFlatError(
+            "other_account",
+            _("You are logged in with another account than the one that began this."),
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+def may_choose(user: Any, image: Image) -> bool:
+    choosable = get_image_permission_policy().instances_user_has_permission_for(user, "choose")
+    return choosable.filter(pk=image.pk).exists()
 
 
 def photos_are_offered() -> bool:
@@ -139,6 +161,10 @@ def photo_texts() -> dict[str, str]:
         "forbidden": _("You are not allowed to upload images. An administrator can change this."),
         "forbidden_post": _("You are not allowed to do this in this blog. An administrator can change this."),
         "logged_out": _("You have been logged out. Log in again in another tab, then try again here."),
+        "other_account": _(
+            "Another account is logged in now. Log out in another tab, log in there with the account "
+            "you began with, then try again here. Your photos and your text are still here."
+        ),
         "log_in": _("Log in in a new tab"),
         "retry": _("Try again"),
         "publish": _("Publish"),
@@ -156,9 +182,20 @@ def photo_texts() -> dict[str, str]:
             "There was no answer from the server. Your photos and your text are still here. "
             "Try again; the post will not be created twice."
         ),
+        "lost": _("This photo had not been uploaded when the page was loaded again. Choose it again."),
+        "discard": _("Do you want to discard the text and the choice of photos?"),
+        "discard_unclear": _(
+            "The post may have been saved or published already. Look at the list of pages first. "
+            "Do you want to start over here?"
+        ),
         "gallery_add": _("Add several photos"),
         "gallery_done": _("%s photos added to the gallery"),
         "gallery_done_one": _("1 photo added to the gallery"),
+        "gallery_held": _("The photos will be added to the gallery together, in the right order."),
+        "gallery_without": _("Add without %s photos"),
+        "gallery_without_one": _("Add without 1 photo"),
+        "gallery_unsaved": _("%s photos are not in the gallery yet. Do you want to save without them?"),
+        "gallery_unsaved_one": _("1 photo is not in the gallery yet. Do you want to save without it?"),
     }
 
 
@@ -185,6 +222,7 @@ def post_photos(request: HttpRequest) -> HttpResponse:
         "title_max_length": PAGE_TEXT_MAX_LENGTH,
         "options": {
             **photo_script_options(),
+            "account": str(request.user.pk),
             "remove_url": reverse("cast-photos:remove"),
             "post_url": reverse("cast-photos:post"),
             "max_size": file_field.max_upload_size,
@@ -201,11 +239,13 @@ def photos_posted(request: HttpRequest, post_id: int) -> HttpResponse:
     permissions = post.permissions_for_user(request.user)
     if not permissions.can_edit():
         raise PermissionDenied
-    return render(
-        request,
-        "cast/photos/done.html",
-        {"post": post, "url": post.get_url(request), "can_publish": permissions.can_publish()},
-    )
+    context = {
+        "post": post,
+        "url": post.get_url(request),
+        "can_publish": permissions.can_publish(),
+        "not_published": "publish" in request.GET and not post.live,
+    }
+    return render(request, "cast/photos/done.html", context)
 
 
 def default_title() -> str:
@@ -214,6 +254,8 @@ def default_title() -> str:
 
 class KeySerializer(serializers.Serializer):
     key = serializers.UUIDField()
+    # Who began this. The page editor knows it only after the first photo.
+    account = serializers.CharField(required=False)
 
 
 class PhotoUploadView(EditorImageListCreateView):
@@ -225,6 +267,7 @@ class PhotoUploadView(EditorImageListCreateView):
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         serializer = KeySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        check_account(serializer.validated_data, request.user)
         self.key = serializer.validated_data["key"]
         receipts = UploadReceipt.objects.filter(user=request.user, key=self.key)
         if not receipts.exists():
@@ -233,8 +276,10 @@ class PhotoUploadView(EditorImageListCreateView):
             except AlreadyStored:
                 pass
         image = receipts.get().image
-        if image is None:
-            raise EditorFlatError("removed", "This photo was removed.", status_code=status.HTTP_409_CONFLICT)
+        # Since then somebody may have moved it to a collection that this person cannot see.
+        if image is None or not may_choose(request.user, image):
+            message = _("This photo is no longer in the library.")
+            raise EditorFlatError("removed", message, status_code=status.HTTP_409_CONFLICT)
         return self._created(image, request.user)
 
     def _get_collection(self, request: Request) -> Collection:
@@ -254,6 +299,7 @@ class PhotoUploadView(EditorImageListCreateView):
         data: dict[str, Any] = {"id": image.pk}
         if self.request.data.get("chooser"):
             data["chooser"] = AdminImageChooser().get_value_data(image)
+            data["account"] = str(user.pk)
         return Response(data, status=status.HTTP_201_CREATED)
 
 
@@ -280,13 +326,16 @@ class PhotoRemoveView(EditorAPIView):
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         serializer = KeySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        check_account(serializer.validated_data, request.user)
         key = serializer.validated_data["key"]
         image = None
         try:
             # The upload may still be on its way. With this receipt it stores nothing.
             claim(request.user, key)
         except AlreadyStored:
-            image = UploadReceipt.objects.get(user=request.user, key=key).image
+            receipt = UploadReceipt.objects.get(user=request.user, key=key)
+            if receipt.post_id is None:
+                image = receipt.image
         if (
             image is not None
             and get_image_permission_policy().user_has_permission_for_instance(request.user, "delete", image)
@@ -298,6 +347,7 @@ class PhotoRemoveView(EditorAPIView):
 
 
 class PhotoPostSerializer(KeySerializer):
+    account = serializers.CharField()
     parent = serializers.IntegerField()
     title = serializers.CharField(max_length=PAGE_TEXT_MAX_LENGTH, allow_blank=True)
     text = serializers.CharField(allow_blank=True)
@@ -306,7 +356,11 @@ class PhotoPostSerializer(KeySerializer):
 
 
 class PhotoPostView(PostEditorMixin, EditorAPIView):
-    """Make a post of uploaded photos like the editor API, and publish it if asked to."""
+    """Make a post of uploaded photos like the editor API, and publish it if asked to.
+
+    A key stands for the version that the person has confirmed. It creates one post and publishes it at most
+    once. The person may still publish what was saved as a draft first, as long as nobody has changed it.
+    """
 
     authentication_classes = (SessionAuthentication,)
     parser_classes = (EditorJSONParser,)
@@ -316,21 +370,39 @@ class PhotoPostView(PostEditorMixin, EditorAPIView):
         serializer = PhotoPostSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
+        check_account(data, request.user)
         with transaction.atomic(using=page_write_database()):
             try:
                 receipt = claim(request.user, data["key"])
             except AlreadyStored:
-                post = UploadReceipt.objects.get(user=request.user, key=data["key"]).post
-                if post is None:
-                    raise EditorFlatError("wrong_key", "This key belongs to a photo.", status_code=409) from None
+                receipt = UploadReceipt.objects.select_for_update().get(user=request.user, key=data["key"])
+                if receipt.post_id is None or receipt.image_id is not None:
+                    message = _("This post was deleted in the meantime.")
+                    raise EditorFlatError("removed", message, status_code=status.HTTP_409_CONFLICT) from None
+                if data["publish"]:
+                    # The post exists, whatever keeps it from being published now. The next page tells.
+                    with suppress(APIException):
+                        self._publish_draft(receipt, request)
             else:
-                post = receipt.post = self._create_post(data, request.user)
-                receipt.save(update_fields=["post"])
+                receipt.post = self._create_post(data, request.user)
+                receipt.draft = receipt.post.latest_revision
+                receipt.save(update_fields=["post", "draft"])
                 # From now on the photos belong to the post, and nobody may remove them with their keys.
-                UploadReceipt.objects.filter(user=request.user, image__in=data["photos"]).delete()
-            if data["publish"] and not post.live:
-                self._publish(post.pk, request)
-        return Response({"url": reverse("cast-photos:done", args=(post.pk,))}, status=status.HTTP_201_CREATED)
+                UploadReceipt.objects.filter(user=request.user, image__in=data["photos"]).update(post=receipt.post)
+                if data["publish"]:
+                    self._publish_draft(receipt, request)
+        url = reverse("cast-photos:done", args=(receipt.post_id,))
+        return Response({"url": f"{url}?publish" if data["publish"] else url}, status=status.HTTP_201_CREATED)
+
+    def _publish_draft(self, receipt: UploadReceipt, request: Request) -> None:
+        """Publish the version of the receipt, unless that has happened or the post is another one by now."""
+        # The lock stays until the end of the transaction, so nobody changes the post in between.
+        post = Post.objects.select_for_update().get(pk=receipt.post_id)
+        if receipt.draft_id is None or receipt.draft_id != post.latest_revision_id or post.first_published_at:
+            return
+        self._publish(post.pk, request)
+        receipt.draft = None
+        receipt.save(update_fields=["draft"])
 
     def _create_post(self, data: dict[str, Any], user: Any) -> Post:
         choosable = get_image_permission_policy().instances_user_has_permission_for(user, "choose")

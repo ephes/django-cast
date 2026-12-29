@@ -24,6 +24,10 @@
     {% else %}
       <noscript><p class="help-block help-warning">{% trans "This page needs JavaScript. You can also add the photos one by one in the page editor." %}</p></noscript>
       <form id="cast-photos" class="cast-photos" autocomplete="off">
+        <div class="cast-photos__restart" data-photos-restart hidden>
+          <p role="status" data-photos-restored hidden>{% trans "The page was loaded again. This is what you had here before." %}</p>
+          <button type="button" class="button button-secondary" data-photos-discard>{% trans "Start over" %}</button>
+        </div>
         {% if blogs|length == 1 %}
           <input type="hidden" data-photos-blog value="{{ blogs.0.id|stringformat:'d' }}" data-can-publish="{{ blogs.0.can_publish|yesno:'true,false' }}">
         {% else %}
@@ -96,7 +100,7 @@
           </div>
           <div class="cast-photos__wait" data-photos-wait hidden>
             <p role="status" data-photos-wait-text></p>
-            <button type="button" class="button button-secondary" data-photos-cancel>{% trans "Cancel" %}</button>
+            <button type="button" class="button button-secondary" data-photos-cancel>{% trans "Change something" %}</button>
           </div>
         </div>
       </form>

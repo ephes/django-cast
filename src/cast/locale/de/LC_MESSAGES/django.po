@@ -3761,8 +3761,20 @@ msgid "Your post is published"
 msgstr "Dein Beitrag ist veröffentlicht"
 
 #: templates/cast/photos/done.html
+msgid "Your post is not public"
+msgstr "Dein Beitrag ist nicht öffentlich"
+
+#: templates/cast/photos/done.html
 msgid "Your draft is saved"
 msgstr "Dein Entwurf ist gespeichert"
+
+#: templates/cast/photos/done.html
+msgid ""
+"It was changed, locked or taken offline in the meantime, so it was not "
+"published now. Look at the current version first."
+msgstr ""
+"Er wurde inzwischen geändert, gesperrt oder zurückgezogen und deshalb jetzt "
+"nicht veröffentlicht. Sieh dir zuerst die aktuelle Fassung an."
 
 #: templates/cast/photos/done.html
 msgid "Only people who may edit can see it. You can publish it in the editor."
@@ -3814,6 +3826,14 @@ msgstr ""
 "Seiteneditor hinzufügen."
 
 #: templates/cast/photos/post.html
+msgid "The page was loaded again. This is what you had here before."
+msgstr "Die Seite wurde neu geladen. Das hattest du vorher hier."
+
+#: templates/cast/photos/post.html
+msgid "Start over"
+msgstr "Neu anfangen"
+
+#: templates/cast/photos/post.html
 msgid "Blog"
 msgstr "Blog"
 
@@ -3848,10 +3868,9 @@ msgstr ""
 "Du kannst in diesem Blog Entwürfe speichern. Veröffentlichen muss sie jemand "
 "anderes."
 
-#: templates/cast/photos/post.html templates/cast/transcript/preview.html
-#: templates/cast/wagtail/confirm_regenerate_transcript.html
-msgid "Cancel"
-msgstr "Abbrechen"
+#: templates/cast/photos/post.html
+msgid "Change something"
+msgstr "Noch etwas ändern"
 
 #: templates/cast/plain/_filter_form.html
 msgid "Ordering"
@@ -4396,6 +4415,11 @@ msgstr "Text der Passage"
 #: templates/cast/transcript/preview.html
 msgid "Save text"
 msgstr "Text speichern"
+
+#: templates/cast/transcript/preview.html
+#: templates/cast/wagtail/confirm_regenerate_transcript.html
+msgid "Cancel"
+msgstr "Abbrechen"
 
 #: templates/cast/transcript/preview.html
 msgid "Change speaker"
@@ -5177,6 +5201,12 @@ msgid "A test mail was sent to %(email)s."
 msgstr "Eine Testmail wurde an %(email)s gesendet."
 
 #: views/photos.py
+msgid "You are logged in with another account than the one that began this."
+msgstr ""
+"Du bist mit einem anderen Konto angemeldet als dem, das hiermit angefangen "
+"hat."
+
+#: views/photos.py
 #, python-format
 msgid "%s photos chosen"
 msgstr "%s Fotos ausgewählt"
@@ -5273,6 +5303,16 @@ msgstr ""
 "versuche es dann hier noch einmal."
 
 #: views/photos.py
+msgid ""
+"Another account is logged in now. Log out in another tab, log in there with "
+"the account you began with, then try again here. Your photos and your text "
+"are still here."
+msgstr ""
+"Jetzt ist ein anderes Konto angemeldet. Melde es in einem anderen Tab ab und "
+"dort das Konto an, mit dem du angefangen hast. Versuche es dann hier noch "
+"einmal. Deine Fotos und dein Text sind noch da."
+
+#: views/photos.py
 msgid "Log in in a new tab"
 msgstr "In einem neuen Tab anmelden"
 
@@ -5331,6 +5371,25 @@ msgstr ""
 "Versuche es noch einmal. Der Beitrag wird nicht doppelt angelegt."
 
 #: views/photos.py
+msgid ""
+"This photo had not been uploaded when the page was loaded again. Choose it "
+"again."
+msgstr ""
+"Beim Neuladen der Seite noch nicht hochgeladen. Wähle es noch einmal aus."
+
+#: views/photos.py
+msgid "Do you want to discard the text and the choice of photos?"
+msgstr "Willst du den Text und die Auswahl der Fotos verwerfen?"
+
+#: views/photos.py
+msgid ""
+"The post may have been saved or published already. Look at the list of pages "
+"first. Do you want to start over here?"
+msgstr ""
+"Vielleicht ist der Beitrag schon gespeichert oder veröffentlicht. Sieh "
+"zuerst in der Liste der Seiten nach. Willst du hier neu anfangen?"
+
+#: views/photos.py
 msgid "Add several photos"
 msgstr "Mehrere Fotos hinzufügen"
 
@@ -5344,8 +5403,36 @@ msgid "1 photo added to the gallery"
 msgstr "1 Foto zur Galerie hinzugefügt"
 
 #: views/photos.py
+msgid "The photos will be added to the gallery together, in the right order."
+msgstr ""
+"Die Fotos kommen gemeinsam in die Galerie, in der richtigen Reihenfolge."
+
+#: views/photos.py
+#, python-format
+msgid "Add without %s photos"
+msgstr "Ohne %s Fotos hinzufügen"
+
+#: views/photos.py
+msgid "Add without 1 photo"
+msgstr "Ohne 1 Foto hinzufügen"
+
+#: views/photos.py
+#, python-format
+msgid "%s photos are not in the gallery yet. Do you want to save without them?"
+msgstr "%s Fotos sind noch nicht in der Galerie. Willst du ohne sie speichern?"
+
+#: views/photos.py
+msgid "1 photo is not in the gallery yet. Do you want to save without it?"
+msgstr ""
+"1 Foto ist noch nicht in der Galerie. Willst du ohne das Foto speichern?"
+
+#: views/photos.py
 msgid "This photo is no longer in the library."
 msgstr "Dieses Foto ist nicht mehr in der Bibliothek."
+
+#: views/photos.py
+msgid "This post was deleted in the meantime."
+msgstr "Dieser Beitrag wurde inzwischen gelöscht."
 
 #: views/transcript.py
 msgid "New transcript"

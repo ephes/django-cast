@@ -6,11 +6,14 @@
   <link rel="stylesheet" href="{% versioned_static 'cast/css/photos.css' %}">
 {% endblock %}
 {% block content %}
-  {% if post.live %}{% trans "Your post is published" as title %}{% else %}{% trans "Your draft is saved" as title %}{% endif %}
-  {% include "wagtailadmin/shared/header.html" with title=title icon="success" %}
+  {% if post.live %}{% trans "Your post is published" as title %}{% elif not_published %}{% trans "Your post is not public" as title %}{% else %}{% trans "Your draft is saved" as title %}{% endif %}
+  {% if not_published %}{% include "wagtailadmin/shared/header.html" with title=title icon="warning" %}{% else %}{% include "wagtailadmin/shared/header.html" with title=title icon="success" %}{% endif %}
   <div class="nice-padding">
     <div class="cast-photos cast-photos--done">
       <p class="cast-photos__title">{{ post.get_admin_display_title }}</p>
+      {% if not_published and can_publish %}
+        <p>{% trans "It was changed, locked or taken offline in the meantime, so it was not published now. Look at the current version first." %}</p>
+      {% endif %}
       {% if not post.live %}
         <p>{% if can_publish %}{% trans "Only people who may edit can see it. You can publish it in the editor." %}{% else %}{% trans "Only people who may edit can see it. Somebody else has to publish it." %}{% endif %}</p>
       {% endif %}

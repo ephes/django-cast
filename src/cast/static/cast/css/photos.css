@@ -20,7 +20,8 @@
 .cast-photos__pick,
 .cast-photos__summary,
 .cast-photos__list,
-.cast-photos__problems {
+.cast-photos__problems,
+.cast-photos__restart {
     margin: 0 0 1.25rem;
 }
 
@@ -98,6 +99,13 @@
 .cast-photos--locked :is(.cast-photos__picker, .cast-photos__remove) {
     opacity: 0.4;
     cursor: default;
+}
+
+.cast-photos--locked .cast-photos__field :is(input, textarea, select) {
+    border-style: dashed;
+    background-color: var(--w-color-surface-field-inactive);
+    color: var(--w-color-text-meta);
+    opacity: 1;
 }
 
 .cast-photos progress {
@@ -322,10 +330,12 @@
 }
 
 .cast-photos__problems .button,
+.cast-photos__restart .button,
 .cast-photos__wait .button {
     flex: none;
 }
 
+.cast-photos__restart,
 .cast-photos__wait {
     display: flex;
     align-items: center;
@@ -347,6 +357,14 @@
 
 .cast-gallery-upload {
     margin-top: 1rem;
+}
+
+.cast-photos--done p + p {
+    margin-top: 0.75rem;
+}
+
+.cast-gallery-upload .button {
+    margin: 0 0.5rem 0.5rem 0;
 }
 
 .cast-gallery-upload p {

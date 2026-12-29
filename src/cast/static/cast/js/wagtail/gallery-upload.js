@@ -4,6 +4,22 @@
 
     var blocks = window.wagtailStreamField.blocks;
 
+    var galleries = [];
+
+    /* Saving leaves the page, and with it the photos that are still on their way. This has to come before the click
+       reaches Wagtail, which then turns the button off for a while. Its autosave stays on the page and goes on. */
+    window.addEventListener('click', event => {
+        var save = event.target.closest('button, input');
+        if (!save || save.type !== 'submit' || !save.form) return;
+        var waiting = galleries.filter(gallery => save.form.contains(gallery.box) && gallery.unsaved());
+        if (!waiting.length) return;
+        var count = waiting.reduce((sum, gallery) => sum + gallery.unsaved(), 0);
+        if (window.confirm(window.castPhotos.counted(waiting[0].texts, 'gallery_unsaved', count))) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        waiting[0].box.scrollIntoView({block: 'center'});
+    }, true);
+
     function isEmpty(child) {
         var value = child.getState().value;
         return !value.image && !value.caption;
@@ -23,7 +39,9 @@
         problems.className = 'cast-photos__problems';
         var retry = document.createElement('button');
         Object.assign(retry, {type: 'button', className: 'button button-secondary', textContent: texts.retry, hidden: true});
-        box.append(input, button, status, problems, retry);
+        var without = document.createElement('button');
+        Object.assign(without, {type: 'button', className: 'button button-secondary', hidden: true});
+        box.append(input, button, status, problems, retry, without);
         gallery.container[0].append(box);
 
         var added = 0;
@@ -49,10 +67,17 @@
         function show() {
             var pending = uploader.pending.length;
             var ready = uploader.having('done');
-            // Insert them together, so that they are in the order in which they were taken.
-            if (!pending && ready.length) insert(ready);
+            var missing = uploader.having('failed').length;
+            // Insert them together, so that they are in the order in which they were taken. A photo that may still
+            // come holds the others back until the person decides to do without it.
+            if (!uploader.busy && !missing && ready.length) {
+                insert(ready);
+                ready = [];
+            }
             if (pending) {
                 status.textContent = window.castPhotos.counted(texts, 'uploading', pending);
+            } else if (ready.length) {
+                status.textContent = texts.gallery_held;
             } else {
                 status.textContent = added ? window.castPhotos.counted(texts, 'gallery_done', added) : '';
             }
@@ -62,11 +87,25 @@
                 line.textContent = item.file.name + ': ' + item.error;
                 return line;
             }));
-            retry.hidden = !uploader.having('failed').length;
+            retry.hidden = !missing;
+            without.hidden = pending > 0 || !missing || !ready.length;
+            without.textContent = window.castPhotos.counted(texts, 'gallery_without', missing);
         }
+
+        /* Photos that the person has chosen here and that saving the page would leave out. */
+        function unsaved() {
+            return box.closest('[aria-hidden="true"]') ? 0  // the block was deleted
+                : uploader.reading + uploader.pending.length + uploader.having('done', 'failed').length;
+        }
+        galleries.push({box: box, texts: texts, unsaved: unsaved});
 
         button.addEventListener('click', () => input.click());
         retry.addEventListener('click', () => uploader.retry());
+        without.addEventListener('click', () => {
+            uploader.items = uploader.items.filter(item => item.state !== 'failed');
+            show();
+            button.focus();
+        });
         input.addEventListener('change', () => {
             var files = Array.from(input.files);
             input.value = '';

@@ -42,11 +42,28 @@ function edit(name: string, value: string) {
   part(name).dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+const tiles = () => Array.from(document.querySelectorAll<HTMLElement>(".cast-photos__tile"));
+const removeFirst = () => tiles()[0].querySelector("button")!.click();
+const LOST = () => Promise.reject(new TypeError("offline"));
+
 describe("the page that posts photos", () => {
   let listeners: [string, EventListener][] = [];
+  /* Without an argument this is the same page, loaded again in the same tab. */
+  function open(account = "7") {
+    listeners.forEach(([name, listener]) => window.removeEventListener(name, listener));
+    listeners = [];
+    const options = {
+      texts, account, upload_url: "/upload/", page_url: "/page/", post_url: "/post/", remove_url: "/remove/",
+    };
+    document.body.innerHTML = template + '<script type="application/json" id="cast-photos-options"></script>';
+    document.getElementById("cast-photos-options")!.textContent = JSON.stringify(options);
+    scripts.forEach((script) => new Function(script)());
+  }
+  const leave = () => window.dispatchEvent(new Event("pagehide"));
   beforeEach(() => {
     addArrayBuffer();
     FakeRequest.all = [];
+    sessionStorage.clear();
     send.mockReset().mockReturnValue(new Promise(() => {}));
     vi.stubGlobal("XMLHttpRequest", FakeRequest);
     vi.stubGlobal("fetch", send);
@@ -56,16 +73,14 @@ describe("the page that posts photos", () => {
       listeners.push([name, listener]);
       add(name, listener);
     }) as typeof window.addEventListener);
-    const options = { texts, upload_url: "/upload/", page_url: "/page/", post_url: "/post/", remove_url: "/remove/" };
-    document.body.innerHTML = template + '<script type="application/json" id="cast-photos-options"></script>';
-    document.getElementById("cast-photos-options")!.textContent = JSON.stringify(options);
-    scripts.forEach((script) => new Function(script)());
+    open();
   });
   afterEach(() => {
     listeners.forEach(([name, listener]) => window.removeEventListener(name, listener));
     listeners = [];
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("publishes as soon as the last photo has arrived", async () => {
@@ -88,12 +103,66 @@ describe("the page that posts photos", () => {
     expect(bodies()).toEqual([expect.objectContaining({ photos: [1], publish: false })]);
   });
 
-  it("shows the buttons again when all photos were taken out in the meantime", async () => {
+  it("shows what was confirmed until the last photo has arrived, and lets nobody change it", async () => {
+    await choose("a.jpg", "b.jpg");
+    edit("text", "Confirmed");
+    part("publish").click();
+    expect([part("title"), part("text")].map((field) => field.readOnly)).toEqual([true, true]);
+    expect([part("input").disabled, part("blog").disabled, part("wait").hidden]).toEqual([true, true, false]);
+    removeFirst();
+    await choose("c.jpg");
+    document.getElementById("cast-photos")!.dispatchEvent(
+      Object.assign(new Event("drop"), { dataTransfer: { files: [new File(["d"], "d.jpg")] } }),
+    );
+    await upload();
+    expect(tiles()).toHaveLength(2);
+    expect(bodies()).toEqual([expect.objectContaining({ text: "Confirmed", photos: [1, 2] })]);
+  });
+
+  it("stays open for changes on request, and the photos go on", async () => {
     await choose("a.jpg");
     part("publish").click();
-    document.querySelector<HTMLButtonElement>(".cast-photos__tile button")!.click();
-    expect(part("notice").textContent).toBe("choose_first");
-    expect([part("publish").hidden, part("wait").hidden]).toEqual([false, true]);
+    part("cancel").click();
+    expect([part("text").readOnly, part("input").disabled, part("publish").hidden]).toEqual([false, false, false]);
+    edit("text", "Better");
+    await upload();
+    expect(tiles()[0].dataset.state).toBe("done");
+    expect(send).not.toHaveBeenCalled();
+    part("draft").click();
+    expect(bodies()).toEqual([expect.objectContaining({ text: "Better", publish: false })]);
+  });
+
+  it("does not publish words that somebody got into the text after all", async () => {
+    await choose("a.jpg");
+    edit("text", "Confirmed");
+    part("publish").click();
+    part("text").dispatchEvent(new Event("input", { bubbles: true }));  // the end of a word, nothing new
+    expect(part("wait").hidden).toBe(false);
+    edit("text", "Confirmed. And half a sen");
+    expect([part("wait").hidden, part("publish").hidden]).toEqual([true, false]);
+    await upload();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("does not add photos to a post that was confirmed without them", async () => {
+    await choose("a.jpg", "b.jpg");
+    running()[0].answer(400, { errors: { file: [{ message: "Broken." }] } });
+    await settled();
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    await upload();
+    await choose("c.jpg");
+    await upload(0);
+    send.mockImplementationOnce(LOST);
+    part("publish").click();
+    await settled();
+    expect([part("notice").textContent, part("retry").hidden]).toEqual(["unclear", true]);
+    const requests = FakeRequest.all.length;
+    window.dispatchEvent(new Event("online"));
+    await settled();
+    expect(FakeRequest.all).toHaveLength(requests);
+    expect(bodies()).toHaveLength(2);
+    expect(bodies()[1]).toEqual(bodies()[0]);
+    expect(bodies()[0].photos).toHaveLength(1);
   });
 
   it("goes on with photos and post when the network is back", async () => {
@@ -114,6 +183,7 @@ describe("the page that posts photos", () => {
     await choose("a.jpg");
     part("publish").click();
     await upload(0);
+    expect(part("text").readOnly).toBe(false);
     edit("text", "Half a sen");
     window.dispatchEvent(new Event("online"));
     await upload();
@@ -139,8 +209,195 @@ describe("the page that posts photos", () => {
     await settled();
     expect(part("notice").textContent).toBe("Too long.");
     expect(part("title").readOnly || part("input").disabled).toBe(false);
-    const posts = send.mock.calls.filter(([, options]) => options.body).map(([, options]) => JSON.parse(options.body));
-    expect(new Set(posts.map((body) => body.key)).size).toBe(1);
+    const keys = () => send.mock.calls.filter(([url]) => url === "/post/").map(([, { body }]) => JSON.parse(body).key);
+    expect(keys()).toHaveLength(3);
+    expect(new Set(keys()).size).toBe(1);
+    // What is confirmed now is something new.
+    part("publish").click();
+    expect(new Set(keys()).size).toBe(2);
+  });
+
+  it("may still publish what was saved as a draft without an answer", async () => {
+    await choose("a.jpg");
+    await upload();
+    send.mockImplementationOnce(LOST);
+    part("draft").click();
+    await settled();
+    part("publish").click();
+    const [draft, published] = bodies();
+    expect(published).toEqual({ ...draft, publish: true });
+  });
+
+  it("offers to try again when the server does not answer at all", async () => {
+    await choose("a.jpg");
+    await upload();
+    vi.useFakeTimers();
+    send.mockImplementation((_url, { signal }) => new Promise((_, refuse) => {
+      signal.addEventListener("abort", () => refuse(signal.reason));
+    }));
+    part("publish").click();
+    await vi.advanceTimersByTimeAsync(59000);
+    expect([part("publish").hidden, part("wait-text").textContent]).toEqual([true, "sending"]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect([part("publish").hidden, part("notice").textContent]).toEqual([false, "unclear"]);
+    part("publish").click();
+    expect(bodies()[1]).toEqual(bodies()[0]);
+  });
+
+  it("stops when somebody else has logged in, and keeps what was written", async () => {
+    await choose("a.jpg");
+    await upload();
+    edit("text", "A day out");
+    send.mockResolvedValue(answer(409, { code: "other_account", detail: "Another account." }));
+    part("publish").click();
+    await settled();
+    expect(bodies()[0].account).toBe("7");
+    expect([part("notice").textContent, part("text").value, tiles().length]).toEqual(["other_account", "A day out", 1]);
+    // After the first account has logged in again
+    send.mockImplementationOnce(LOST);
+    part("publish").click();
+    await settled();
+    part("publish").click();
+    await settled();
+    expect([part("notice").textContent, part("text").readOnly]).toEqual(["other_account", true]);
+    expect(bodies()[2]).toEqual(bodies()[1]);
+  });
+
+  it("says so when a photo was not removed because somebody else has logged in", async () => {
+    await choose("a.jpg");
+    await upload();
+    send.mockResolvedValue(answer(409, { code: "other_account" }));
+    removeFirst();
+    await settled();
+    expect(part("notice").textContent).toBe("other_account");
+  });
+
+  describe("loaded again", () => {
+    it("starts empty the first time and after a post", async () => {
+      expect(part("restart").hidden).toBe(true);
+      vi.spyOn(console, "error").mockImplementation(() => {});  // jsdom goes nowhere
+      await choose("a.jpg");
+      await upload();
+      send.mockResolvedValue(answer(201, { url: "/done/" }));
+      part("publish").click();
+      await settled();
+      leave();
+      open();
+      expect([part("restart").hidden, tiles().length]).toEqual([true, 0]);
+    });
+
+    it("has the text and the photos in their order, and asks for those that did not arrive", async () => {
+      await choose("a.jpg", "b.jpg", "c.jpg");
+      edit("title", "Today");
+      edit("text", "A day out");
+      const [first, second] = running();
+      second.answer(201, { id: 22 });
+      await settled();
+      part("publish").click();
+      leave();
+      open();
+      expect([part("title").value, part("text").value, part("restart").hidden]).toEqual(["Today", "A day out", false]);
+      expect(tiles().map((tile) => tile.dataset.state)).toEqual(["failed", "done", "failed"]);
+      expect(part("reasons").textContent).toBe("a.jpg, c.jpg lost");
+      expect(part("retry").hidden).toBe(true);
+      await settled();
+      expect(bodies()).toEqual([]);  // Nothing goes on by itself.
+
+      FakeRequest.all = [];
+      await choose("a.jpg", "b.jpg", "c.jpg");
+      expect(tiles().map((tile) => tile.querySelector(".cast-photos__name")!.textContent)).toEqual(
+        ["a.jpg", "b.jpg", "c.jpg"],
+      );
+      expect(FakeRequest.all).toHaveLength(2);
+      expect(running()[0].body.get("key")).toBe(first.body.get("key"));  // The server may have it.
+      await upload();
+      part("publish").click();
+      expect(bodies()[0].photos).toEqual([1, 22, 2]);
+    });
+
+    it("repeats exactly what was sent, and nothing else", async () => {
+      await choose("a.jpg", "b.jpg");
+      await upload();
+      edit("text", "Confirmed");
+      part("publish").click();
+      leave();
+      open();
+      expect([part("notice").textContent, part("text").readOnly, part("input").disabled]).toEqual(["unclear", true, true]);
+      part("publish").click();
+      expect(bodies()[1]).toEqual(bodies()[0]);
+    });
+
+    it("shows nothing to another account, and keeps it for the first", async () => {
+      edit("text", "A day out");
+      leave();
+      open("8");
+      expect([part("text").value, part("restart").hidden]).toEqual(["", true]);
+      leave();
+      open("7");
+      expect(part("text").value).toBe("A day out");
+    });
+
+    it("can start over", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      edit("text", "A day out");
+      leave();
+      open();
+      const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+      part("discard").click();
+      leave();
+      open();
+      expect(part("text").value).toBe("A day out");
+      part("discard").click();
+      leave();
+      open();
+      expect(part("text").value).toBe("");
+      expect(confirm).toHaveBeenCalledWith("discard");
+    });
+
+    it("says before starting over that the post may exist", async () => {
+      await choose("a.jpg");
+      await upload();
+      send.mockImplementationOnce(LOST);
+      part("publish").click();
+      expect(part("restart").hidden).toBe(true);
+      await settled();
+      // The way out of an order that fails again and again. The page was not loaded again, so it does not say so.
+      expect([part("restart").hidden, part("restored").hidden]).toEqual([false, true]);
+      leave();
+      open();
+      expect([part("restart").hidden, part("restored").hidden]).toEqual([false, false]);
+      const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      part("discard").click();
+      expect(confirm).toHaveBeenCalledWith("discard_unclear");
+      part("publish").click();
+      expect(part("restart").hidden).toBe(true);
+    });
+
+    it("asks for a photo that is no longer in the library, because the file is gone, too", async () => {
+      await choose("a.jpg", "b.jpg");
+      await upload();
+      const key = FakeRequest.all[0].body.get("key");
+      leave();
+      open();
+      send.mockResolvedValue(answer(400, { errors: { "photos.0": [{ message: "Gone." }] } }));
+      part("publish").click();
+      await settled();
+      expect([part("reasons").textContent, part("retry").hidden]).toEqual(["a.jpg Gone.", true]);
+      FakeRequest.all = [];
+      await choose("a.jpg");
+      expect(FakeRequest.all).toHaveLength(1);
+      expect(FakeRequest.all[0].body.get("key")).not.toBe(key);
+    });
+
+    it("does without the pictures if the browser has no room for them, and without all if it has none", () => {
+      const set = vi.spyOn(Object.getPrototypeOf(sessionStorage), "setItem").mockImplementation(() => { throw new Error("full"); });
+      edit("text", "A day out");
+      leave();
+      expect(set).toHaveBeenCalledTimes(2);
+      vi.spyOn(Object.getPrototypeOf(sessionStorage), "getItem").mockImplementation(() => { throw new Error("forbidden"); });
+      open();
+      expect(part("restart").hidden).toBe(true);
+    });
   });
 
   it("uploads a photo again that somebody deleted from the library", async () => {
@@ -161,7 +418,7 @@ describe("the page that posts photos", () => {
     await upload();
     document.querySelector<HTMLButtonElement>(".cast-photos__tile button")!.click();
     expect(send.mock.calls[0][0]).toBe("/remove/");
-    expect(bodies()[0]).toEqual({ key: FakeRequest.all[0].body.get("key") });
+    expect(bodies()[0]).toEqual({ account: "7", key: FakeRequest.all[0].body.get("key") });
     expect(document.querySelectorAll(".cast-photos__tile")).toHaveLength(1);
   });
 });

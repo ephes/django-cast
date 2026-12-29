@@ -45,10 +45,21 @@ adds it to the home screen, with *Share > Add to Home Screen* on an iPhone.
 - The photos start to upload as soon as they are chosen, while the person is still writing. Publishing
   does not have to wait: the post appears once the last photo has arrived. The browser has to stay open
   until then.
-- They are sorted by the time they were taken. A single photo becomes an image, several become a gallery.
+- What appears is what the page showed when the person tapped *Publish*. Until the post is there, text, blog and
+  photos cannot be changed. *Change something* takes the order back, and the photos go on uploading.
+- They are sorted by the time they were taken. Photos from different time zones are in the right order if the
+  camera has stored the offset from UTC, as phones do. A single photo becomes an image, several become a gallery.
 - After an interruption only the photos that are missing are sent again. Nothing is stored twice, not
-  even if the answer of the server got lost: every photo and every post has a key, which
-  ``UploadReceipt`` remembers for a week.
+  even if the answer of the server got lost: every photo and every order has a key. ``UploadReceipt``
+  remembers the one of a photo for a week, and the one of an order for good.
+- An order is carried out once at most. If the answer got lost and somebody has changed, locked, unpublished or deleted
+  the post since, trying again does not publish it. The page then leads to the current version.
+- After a minute without an answer the page offers to try again. If the phone loads the page again, text, order and
+  uploaded photos are still there, as long as the tab is open, and photos that had not arrived are named. The
+  browser keeps this for the account that began, in ``sessionStorage``, until the post is saved or the person
+  starts over.
+- What one account began, another one cannot continue. If somebody else has logged in in another tab, the page
+  keeps text and photos and says what to do.
 - A post without a title is called after the day. The title may be the same every time, because the page
   finds an address that is free.
 - A photo that is taken out again is deleted from the library if the person may delete it. The photos of
@@ -61,7 +72,8 @@ add and to choose images in a collection, under *Settings > Groups*. The menu it
 who may do both. The photos go through the checks of all uploads, and lose the place they were taken at.
 
 In the page editor every gallery has the button *Add several photos*. It adds the photos below the ones
-that are there.
+that are there, all together once the last one has arrived, so that they are in the right order. If one fails, the others
+wait until it has been tried again or the person goes on without it. Whoever saves the page before that is asked first.
 
 If :ref:`CAST_RENDITION_TASK_BACKEND <cast_rendition_task_backend>` names a worker, it makes the smaller
 versions of each photo while the others are still uploading. Without a worker the upload of each photo
