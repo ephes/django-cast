@@ -363,6 +363,9 @@ Fixes
 - An audio that was used in a post or episode after the confirmation to delete it was opened
   is no longer deleted; the page shows the current list and asks again. The list also names
   episodes and posts with a scheduled version that uses the audio, if there is a newer draft.
+- If the media storage does not answer for a moment, the audio player reports an error and
+  loads the transcript when the reader opens it again. Before, it kept an empty transcript
+  until the page was loaded again.
 - The WebVTT file of a transcript from Voxhelm names the speakers, as the other two files
   already did. This applies to transcripts generated from now on.
 - The status of a transcript in the Wagtail admin goes on updating when you come back to the

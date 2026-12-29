@@ -56,10 +56,12 @@ from ..models import (
 from ..player import build_player_payload
 from ..podlove import build_podlove_player_config
 from ..search_suggestions import get_search_suggestions
+from ..storage_errors import is_transient_storage_error
 from ..transcripts.visibility import (
     editor_speaker_preview_episode,
 )
 from ..views.theme import set_template_base_dir
+from ..views.transcript_public import STORAGE_UNAVAILABLE_RETRY_AFTER
 from .editor.scopes import HasEditorScope
 from .pagination import StandardResultsSetPagination
 from .private import PrivateAPIView
@@ -222,7 +224,18 @@ class AudioPlayerTranscriptView(generics.RetrieveAPIView):
             # Do not leak unsanitized data for a missing/mismatched context.
             raise Http404("No transcript available for this audio in the given context.")
         speaker_post = editor_speaker_preview_episode(post, request.user) or post
-        payload = build_player_payload(audio, post=speaker_post, request=request, inline_transcript=False)
+        try:
+            payload = build_player_payload(audio, post=speaker_post, request=request, inline_transcript=False)
+        except Exception as exc:
+            if not is_transient_storage_error(exc):
+                raise
+            # The player keeps the cues of a successful answer, but asks again after an error.
+            logger.warning("Transcript storage unavailable for %s: %r", request.path, exc)
+            return Response(
+                {"detail": "Transcript storage temporarily unavailable"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                headers={"Cache-Control": "no-store", "Retry-After": str(STORAGE_UNAVAILABLE_RETRY_AFTER)},
+            )
         cues = payload["transcript"]["cues"]
 
         # A strong ETag over the *sanitized* cues stays correct across transcript

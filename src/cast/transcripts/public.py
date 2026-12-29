@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 from django.db.models.fields.files import FieldFile
 
+from ..storage_errors import is_storage_failure
 from . import dote, parsing, podlove, webvtt
 from .visibility import (
     apply_public_speaker_mapping_to_dote_data,
@@ -82,7 +83,8 @@ def public_podlove_data_for_audio(audio: Audio, *, episode: Any | None = None) -
     """Return the public Podlove data a player shows for ``audio``.
 
     Players work without a transcript, so a missing or unusable one is an
-    empty dict rather than an error.
+    empty dict rather than an error. A storage that fails is an error: the
+    transcript is there, and the next request may get it.
     """
     if not hasattr(audio, "transcript"):
         return {}
@@ -91,6 +93,10 @@ def public_podlove_data_for_audio(audio: Audio, *, episode: Any | None = None) -
         return {}
     try:
         data = read_json_object(transcript.podlove)
-    except (OSError, ValueError, parsing.TranscriptArtifactError):
+    except OSError as exc:
+        if is_storage_failure(exc):
+            raise
+        return {}
+    except (ValueError, parsing.TranscriptArtifactError):
         return {}
     return public_podlove_data(data, transcript, episode=episode)

@@ -11,6 +11,7 @@ from cast.filters import date_facet_slug
 from cast.media_derivation import save_audio_with_derivations, save_video_with_derivations
 
 from ..models import Audio, Blog, Video
+from ..storage_errors import is_transient_storage_error
 from ..transcripts.podlove import podlove_contributors_from_data
 from ..transcripts.public import public_podlove_data_for_audio
 
@@ -115,9 +116,16 @@ class AudioPodloveSerializer(serializers.HyperlinkedModelSerializer):
         """Return the public Podlove transcript JSON for ``instance``.
 
         Returns an empty dict when there is no transcript, no Podlove file, the
-        file is missing from storage, or its content is not a JSON object.
+        file cannot be read from storage, or its content is not a JSON object.
         """
-        return public_podlove_data_for_audio(instance, episode=episode)
+        try:
+            return public_podlove_data_for_audio(instance, episode=episode)
+        except Exception as exc:
+            # The errors of S3 are no OSError.
+            if not isinstance(exc, OSError) and not is_transient_storage_error(exc):
+                raise
+            # Without the rest of this response the player could not even play the audio.
+            return {}
 
     def _podlove_data_for(self, instance: Audio) -> dict[str, Any]:
         """Return the Podlove JSON, reusing the per-response load when available."""

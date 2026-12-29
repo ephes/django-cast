@@ -8,7 +8,7 @@ import pytest
 from django.urls import reverse
 from wagtail.models import PageViewRestriction
 
-from cast import appsettings
+from cast import appsettings, storage_errors
 from cast.checks import check_cast_audio_player_settings, check_cast_setting_types
 from cast.devdata import create_transcript
 from cast.models.audio import Audio, ChapterMark
@@ -419,6 +419,10 @@ class TestBuildPlayerPayload:
         assert payload["transcript"] == {"cues": [{"start": 0.0, "end": 1.0, "speaker": "", "text": "hi"}]}
 
 
+class S3Outage(Exception):
+    """Like the errors of botocore, which are no OSError."""
+
+
 @pytest.mark.django_db
 class TestFallbackEndpoint:
     def _url(self, audio):
@@ -531,6 +535,36 @@ class TestFallbackEndpoint:
         assert response["ETag"] == first["ETag"]
         assert response["Cache-Control"] == first["Cache-Control"]
         assert response.content == (b"" if status == 304 else first.content)
+
+    @pytest.mark.parametrize("error", [TimeoutError("timed out"), S3Outage("unreachable")])
+    def test_storage_outage_is_no_empty_transcript(self, client, audio, episode, mocker, error):
+        # the player keeps an answer, but asks again after an error
+        transcript = create_transcript(audio=audio, podlove={"transcripts": [{"start_ms": 0, "text": "hi"}]})
+        mocker.patch.object(transcript.podlove.storage, "open", side_effect=error)
+        mocker.patch.object(storage_errors, "TRANSIENT_STORAGE_ERRORS", (TimeoutError, S3Outage))
+        response = client.get(self._url(audio), {"post_id": episode.pk})
+        assert response.status_code == 503
+        assert response["Cache-Control"] == "no-store"
+        assert response["Retry-After"] == "30"
+
+        # the configuration of the Podlove player still lets it play the audio
+        podlove = reverse("cast:api:audio_podlove_detail", kwargs={"pk": audio.pk, "post_id": episode.pk})
+        response = client.get(podlove)
+        assert (response.status_code, response.json()["transcripts"]) == (200, [])
+
+    def test_missing_file_is_an_empty_transcript(self, client, audio, episode):
+        transcript = create_transcript(audio=audio, podlove={"transcripts": [{"start_ms": 0, "text": "hi"}]})
+        transcript.podlove.storage.delete(transcript.podlove.name)
+        response = client.get(self._url(audio), {"post_id": episode.pk})
+        assert (response.status_code, response.json()) == (200, {"cues": []})
+
+    def test_other_errors_are_no_outage(self, client, audio, episode, mocker):
+        mocker.patch("cast.api.views.build_player_payload", side_effect=ValueError)
+        with pytest.raises(ValueError):
+            client.get(self._url(audio), {"post_id": episode.pk})
+        mocker.patch("cast.api.serializers.public_podlove_data_for_audio", side_effect=KeyError)
+        with pytest.raises(KeyError):
+            client.get(reverse("cast:api:audio_podlove_detail", kwargs={"pk": audio.pk, "post_id": episode.pk}))
 
     def test_revalidation_checks_current_transcript_access(self, client, audio, episode):
         create_transcript(audio=audio, podlove={"transcripts": [{"start_ms": 0, "end_ms": 1000, "text": "hi"}]})
