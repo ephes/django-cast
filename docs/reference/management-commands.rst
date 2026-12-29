@@ -268,6 +268,32 @@ counts of speaker labels and transcript ids, but no names:
 A transcript with a missing or unreadable file is left alone and reported as
 failed, and the command exits with an error after the others are done.
 
+.. _add_missing_transcript_formats_command:
+
+add_missing_transcript_formats
+------------------------------
+
+Make the missing WebVTT and DOTe files of stored transcripts from their Podlove
+file. A transcript with a Podlove file only is shown by the player and on its page,
+but feeds cannot offer it to podcast apps.
+
+.. code-block:: bash
+
+    python manage.py add_missing_transcript_formats --dry-run
+    python manage.py add_missing_transcript_formats
+
+The new files have the same passages, times and speakers. Existing files are left
+alone, approved speakers stay approved, and running the command again is safe.
+Passages without text are left out; fill them in first, because the editor cannot
+change a passage that some of the files do not have. Repeated spaces and angle
+brackets in a speaker name become one space, so such a name may need approval again.
+Transcripts without a Podlove file are skipped. Feeds show the new addresses when
+their cache entry has expired, after five minutes at the latest.
+
+The output names the transcript ids and the added formats. A transcript whose
+Podlove file is missing, unreadable or without text is reported as failed, and the
+command exits with an error after the others are done.
+
 apply_transcript_glossary
 -------------------------
 

@@ -319,6 +319,10 @@ feed:
   ``endTime`` must be ``HH:MM:SS,mmm`` (``.`` also works before the fraction,
   which has one to three digits); uploads with other timestamps are rejected.
 
+Feeds and pages link only the files that exist. For transcripts with a `podlove` file
+only, ``manage.py add_missing_transcript_formats`` makes the other two
+(:ref:`add_missing_transcript_formats_command`).
+
 New uploads must keep a data extension: ``.json`` for the Podlove and DOTe
 fields and ``.vtt`` for WebVTT (case-insensitive). Other names, such as
 ``.html`` or ``.svg``, are rejected even when the content is valid, because the
@@ -338,8 +342,8 @@ Transcripts From Other Hosts
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Feeds link to transcripts as WebVTT, SubRip (SRT) or PodcastIndex JSON. For an
-import, ``cast.transcripts.interchange`` reads any of them and writes all three
-files with the same passages::
+import, ``cast.transcripts.interchange`` reads any of them, and Podlove JSON, and
+writes all three files with the same passages::
 
     from uuid import uuid4
 

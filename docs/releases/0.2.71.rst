@@ -193,6 +193,10 @@ Features
   (WebVTT, SubRip or PodcastIndex JSON) into the Podlove, WebVTT and DOTe files of
   a ``Transcript`` (:ref:`foreign_transcripts`).
 
+- New command ``add_missing_transcript_formats``: transcripts that only have the Podlove
+  file for the player get the WebVTT and DOTe files that feeds offer to podcast apps
+  (:ref:`add_missing_transcript_formats_command`). ``--dry-run`` lists them.
+
 - Podcast feeds offer transparent artwork to apps that show it on their own
   light or dark background. If the uploaded iTunes artwork is a square WebP, PNG
   or AVIF (at most 3000 pixels per side and 5 MiB) with transparent areas, RSS

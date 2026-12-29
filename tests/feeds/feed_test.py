@@ -829,7 +829,13 @@ class TestGeneratedFeeds:
     @pytest.mark.parametrize(
         ("files", "types"),
         [
+            (
+                {"podlove": {"transcripts": []}, "vtt": "WEBVTT\n\n", "dote": {"lines": []}},
+                ["text/vtt", "application/json"],
+            ),
             ({"vtt": "WEBVTT\n\n", "dote": {"lines": []}}, ["text/vtt", "application/json"]),
+            ({"podlove": {"transcripts": []}, "vtt": "WEBVTT\n\n"}, ["text/vtt"]),
+            ({"podlove": {"transcripts": []}, "dote": {"lines": []}}, ["application/json"]),
             ({"vtt": "WEBVTT\n\n"}, ["text/vtt"]),
             ({"dote": {"lines": []}}, ["application/json"]),
             ({"podlove": {"transcripts": []}}, []),

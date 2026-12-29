@@ -1,4 +1,4 @@
-"""Read the transcript file of another host and write the three files that ``Transcript`` stores.
+"""Read a transcript file, usually of another host, and write the three files that ``Transcript`` stores.
 
 The files come from strangers, so no pattern here backtracks and there are limits. Only
 times, speaker names and plain text get into the written files, no markup of cues.
@@ -44,7 +44,7 @@ class Passage(NamedTuple):
 
 
 def read_transcript(content: bytes) -> list[Passage]:
-    """Read WebVTT, SubRip (SRT) or PodcastIndex JSON, whatever the content is.
+    """Read WebVTT, SubRip (SRT), PodcastIndex or Podlove JSON, whatever the content is.
 
     Raises ``TranscriptArtifactError`` if there is nothing with times in it.
     """
@@ -52,7 +52,7 @@ def read_transcript(content: bytes) -> list[Passage]:
         raise parsing.TranscriptArtifactError("The transcript exceeds 10 MiB.")
     content = content.removeprefix(b"\xef\xbb\xbf")
     if content.lstrip()[:1] == b"{":
-        found: Iterable[Passage] = _read_podcastindex(content)
+        found: Iterable[Passage] = _read_json(content)
     else:
         try:
             found = _read_cues(content.decode("utf-8"))
@@ -171,12 +171,34 @@ def _cue_passages(times: tuple[int, int] | None, payload: list[str]) -> Iterator
             raise parsing.TranscriptArtifactError("The transcript has an invalid character.") from error
 
 
-def _read_podcastindex(content: bytes) -> list[Passage]:
+def _read_json(content: bytes) -> list[Passage]:
     try:
         data = parsing.load_json_artifact(io.BytesIO(content))
     except json.JSONDecodeError as error:
         raise parsing.TranscriptArtifactError("The transcript is no valid JSON.") from error
-    segments = data.get("segments") if isinstance(data, dict) else None
+    return _read_podlove(data["transcripts"]) if "transcripts" in data else _read_podcastindex(data.get("segments"))
+
+
+def _read_podlove(segments: object) -> list[Passage]:
+    """The passages of the file for the player, with the starts by which editors find them there."""
+    passages = []
+    for segment in segments if isinstance(segments, list) else []:
+        if not isinstance(segment, dict) or not isinstance(segment.get("text"), str):
+            continue
+        start, end = (
+            parsing.parse_record_decimal_seconds(segment, millisecond_field=f"{name}_ms", timestamp_fields=(name,))
+            for name in ("start", "end")
+        )
+        if start is not None:
+            speaker = parsing.clean_speaker_label(segment.get("speaker")) or parsing.clean_speaker_label(
+                segment.get("voice")
+            )
+            start_ms, end_ms = _milliseconds(start), _milliseconds(start if end is None else end)
+            passages.append(Passage(start_ms, end_ms, speaker, segment["text"]))
+    return passages
+
+
+def _read_podcastindex(segments: object) -> list[Passage]:
     passages = []
     for segment in segments if isinstance(segments, list) else []:
         if not isinstance(segment, dict) or not isinstance(segment.get("body"), str):

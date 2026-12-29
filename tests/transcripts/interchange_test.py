@@ -43,6 +43,7 @@ def test_the_three_files_have_the_same_passages():
     dote_data = json.loads(artifacts["dote"])
     index = dote.convert_dote_to_podcastindex_transcript(dote_data)
     assert read_transcript(json.dumps(index).encode()) == PASSAGES
+    assert read_transcript(artifacts["podlove"]) == PASSAGES
     # The editor finds a passage in every file by its start.
     texts = {690: "Neu"}
     assert podlove.set_texts(podlove_data, texts) == dote.set_texts(dote_data, texts) == 1
@@ -102,6 +103,23 @@ def test_podcastindex_with_sentences():
         Passage(500, 2000, "An n a", "Erster Satz mit Ende."),
         Passage(5500, 6000, "Bert", "Zweiter Satz ohne Ende."),
         Passage(6000, 8000, "", "Ende vor dem Anfang."),
+    ]
+
+
+def test_podlove_keeps_the_starts_that_editors_use():
+    segments = [
+        {"start": "00:00:05.500", "end": "00:00:06", "voice": " Bert ", "text": "  Zwei\nZeilen "},
+        {"start": "99:00:00", "start_ms": 1001, "speaker": "Anna", "voice": "Bert", "text": "Ein"},
+        {"start": "00:00:07", "speaker": 5, "text": "Ohne Ende"},
+        {"start": "00:00:08", "text": " "},
+        {"start": "irgendwann", "text": "Ohne Anfang"},
+        {"start": "00:00:09", "text": None},
+        "kein Objekt",
+    ]
+    assert read_transcript(json.dumps({"transcripts": segments}).encode()) == [
+        Passage(1001, 5500, "Anna", "Ein"),
+        Passage(5500, 6000, "Bert", "Zwei Zeilen"),
+        Passage(7000, 9000, "", "Ohne Ende"),
     ]
 
 
@@ -169,6 +187,8 @@ def test_podcastindex_with_single_words():
         b"\xff\xfe",
         b"{",
         b'{"segments": 1}',
+        b'{"transcripts": 1}',
+        b'{"transcripts": []}',
         b'{"segments": [], "segments": []}',
         b'{"a":' * 100_000,
         b"WEBVTT\n\n99999:00:00.000 --> 99999:00:01.000\nlate",

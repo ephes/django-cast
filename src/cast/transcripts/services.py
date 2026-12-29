@@ -16,7 +16,7 @@ from django.utils import timezone
 from cast.file_replacement import StagedFileReplacementGroup
 from cast.media_derivation import save_transcript_with_derivations
 
-from . import dote, known_speakers, parsing, podlove, speaker_samples, voice_references, webvtt
+from . import dote, interchange, known_speakers, parsing, podlove, speaker_samples, voice_references, webvtt
 from .visibility import _current_mapping_rows
 
 if TYPE_CHECKING:
@@ -106,6 +106,40 @@ def save_editor_artifacts(
     except Exception:
         replacements.rollback()
         raise
+
+
+def add_missing_feed_formats(transcript: Transcript, *, dry_run: bool = False) -> list[str]:
+    """Make the WebVTT and DOTe files that are missing from the stored Podlove file.
+
+    Returns the names of the added formats, also for a dry run, which writes nothing.
+    Files that exist are not touched. Raises ``TranscriptArtifactError`` if the Podlove
+    file has no text with times, and ``OSError`` if it cannot be read.
+    """
+    missing = [name for name in ("vtt", "dote") if not getattr(transcript, name)]
+    if not missing or not transcript.podlove:
+        return []
+    expected = artifact_state(transcript)
+    with transcript.podlove.storage.open(transcript.podlove.name or "", "rb") as file:
+        content = parsing.read_bounded_artifact(
+            file,
+            max_bytes=parsing.MAX_STORED_TRANSCRIPT_JSON_BYTES,
+            limit_message="The transcript exceeds 10 MiB.",
+        )
+    artifacts = interchange.write_artifacts(interchange.read_transcript(bytes(content)))
+    if dry_run:
+        return missing
+
+    def save(instance: Transcript, *, update_fields: list[str], **kwargs: Any) -> None:
+        _save_derived_artifacts(instance, update_fields=[*update_fields, "source_fingerprint"], **kwargs)
+
+    # The words and names are the ones already reviewed: approved speakers stay approved.
+    transcript.source_fingerprint = transcript.mapping_fingerprint()
+    replacements = StagedFileReplacementGroup()
+    for name in missing:
+        suffix = "vtt" if name == "vtt" else "dote.json"
+        replacements.stage(getattr(transcript, name), f"audio-{transcript.audio_id}.{suffix}", artifacts[name])
+    save_editor_artifacts(transcript, replacements, expected, save=save)
+    return missing
 
 
 def sync_speaker_mappings(transcript: Transcript, *, using: str | None = None) -> Counter[str]:
