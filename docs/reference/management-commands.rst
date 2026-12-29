@@ -120,7 +120,8 @@ Configuration:
 - ``CAST_VOXHELM_API_KEY``: bearer token for the producer
 - optional: ``CAST_VOXHELM_MODEL``, ``CAST_VOXHELM_LANGUAGE``,
   ``CAST_VOXHELM_DIARIZATION_ENABLED``, ``CAST_VOXHELM_POLL_INTERVAL``,
-  ``CAST_VOXHELM_POLL_TIMEOUT``, ``CAST_VOXHELM_REQUEST_TIMEOUT``
+  ``CAST_VOXHELM_POLL_TIMEOUT``, ``CAST_VOXHELM_REQUEST_TIMEOUT``,
+  ``CAST_VOXHELM_UPLOAD_AUDIO``, ``CAST_VOXHELM_UPLOAD_MAX_BYTES``, ``CAST_VOXHELM_PRIORITY``
 
 For the management command, configure the API base and key together at one
 level: Django settings or environment variables. The API base URL is always

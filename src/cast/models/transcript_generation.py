@@ -67,6 +67,9 @@ class TranscriptGeneration(models.Model):
     voxhelm_job_id = models.CharField(max_length=255, blank=True)
     task_result_id = models.CharField(max_length=255, blank=True)
     source_url = models.URLField(max_length=1000, blank=True)
+    # The audio file last uploaded to Voxhelm: {"id": "...", "file": "cast_audio/a.mp3", "size": 123}.
+    # A retry names the same upload again, or Voxhelm would not recognize its job.
+    voxhelm_upload = models.JSONField(null=True, blank=True, editable=False)
     error_message = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

@@ -26,6 +26,7 @@ from ..media_derivation import save_transcript_with_derivations
 from .client import TERMINAL_JOB_STATES, VoxhelmClient
 from .exceptions import VoxhelmError
 from .task_refs import build_audio_task_ref, resolve_audio_task_ref, strip_diarized_task_ref
+from .uploads import AudioUpload, client_uploads_audio, upload_is_gone
 
 if TYPE_CHECKING:
     from cast.models.audio import Audio
@@ -217,8 +218,10 @@ def resolve_diarization_speaker_count(audio: Audio, *, episode: Any | None = Non
     return count_episode_diarization_speakers(resolved_episode)
 
 
-def build_missing_known_speakers_warning(audio: Audio, *, episode: Any | None) -> str:
-    if episode is None:
+def build_missing_known_speakers_warning(audio: Audio, *, episode: Any | None, uploads: bool = False) -> str:
+    if uploads:
+        reason = "Voxhelm accepts them only as URLs, and the audio is uploaded (CAST_VOXHELM_UPLOAD_AUDIO)"
+    elif episode is None:
         reason = "the audio does not belong to exactly one episode; pass the episode explicitly"
     else:
         reason = "the episode has no assigned contributor with an approved, usable voice reference"
@@ -361,11 +364,18 @@ class VoxhelmTranscriptService:
         *,
         task_ref: str | None = None,
         episode: Any | None = None,
+        attempt: models.QuerySet[TranscriptGeneration] | None = None,
     ) -> TranscriptSubmission:
+        """Submit the audio to Voxhelm.
+
+        ``attempt`` selects the generation row as long as the caller owns it. An
+        upload is recorded there, so that a retry finds the job of this submission.
+        """
         if audio.pk is None:
             raise VoxhelmError("Audio must be saved before requesting a transcript.")
 
-        source_url = resolve_audio_source_url(audio)
+        uploads = client_uploads_audio(self.client)
+        source_url = "" if uploads else resolve_audio_source_url(audio)
         diarization_enabled = resolve_audio_diarization_enabled(audio, self.client)
         speaker_count = resolve_diarization_speaker_count(audio, episode=episode) if diarization_enabled else None
         resolved_task_ref = resolve_audio_task_ref(
@@ -378,23 +388,24 @@ class VoxhelmTranscriptService:
         warnings: list[str] = []
         if diarization_enabled and client_known_speaker_enabled(self.client):
             reference_episode = resolve_audio_episode(audio, episode=episode)
-            if reference_episode is not None:
+            if reference_episode is not None and not uploads:
                 known_speakers = build_known_speaker_references(reference_episode)
             if not known_speakers:
-                warning = build_missing_known_speakers_warning(audio, episode=reference_episode)
+                warning = build_missing_known_speakers_warning(audio, episode=reference_episode, uploads=uploads)
                 logger.warning(warning)
                 warnings.append(warning)
-        extra_job_kwargs: dict[str, Any] = {}
+        job_kwargs: dict[str, Any] = {
+            "task_ref": resolved_task_ref,
+            "context": {"consumer": "django-cast", "audio_id": audio.pk},
+            "speaker_count": speaker_count,
+            "diarization_enabled": diarization_enabled,
+        }
         if known_speakers:
-            extra_job_kwargs["known_speakers"] = known_speakers
-        job_payload = self.client.submit_transcription_job(
-            source_url=source_url,
-            task_ref=resolved_task_ref,
-            context={"consumer": "django-cast", "audio_id": audio.pk},
-            speaker_count=speaker_count,
-            diarization_enabled=diarization_enabled,
-            **extra_job_kwargs,
-        )
+            job_kwargs["known_speakers"] = known_speakers
+        if uploads:
+            job_payload = self._submit_upload(audio, job_kwargs, attempt=attempt)
+        else:
+            job_payload = self.client.submit_transcription_job(source_url=source_url, **job_kwargs)
         state = str(job_payload.get("state", ""))
         if state in TERMINAL_JOB_STATES and state != "succeeded":
             raise VoxhelmError(build_failure_message(job_payload))
@@ -408,6 +419,28 @@ class VoxhelmTranscriptService:
             job_payload=job_payload,
             warnings=tuple(warnings),
         )
+
+    def _submit_upload(
+        self, audio: Audio, job_kwargs: dict[str, Any], *, attempt: models.QuerySet[TranscriptGeneration] | None
+    ) -> dict[str, Any]:
+        """Upload the audio and submit its job, or ask again for the job of an earlier upload.
+
+        Voxhelm answers a repeated request with the job it already has only if the
+        request names the same upload. So the upload is recorded before the job is
+        submitted, and used again until Voxhelm says that it is gone.
+        """
+        upload = AudioUpload.for_audio(audio, max_bytes=self.client.upload_max_bytes)
+        recorded = attempt.values_list("voxhelm_upload", flat=True).first() if attempt is not None else None
+        if recorded and recorded == {**upload.identity, "id": recorded["id"]}:
+            try:
+                return self.client.submit_transcription_job(upload_id=recorded["id"], **job_kwargs)
+            except VoxhelmError as exc:
+                if not upload_is_gone(exc):
+                    raise
+        upload_id = upload.stage(self.client)
+        if attempt is not None and not attempt.update(voxhelm_upload={**upload.identity, "id": upload_id}):
+            raise StaleTranscriptAttempt("Transcript generation attempt was replaced during the upload.")
+        return self.client.submit_transcription_job(upload_id=upload_id, **job_kwargs)
 
     def complete_audio_job(
         self,
@@ -524,9 +557,13 @@ class VoxhelmTranscriptService:
         )
         submission = None
         try:
-            submission = self.submit_for_audio(audio, task_ref=task_ref, episode=episode)
+            submission = self.submit_for_audio(audio, task_ref=task_ref, episode=episode, attempt=current)
             if not current.update(
-                task_ref=submission.task_ref, voxhelm_job_id=submission.job_id, source_url=submission.source_url
+                task_ref=submission.task_ref,
+                voxhelm_job_id=submission.job_id,
+                source_url=submission.source_url,
+                # The time limit is for the job, not for an upload.
+                started_at=timezone.now(),
             ):
                 raise StaleTranscriptAttempt("Transcript completion attempt was replaced.")
             result = self.complete_audio_job(
@@ -789,6 +826,16 @@ def _enqueue_audio_transcript_generation(
             task_result_id="",
             # The job lives on the Voxhelm endpoint of the original site.
             site=generation.site,
+            requested_by=requested_by,
+        )
+    elif client_uploads_audio(service.client):
+        # The completion task uploads the audio and submits the job: that can take minutes.
+        generation.queue_submission(
+            task_ref=task_ref,
+            voxhelm_job_id="",
+            source_url="",
+            task_result_id="",
+            site=site,
             requested_by=requested_by,
         )
     else:

@@ -5174,6 +5174,44 @@ msgstr "Das Transkript konnte nicht erzeugt werden: %(message)s"
 msgid "Confirm replacement of the existing transcript first."
 msgstr "Bestätige zuerst das Ersetzen des vorhandenen Transkripts."
 
+#: voxhelm/uploads.py
+msgid "The audio has no file."
+msgstr "Zu diesem Audio gibt es keine Datei."
+
+#: voxhelm/uploads.py
+msgid "The audio file could not be read from the media storage."
+msgstr "Die Audiodatei ließ sich nicht aus dem Medienspeicher lesen."
+
+#: voxhelm/uploads.py
+msgid "The audio file is empty."
+msgstr "Die Audiodatei ist leer."
+
+#: voxhelm/uploads.py
+#, python-format
+msgid ""
+"The audio file is too large to transcribe: %(size)s, allowed are %(limit)s."
+msgstr ""
+"Die Audiodatei ist zu groß für ein Transkript: %(size)s, erlaubt sind "
+"%(limit)s."
+
+#: voxhelm/uploads.py
+msgid ""
+"The audio file changed while it was uploaded. Generate the transcript again."
+msgstr ""
+"Die Audiodatei hat sich während des Hochladens geändert. Erzeuge das "
+"Transkript noch einmal."
+
+#: voxhelm/uploads.py
+#, python-format
+msgid "The audio file (%(size)s) could not be uploaded to Voxhelm: %(message)s"
+msgstr ""
+"Die Audiodatei (%(size)s) ließ sich nicht zu Voxhelm hochladen: %(message)s"
+
+#: voxhelm/uploads.py
+#, python-format
+msgid "Voxhelm does not accept the audio file (%(size)s): %(message)s"
+msgstr "Voxhelm nimmt die Audiodatei (%(size)s) nicht an: %(message)s"
+
 #: wagtail_hooks.py
 msgid "Reject scheduled publication"
 msgstr "Geplante Veröffentlichung ablehnen"

@@ -1437,7 +1437,9 @@ Errors:
   boolean setting is invalid, or the ``cast_transcripts`` task backend is
   missing. ``detail`` names the problem.
 - ``502 voxhelm_error`` when Voxhelm rejects or fails the submission; the
-  generation is recorded as ``failed`` with the same message.
+  generation is recorded as ``failed`` with the same message. With
+  ``CAST_VOXHELM_UPLOAD_AUDIO`` the worker submits the job after the response, so such a
+  problem appears only in ``generation``, whose ``voxhelm_job_id`` is empty until then.
 
 Status document:
 
@@ -1503,7 +1505,8 @@ Fields:
   number of distinct draft contributors sent as the diarization speaker-count
   hint (``null`` when diarization is off or fewer than two contributors are
   assigned). ``known_speaker_count`` is the number of draft contributors with
-  usable approved voice references that would be sent as known speakers.
+  usable approved voice references that would be sent as known speakers, and always
+  ``0`` with ``CAST_VOXHELM_UPLOAD_AUDIO``.
 - ``generation`` is ``null`` before the first request. ``status`` is one of
   ``queued``, ``running``, ``succeeded``, ``failed``, or ``interrupted`` (a
   queued/running generation older than ``CAST_VOXHELM_STALE_AFTER``);

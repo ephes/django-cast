@@ -550,6 +550,49 @@ still send the episode's contributor count. Voxhelm-returned results are stored 
 reviewable per-segment suggestions and are not shown publicly until an editor
 reviews and approves them.
 
+.. _cast_voxhelm_upload_audio:
+
+CAST_VOXHELM_UPLOAD_AUDIO
+=========================
+
+Whether Voxhelm gets the audio file itself instead of its URL. Defaults to
+``False``. Turn it on if Voxhelm cannot fetch your audio: it downloads only from
+the hosts on its list, and a site may protect the audio of drafts.
+
+The transcript worker then uploads the file in small pieces from the media storage
+(``POST /v1/uploads``) and submits the job for this upload. The whole file is never
+in memory, also with django-storages' S3 storage. The request in the Wagtail admin
+or the editor API only queues this work, so problems with the upload show up as a
+failed generation. With an immediate ``cast_transcripts`` backend the request waits for
+all of it. The worker does nothing else during the upload.
+
+A retry after a failure or an interruption does not transcribe twice. django-cast
+remembers the upload and asks for its job again. It uploads the file again only when
+the file has changed or Voxhelm no longer has the upload.
+
+Voxhelm accepts voice samples only as URLs. In this mode django-cast sends none, even if
+``CAST_VOXHELM_KNOWN_SPEAKER_ENABLED`` is on. The voices are still told apart, with the
+number of contributors as a hint, and editors name them by hand.
+
+This and the next two settings are **deployment configuration only**: set them as Django
+settings or environment variables, for the web process and the worker alike. They
+cannot be changed in the Wagtail admin.
+
+CAST_VOXHELM_UPLOAD_MAX_BYTES
+=============================
+
+Largest audio file in bytes that is uploaded with ``CAST_VOXHELM_UPLOAD_AUDIO``. A
+larger one fails before the upload with a message that names both sizes. Defaults to
+``17179869184`` (16 GiB), the default limit of Voxhelm. Set it to the value of
+``VOXHELM_BATCH_MAX_STAGED_UPLOAD_BYTES`` if your Voxhelm has another one, or lower
+to limit the site.
+
+CAST_VOXHELM_PRIORITY
+=====================
+
+Priority of the transcription jobs in Voxhelm's queue: ``low``, ``normal`` or
+``high``. Defaults to ``normal``. It applies with and without uploads.
+
 CAST_VOXHELM_POLL_INTERVAL
 ==========================
 
@@ -589,7 +632,8 @@ CAST_VOXHELM_REQUEST_TIMEOUT
 ============================
 
 Per-request HTTP timeout in seconds for Voxhelm API calls and artifact
-downloads. Defaults to ``30.0`` seconds. This is separate from
+downloads. Defaults to ``30.0`` seconds. Uploads of audio files wait at least 300
+seconds for each step, because Voxhelm first stores the file. This is separate from
 ``CAST_VOXHELM_POLL_TIMEOUT``, which controls the overall job wait deadline.
 
 CAST_VOXHELM_STALE_AFTER

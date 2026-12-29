@@ -138,6 +138,7 @@ Upgrade actions
   changes no date (see the fix below). ``cast.0106`` is an exception, too: reverse it
   before you go back (see the entry on galleries above). ``cast.0107`` adds an empty
   column for the warnings of Voxhelm. ``cast.0108`` only updates help texts.
+  ``cast.0109`` adds an empty column for uploads to Voxhelm.
 - Speaker names whose decision was taken back before this release stay in the
   published transcript, because the stored files do not tell them apart from
   other names. *Passages to check* does not show the published name. If you took
@@ -234,6 +235,13 @@ Features
   directory. Use ``--prefix`` with ``--delete`` to clean a single managed directory.
   Filesystem inventories skip directory symlinks and Windows junctions. Keep
   the directory layout stable while running the command.
+
+- Voxhelm can get the audio file itself instead of its URL, for sites whose audio it cannot
+  fetch. The new setting :ref:`CAST_VOXHELM_UPLOAD_AUDIO <cast_voxhelm_upload_audio>` makes the
+  transcript worker upload the file in small pieces, and a retry finds the job that is
+  already there. ``CAST_VOXHELM_UPLOAD_MAX_BYTES`` limits the size of the files, and
+  ``CAST_VOXHELM_PRIORITY`` sets the priority of all jobs (``low``, ``normal`` or ``high``).
+  Without these settings the requests to Voxhelm stay the same.
 
 - The transcript page warns when Voxhelm doubts that it told the voices apart: the number
   of voices does not match the contributors of the episode, or one voice has hardly any

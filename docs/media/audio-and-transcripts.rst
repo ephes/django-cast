@@ -445,7 +445,9 @@ Voxhelm Integration
 If your audio files are available through absolute HTTP(S) URLs, you can use
 the Wagtail admin or the built-in ``generate_transcripts`` management command
 to request a transcription from Voxhelm and populate all three transcript
-artifacts on the existing ``Transcript`` model.
+artifacts on the existing ``Transcript`` model. If Voxhelm cannot fetch these
+URLs, let django-cast upload the files with
+:ref:`CAST_VOXHELM_UPLOAD_AUDIO <cast_voxhelm_upload_audio>`.
 
 In Wagtail admin, editors with the required page/media permissions can trigger
 transcript generation directly from:
@@ -476,7 +478,8 @@ The admin request now returns after the Voxhelm batch job has been submitted
 and a local completion task has been queued. Editors see local
 queued/running/succeeded/failed status on the same Episode and Audio edit
 surfaces while the background worker polls Voxhelm, downloads the artifacts,
-and updates the ``Transcript`` model.
+and updates the ``Transcript`` model. With ``CAST_VOXHELM_UPLOAD_AUDIO`` the request only
+queues the task, and the worker uploads the audio and submits the job.
 The worker retries unreadable JSON replies, including replies that exceed the
 decoder's nesting limit, until the polling deadline. HTTP errors report the
 status with a bounded detail, or the HTTP reason if the detail cannot be read.
@@ -575,7 +578,10 @@ Use a stable, distinct ``--worker-id`` for each deployed site. See
 A transcription takes minutes to hours, but does not occupy the worker. The task
 looks at the Voxhelm job once, queues itself again 30 seconds later while the job
 runs, and gives up after ``CAST_VOXHELM_POLL_TIMEOUT``. If the worker is
-restarted meanwhile, the next queued look goes on. A backend that cannot defer
+restarted meanwhile, the next queued look goes on. Only an upload
+(``CAST_VOXHELM_UPLOAD_AUDIO``) occupies the worker until it is done; if the worker is killed
+during it, the generation counts as interrupted after ``CAST_VOXHELM_STALE_AFTER`` and can be
+started again. A backend that cannot defer
 tasks, such as the immediate one, waits for the job in a single task.
 
 .. code-block:: bash
@@ -809,6 +815,8 @@ can be sent, because the audio is shared by several episodes or has none, or
 because no assigned contributor has an approved usable reference, the request
 still runs but returns anonymous diarization labels only. django-cast then logs
 a warning on ``cast.voxhelm.service``, and ``generate_transcripts`` prints it.
+The same applies to every request with ``CAST_VOXHELM_UPLOAD_AUDIO``, because Voxhelm accepts
+voice references only as URLs.
 
 Voxhelm classifies the transcript segments against those references and returns
 per-segment *suggestions*: the most likely contributor, a candidate list,

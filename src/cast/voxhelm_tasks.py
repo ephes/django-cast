@@ -7,6 +7,7 @@ from django.utils import timezone
 from django_tasks import task
 
 from .models import Episode, TranscriptGeneration
+from .transcripts.editing import episode_from_latest_revision
 from .voxhelm import TERMINAL_JOB_STATES, VoxhelmError, VoxhelmTranscriptService
 from .voxhelm.service import StaleTranscriptAttempt
 
@@ -23,6 +24,11 @@ def complete_transcript_generation(
     each run looks at the job once, so that the worker stays free for mails and
     images. It queues the next run before anything else: a worker that dies in
     between loses nothing, and the run after the last one finds nothing to do.
+
+    With ``CAST_VOXHELM_UPLOAD_AUDIO`` the first run also uploads the audio and
+    submits the job. Only then does it queue the next run, so that no second run
+    uploads at the same time. If the worker dies during the upload, the generation
+    becomes stale, and generating again takes it from there.
     """
     # Old queued tasks cannot prove ownership. A stale generation can be retried.
     if attempt_id is None:
@@ -40,11 +46,31 @@ def complete_transcript_generation(
             return
         generation = current.select_related("audio", "site").get()
     try:
+        episode = Episode.objects.using(using).filter(pk=episode_id).first()
+        service = VoxhelmTranscriptService(request_or_site=generation.site)
+        if not generation.voxhelm_job_id:
+            running = current.filter(status=TranscriptGeneration.Status.RUNNING)
+            submission = service.submit_for_audio(
+                generation.audio,
+                task_ref=generation.task_ref,
+                # Like the request for the transcript, which works with the draft.
+                episode=episode_from_latest_revision(episode) if episode is not None else None,
+                attempt=running,
+            )
+            if not running.update(
+                task_ref=submission.task_ref,
+                voxhelm_job_id=submission.job_id,
+                source_url=submission.source_url,
+                # The time limit is for the job, not for the upload.
+                started_at=timezone.now(),
+                updated_at=timezone.now(),
+            ):
+                return
+            generation.refresh_from_db()
         if checks_again:
             complete_transcript_generation.using(run_after=timezone.now() + CHECK_AGAIN_AFTER).enqueue(
                 generation_id, episode_id, attempt_id=attempt_id, using=using
             )
-        service = VoxhelmTranscriptService(request_or_site=generation.site)
         job = service.client.look_at_job(generation.voxhelm_job_id) if checks_again else None
         if job is not None and str(job.get("state", "")) not in TERMINAL_JOB_STATES:
             started_at = generation.started_at or timezone.now()
@@ -56,7 +82,7 @@ def complete_transcript_generation(
             job_id=generation.voxhelm_job_id,
             source_url=generation.source_url,
             initial_job_payload=job,
-            episode=Episode.objects.using(using).filter(pk=episode_id).first(),
+            episode=episode,
             generation_id=generation_id,
             attempt_id=attempt_id,
             using=using,

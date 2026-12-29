@@ -1,13 +1,15 @@
-"""Bounded HTTP responses and explicit redirect handling for the Voxhelm client."""
+"""Bounded HTTP responses, explicit redirects and streamed uploads for the Voxhelm client."""
 
 from __future__ import annotations
 
+from http.client import HTTPConnection, HTTPSConnection
+from ssl import SSLEOFError
 from typing import TYPE_CHECKING, Any
 from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from urllib.request import HTTPHandler, HTTPRedirectHandler, HTTPSHandler, Request, build_opener, urlopen
 
 if TYPE_CHECKING:
-    from http.client import HTTPMessage
+    from http.client import HTTPMessage, HTTPResponse
     from types import TracebackType
     from typing import IO, Protocol, Self, overload
 
@@ -54,6 +56,49 @@ class NoRedirectHandler(HTTPRedirectHandler):
         newurl: str,
     ) -> Request | None:
         return None
+
+
+class EarlyAnswerMixin(HTTPConnection):
+    """Ask for the answer of a server that hung up before it had the whole body.
+
+    A server that refuses a large upload answers at once, for example with 413, and closes.
+    """
+
+    established = False
+
+    def connect(self) -> None:
+        super().connect()
+        self.established = True
+
+    def request(self, *args: Any, **kwargs: Any) -> None:
+        try:
+            super().request(*args, **kwargs)
+        except (BrokenPipeError, ConnectionResetError, SSLEOFError):
+            if not self.established:
+                raise
+
+
+class EarlyAnswerHTTPConnection(EarlyAnswerMixin):
+    pass
+
+
+class EarlyAnswerHTTPSConnection(EarlyAnswerMixin, HTTPSConnection):
+    pass
+
+
+class UploadHTTPHandler(HTTPHandler):
+    def http_open(self, req: Request) -> HTTPResponse:
+        return self.do_open(EarlyAnswerHTTPConnection, req)
+
+
+class UploadHTTPSHandler(HTTPSHandler):
+    def https_open(self, req: Request) -> HTTPResponse:
+        return self.do_open(EarlyAnswerHTTPSConnection, req)
+
+
+def open_upload(request: Request, *, timeout: float) -> ReadableResponse:
+    """Send a request with a large body. ``timeout`` limits each wait, not the whole transfer."""
+    return build_opener(NoRedirectHandler, UploadHTTPHandler, UploadHTTPSHandler).open(request, timeout=timeout)
 
 
 def open_url(request: Request, *, timeout: float, follow_redirects: bool = True) -> ReadableResponse:

@@ -225,6 +225,7 @@ def get_generation_readiness(*, request: HttpRequest, audio: Audio, episode: Epi
     try:
         diarization, _source = resolve_bool_setting("CAST_VOXHELM_DIARIZATION_ENABLED", request_or_site=site)
         known_speaker, _source = resolve_bool_setting("CAST_VOXHELM_KNOWN_SPEAKER_ENABLED", request_or_site=site)
+        uploads, _source = resolve_bool_setting("CAST_VOXHELM_UPLOAD_AUDIO")
     except ImproperlyConfigured as exc:
         return {"readiness_error": str(exc)}
     enabled = resolve_audio_diarization_enabled(audio, SimpleNamespace(diarization_enabled=diarization))
@@ -237,7 +238,9 @@ def get_generation_readiness(*, request: HttpRequest, audio: Audio, episode: Epi
         if reference_episode is not None
         else {}
     )
-    references = build_known_speaker_references(reference_episode) if enabled and known_speaker else []
+    # Voice samples can only be sent as URLs, not with an uploaded audio.
+    sends_samples = enabled and known_speaker and not uploads
+    references = build_known_speaker_references(reference_episode) if sends_samples else []
     sent_ids = {reference["id"] for reference in references}
     return {
         "speaker_detection_enabled": enabled,

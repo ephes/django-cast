@@ -52,7 +52,9 @@ def configuration_payload(*, draft: Episode, audio: Audio | None, site: Site | N
         diarize = False
     else:
         diarize = diarization["enabled"] is True
-    request_known_speakers = diarize and known_speaker["enabled"] is True
+    # Voice samples can only be sent as URLs, not with an uploaded audio.
+    uploads = _bool_setting_payload("CAST_VOXHELM_UPLOAD_AUDIO", None)["enabled"] is True
+    request_known_speakers = diarize and known_speaker["enabled"] is True and not uploads
     return {
         "voxhelm_configured": voxhelm_configured(request_or_site=site),
         "diarization": diarization,

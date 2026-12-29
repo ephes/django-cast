@@ -274,8 +274,8 @@ that ingest boundary. Future upload transports must use the same service
 instead of saving media forms directly.
 
 The Voxhelm client is the only code that fetches bytes over HTTP. It reads
-responses and error bodies up to a byte cap and refuses redirects, through the
-helpers in ``cast.safe_fetch``. Its server is chosen by the operator and may have
+responses and error bodies up to a byte cap, refuses redirects and sends audio files
+piece by piece, through the helpers in ``cast.safe_fetch``. Its server is chosen by the operator and may have
 a private address. django-cast has no helper for addresses that editors or
 visitors supply: such an importer needs its own allowlist and private-address
 check, bound to the connection.
@@ -400,7 +400,7 @@ Code Organization
     ├── private_storage.py          # Private media storage
     ├── storage_errors.py           # Tells storage outages from missing files
     ├── audio_access.py             # Access control for audio/transcripts
-    ├── safe_fetch.py               # Byte caps and redirects of the Voxhelm client
+    ├── safe_fetch.py               # Byte caps, redirects and uploads of the Voxhelm client
     ├── utils.py                    # Storage helpers
     │
     │   # Transcripts and Voxhelm

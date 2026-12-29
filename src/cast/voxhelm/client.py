@@ -2,21 +2,26 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable, Iterable
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
 from contextlib import suppress
 from http.client import HTTPException
+from itertools import chain
 from threading import BoundedSemaphore, Thread
 from time import monotonic, sleep
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request
+from uuid import uuid4
 
 from django.http import HttpRequest
 from wagtail.models import Site
 
 from cast.safe_fetch import (
+    ReadableResponse,
     ResponseTooLarge,
+    open_upload,
     open_url,
     read_http_error_detail,
     read_response_bytes,
@@ -25,9 +30,14 @@ from cast.safe_fetch import (
 from .exceptions import VoxhelmConnectionError, VoxhelmError
 from .settings import (
     API_BASE_SETTING,
+    DEFAULT_UPLOAD_MAX_BYTES,
+    PRIORITIES,
+    UPLOAD_AUDIO_SETTING,
     get_bool_setting,
     get_float_setting,
+    get_priority_setting,
     get_setting,
+    get_upload_max_bytes_setting,
     require_setting,
     validate_api_base,
     validate_duration,
@@ -38,6 +48,8 @@ KNOWN_SPEAKER_STRATEGY = "pyannote_known_speaker"
 MAX_VOXHELM_ARTIFACT_BYTES = 10 * 1024 * 1024
 MAX_VOXHELM_API_RESPONSE_BYTES = 1024 * 1024
 MAX_VOXHELM_ERROR_BYTES = 16 * 1024
+# Voxhelm answers an upload only after it has copied the whole file twice.
+MIN_UPLOAD_TIMEOUT_SECONDS = 300.0
 
 logger = logging.getLogger(__name__)
 
@@ -65,11 +77,16 @@ class VoxhelmClient:
         poll_interval_seconds: float = 2.0,
         job_timeout_seconds: float = 900.0,
         request_timeout_seconds: float = 30.0,
+        priority: str = "normal",
+        upload_audio: bool = False,
+        upload_max_bytes: int = DEFAULT_UPLOAD_MAX_BYTES,
     ) -> None:
         if not isinstance(diarization_enabled, bool):
             raise TypeError("diarization_enabled must be a bool.")
         if not isinstance(known_speaker_enabled, bool):
             raise TypeError("known_speaker_enabled must be a bool.")
+        if priority not in PRIORITIES:
+            raise ValueError(f"priority must be one of {', '.join(PRIORITIES)}.")
         self.root_url, self.api_base = normalize_api_base(api_base)
         self.api_key = api_key
         self.model = model
@@ -79,6 +96,9 @@ class VoxhelmClient:
         self.poll_interval_seconds = validate_duration("poll_interval_seconds", poll_interval_seconds)
         self.job_timeout_seconds = validate_duration("job_timeout_seconds", job_timeout_seconds)
         self.request_timeout_seconds = validate_duration("request_timeout_seconds", request_timeout_seconds)
+        self.priority = priority
+        self.upload_audio = upload_audio
+        self.upload_max_bytes = upload_max_bytes
 
     @classmethod
     def from_settings(cls, *, request_or_site: HttpRequest | Site | None = None) -> VoxhelmClient:
@@ -100,6 +120,9 @@ class VoxhelmClient:
             request_timeout_seconds=get_float_setting(
                 "CAST_VOXHELM_REQUEST_TIMEOUT", 30.0, request_or_site=request_or_site
             ),
+            priority=get_priority_setting(),
+            upload_audio=get_bool_setting(UPLOAD_AUDIO_SETTING, False),
+            upload_max_bytes=get_upload_max_bytes_setting(),
         )
 
     def build_url(self, path: str) -> str:
@@ -137,10 +160,15 @@ class VoxhelmClient:
         if body is not None:
             headers["Content-Type"] = "application/json"
         request = Request(url, data=body, headers=headers, method=method)
+        return self._read_answer(
+            lambda: open_url(request, timeout=self.request_timeout_seconds, follow_redirects=follow_redirects),
+            max_bytes=max_bytes,
+        )
+
+    @staticmethod
+    def _read_answer(send: Callable[[], ReadableResponse], *, max_bytes: int | None) -> bytes:
         try:
-            with open_url(
-                request, timeout=self.request_timeout_seconds, follow_redirects=follow_redirects
-            ) as response:
+            with send() as response:
                 return read_response_bytes(response, max_bytes=max_bytes)
         except ResponseTooLarge as exc:
             raise VoxhelmError(f"Voxhelm response exceeded the maximum size of {exc.max_bytes} bytes.") from exc
@@ -154,7 +182,9 @@ class VoxhelmClient:
                 # Closing the owned stream must not mask the HTTP status.
                 with suppress(Exception):
                     exc.close()
-            raise VoxhelmError(f"Voxhelm request failed with status {exc.code}: {detail}") from exc
+            error = VoxhelmError(f"Voxhelm request failed with status {exc.code}: {detail}")
+            error.status_code, error.detail = exc.code, detail
+            raise error from exc
         except URLError as exc:
             raise VoxhelmConnectionError(f"Voxhelm request failed: {exc.reason}") from exc
         except (HTTPException, OSError) as exc:
@@ -170,6 +200,10 @@ class VoxhelmClient:
             max_bytes=MAX_VOXHELM_API_RESPONSE_BYTES,
             follow_redirects=False,
         )
+        return self._parse_answer(raw)
+
+    @staticmethod
+    def _parse_answer(raw: bytes) -> dict[str, Any]:
         try:
             data = json.loads(raw.decode("utf-8"))
         except (ValueError, RecursionError) as exc:
@@ -179,10 +213,40 @@ class VoxhelmClient:
             raise VoxhelmError("Voxhelm returned a non-object JSON payload.")
         return data
 
+    def stage_upload(self, chunks: Iterable[bytes], *, size: int, filename: str, content_type: str) -> str:
+        """Send a file to Voxhelm piece by piece and return the id of the staged upload."""
+        boundary = uuid4().hex
+        head = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode("ascii")
+        tail = f"\r\n--{boundary}--\r\n".encode("ascii")
+        request = Request(
+            self.build_url("uploads"),
+            data=chain([head], chunks, [tail]),
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": f"multipart/form-data; boundary={boundary}",
+                # Voxhelm refuses uploads without it.
+                "Content-Length": str(len(head) + size + len(tail)),
+            },
+            method="POST",
+        )
+        timeout = max(self.request_timeout_seconds, MIN_UPLOAD_TIMEOUT_SECONDS)
+        answer = self._parse_answer(
+            self._read_answer(lambda: open_upload(request, timeout=timeout), max_bytes=MAX_VOXHELM_API_RESPONSE_BYTES)
+        )
+        upload_id = answer.get("id")
+        if not isinstance(upload_id, str) or not upload_id or answer.get("size_bytes") != size:
+            raise VoxhelmError("Voxhelm did not confirm the complete upload of the audio file.")
+        return upload_id
+
     def submit_transcription_job(
         self,
         *,
-        source_url: str,
+        source_url: str = "",
+        upload_id: str = "",
         task_ref: str,
         context: dict[str, Any],
         speaker_count: int | None = None,
@@ -198,11 +262,11 @@ class VoxhelmClient:
             raise TypeError("diarization_enabled must be a bool when provided.")
         payload = {
             "job_type": "transcribe",
-            "priority": "normal",
+            "priority": self.priority,
             "lane": "batch",
             "backend": "auto",
             "model": self.model,
-            "input": {"kind": "url", "url": source_url},
+            "input": {"kind": "upload", "upload_id": upload_id} if upload_id else {"kind": "url", "url": source_url},
             "output": {"formats": ["podlove", "dote", "vtt"]},
             "context": context,
             "task_ref": task_ref,

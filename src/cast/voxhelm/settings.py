@@ -21,9 +21,15 @@ from ..setting_resolution import (
 API_BASE_SETTING = "CAST_VOXHELM_API_BASE"
 API_KEY_SETTING = "CAST_VOXHELM_API_KEY"
 DEPLOYMENT_CREDENTIAL_NAMES = (API_BASE_SETTING, API_KEY_SETTING)
+UPLOAD_AUDIO_SETTING = "CAST_VOXHELM_UPLOAD_AUDIO"
+UPLOAD_MAX_BYTES_SETTING = "CAST_VOXHELM_UPLOAD_MAX_BYTES"
+PRIORITY_SETTING = "CAST_VOXHELM_PRIORITY"
+PRIORITIES = ("low", "normal", "high")
+# What Voxhelm accepts unless its VOXHELM_BATCH_MAX_STAGED_UPLOAD_BYTES says otherwise.
+DEFAULT_UPLOAD_MAX_BYTES = 16 * 1024**3
 
-# ``CAST_VOXHELM_API_BASE`` is deliberately absent: the base URL is deployment
-# configuration only (Django setting or environment variable).
+# Deliberately absent, because they are deployment configuration only (Django
+# setting or environment variable): the base URL, the priority and the uploads.
 SITE_SETTING_FIELD_MAP = {
     "CAST_VOXHELM_API_KEY": "api_token",
     "CAST_VOXHELM_MODEL": "model",
@@ -145,6 +151,20 @@ def validate_duration(name: str, value: object) -> float:
 
 def get_float_setting(name: str, default: float, *, request_or_site: HttpRequest | Site | None = None) -> float:
     return validate_duration(name, get_setting(name, default, request_or_site=request_or_site))
+
+
+def get_priority_setting() -> str:
+    priority = str(get_setting(PRIORITY_SETTING, "")).strip().lower() or "normal"
+    if priority not in PRIORITIES:
+        raise ImproperlyConfigured(f"{PRIORITY_SETTING} must be one of {', '.join(PRIORITIES)}.")
+    return priority
+
+
+def get_upload_max_bytes_setting() -> int:
+    value = str(get_setting(UPLOAD_MAX_BYTES_SETTING, "")).strip() or str(DEFAULT_UPLOAD_MAX_BYTES)
+    if not value.isdecimal() or int(value) < 1:
+        raise ImproperlyConfigured(f"{UPLOAD_MAX_BYTES_SETTING} must be a positive number of bytes.")
+    return int(value)
 
 
 def resolve_bool_setting(
