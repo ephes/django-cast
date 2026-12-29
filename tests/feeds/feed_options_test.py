@@ -11,7 +11,8 @@ from wagtail.documents.models import Document
 from wagtail.documents.rich_text import DocumentLinkHandler
 from wagtail.rich_text.feature_registry import FeatureRegistry
 
-from cast.models import Audio
+from cast.feeds import PodcastFeed
+from cast.models import Audio, Episode
 from cast.wagtail_hooks import DocumentLinkHandlerWithCache, register_page_link
 from cast.wagtail_panels import EpisodeFeedStatusPanel
 from tests.factories import EpisodeFactory
@@ -76,6 +77,10 @@ def test_every_feed_can_list_all_episodes(client, mixed_podcast, settings, use_d
         assert enclosure["url"].startswith("http://testserver/")
         assert enclosure["url"].rsplit(".")[-1] == title.split()[0].lower()
         assert enclosure["length"] == "1"
+
+
+def test_an_episode_without_audio_has_no_enclosure():
+    assert PodcastFeed().enclosure_format(Episode()) == ""
 
 
 def test_atom_feed_can_list_all_episodes(client, mixed_podcast, settings, use_dummy_cache_backend):
