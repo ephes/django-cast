@@ -3,8 +3,7 @@ Management command to create or update the reference site — a demo blog
 and podcast with realistic content that exercises every template a theme
 must provide.
 
-Idempotent: safe to run repeatedly.  Supports ``--reset`` to start fresh
-and ``--remote-media`` to pull real images/audio from production.
+Idempotent: safe to run repeatedly.  Supports ``--reset`` to start fresh.
 
 Works regardless of the ``CAST_ENABLE_DEV_TOOLS`` setting since it
 creates *data*, not views.
@@ -14,7 +13,7 @@ from argparse import ArgumentParser
 from typing import Any, cast
 
 from django.core.management.base import BaseCommand, CommandError
-from django.test import RequestFactory, override_settings
+from django.test import RequestFactory
 from wagtail.models import Page, Site
 
 from cast.http_types import HtmxHttpRequest
@@ -40,11 +39,6 @@ class Command(BaseCommand):
             help="Theme slug to render for (defaults to the first available theme).",
         )
         parser.add_argument(
-            "--remote-media",
-            action="store_true",
-            help="Pull real images/audio from production for better-looking demos.",
-        )
-        parser.add_argument(
             "--reset",
             action="store_true",
             help="Delete existing reference site data and recreate from scratch.",
@@ -63,27 +57,22 @@ class Command(BaseCommand):
         elif theme not in available:
             raise CommandError(f"Theme '{theme}' is not available. Available: {', '.join(sorted(available))}")
 
-        overrides = {}
-        if options.get("remote_media"):
-            overrides["CAST_STYLEGUIDE_REMOTE_MEDIA"] = True
-
         factory = RequestFactory()
         request = cast(HtmxHttpRequest, factory.get("/cast/styleguide/", HTTP_HOST="localhost:8000"))
 
-        with override_settings(**overrides):
+        if options.get("reset"):
+            # Refuse ambiguous roots before any media write.
+            self._reference_roots(lock=False)
+        # The media is written before the page transaction, so that a slow storage
+        # does not hold row locks (or SQLite's write lock).
+        assets = prepare_styleguide_assets()
+        with reference_seed_writer():
             if options.get("reset"):
-                # Refuse ambiguous roots before any download or media write.
-                self._reference_roots(lock=False)
-            # Remote fetches and storage writes run before the page transaction, so
-            # no row locks (or SQLite's write lock) are held during downloads.
-            assets = prepare_styleguide_assets()
-            with reference_seed_writer():
-                if options.get("reset"):
-                    self._reset_reference_site(self._reference_roots())
-                styleguide_data = build_styleguide_data(request, assets=assets)
-                styleguide_context(
-                    styleguide_data, request, theme, ensure_renditions=True if options.get("with_renditions") else None
-                )
+                self._reset_reference_site(self._reference_roots())
+            styleguide_data = build_styleguide_data(request, assets=assets)
+            styleguide_context(
+                styleguide_data, request, theme, ensure_renditions=True if options.get("with_renditions") else None
+            )
 
         if options.get("reset"):
             self.stdout.write(self.style.WARNING("Reference site data replaced."))

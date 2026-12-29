@@ -274,25 +274,12 @@ replaced files only after commit. Audio and video form saves continue into
 that ingest boundary. Future upload transports must use the same service
 instead of saving media forms directly.
 
-Remote byte fetches use ``cast.safe_fetch.fetch_bytes`` with an explicit
-``FetchPolicy``. The policy controls allowed origins, redirects, response and
-error-body byte caps, timeouts, and private-address blocking. When
-``block_private_addresses`` is enabled, addresses that Python's ``ipaddress``
-module classifies as non-global, plus multicast addresses, are rejected before
-the request opens. Redirect following cannot be combined with this check.
-Operator-configured Voxhelm origins deliberately disable it while retaining
-same-origin and size controls. Styleguide acquisition uses configured source and
-additional CDN origins, default private-address blocking, complete-response
-admission and per-invocation attempt limits (see :doc:`reference/settings`).
-
-With ``block_private_addresses`` enabled, ``fetch_bytes`` binds the connection
-to the addresses approved by that check: the host is not resolved again, so a
-second DNS answer (DNS rebinding) cannot send the request to a private address.
-The request keeps its host name for the ``Host`` header and, over HTTPS, for SNI
-and certificate verification, for IPv4 and IPv6 alike. Proxy environment
-variables (``http_proxy``, ``https_proxy``) do not apply to these fetches,
-because a proxy would resolve the host itself. Redirects stay refused; an
-importer that adds redirect support must revalidate and pin every target.
+The Voxhelm client is the only code that fetches bytes over HTTP. It reads
+responses and error bodies up to a byte cap and refuses redirects, through the
+helpers in ``cast.safe_fetch``. Its server is chosen by the operator and may have
+a private address. django-cast has no helper for addresses that editors or
+visitors supply: such an importer needs its own allowlist and private-address
+check, bound to the connection.
 
 API Architecture
 ----------------
@@ -414,7 +401,7 @@ Code Organization
     ├── private_storage.py          # Private media storage
     ├── storage_errors.py           # Tells storage outages from missing files
     ├── audio_access.py             # Access control for audio/transcripts
-    ├── safe_fetch.py               # Bounded HTTP fetches
+    ├── safe_fetch.py               # Byte caps and redirects of the Voxhelm client
     ├── utils.py                    # Storage helpers
     │
     │   # Transcripts and Voxhelm
@@ -457,7 +444,7 @@ Code Organization
     ├── quickstart.py               # django-cast-quickstart command
     ├── quickstart_templates/       # Project templates for quickstart
     ├── devdata_fixtures/           # Bundled development media samples
-    ├── styleguide/                 # Development styleguide: demo pages, remote media
+    ├── styleguide/                 # Development styleguide: demo pages and media
     └── devdata.py                  # Test and styleguide data builders
 
 ``tests/docs_paths_test.py`` fails when this tree misses a top-level module or

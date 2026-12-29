@@ -38,6 +38,27 @@ Upgrade actions
   ``media_missing --check-backup``. Delete it only after the upgrade, because
   in earlier releases ``media_replace`` and ``media_stale`` refuse to run without it.
 
+- The styleguide no longer downloads images, audio, video addresses and
+  transcripts from other sites. It always shows its own demo media. Delete these
+  settings; a leftover one has no effect: ``CAST_STYLEGUIDE_REMOTE_MEDIA``,
+  ``CAST_STYLEGUIDE_REMOTE_ALLOWED_ORIGINS``,
+  ``CAST_STYLEGUIDE_REMOTE_ALLOW_PRIVATE``, ``CAST_STYLEGUIDE_REMOTE_TIMEOUT``,
+  ``CAST_STYLEGUIDE_IMAGE_SOURCE_URLS``, ``CAST_STYLEGUIDE_IMAGE_LIMIT``,
+  ``CAST_STYLEGUIDE_PODCAST_SOURCE_URL``,
+  ``CAST_STYLEGUIDE_TRANSCRIPT_SOURCE_URL``,
+  ``CAST_STYLEGUIDE_TRANSCRIPT_MAX_SEGMENTS``,
+  ``CAST_STYLEGUIDE_VIDEO_SOURCE_URL`` and ``CAST_STYLEGUIDE_GALLERY_CHUNK_SIZE``.
+  Remove ``--remote-media`` from calls of ``ensure_reference_site``, which
+  refuses the option now. Files downloaded earlier stay in the media library.
+  An existing demo episode keeps its downloaded audio until
+  ``ensure_reference_site --reset``.
+- Code that imported the fetcher has to go: ``fetch_bytes``, ``FetchPolicy``,
+  ``FetchError`` and ``validate_fetch_url`` in ``cast.safe_fetch`` with the
+  ``pinned_addresses`` argument of ``open_url``, and
+  ``StyleguideRemoteFile``, ``StyleguideRemoteVideo``, ``StyleguideRemoteMedia``,
+  ``STYLEGUIDE_REMOTE_BYTE_LIMITS`` and ``STYLEGUIDE_USER_AGENT`` in
+  ``cast.views.styleguide``. The Voxhelm client works as before.
+
 - Update parsers of ``media_sizes`` output. Podcast audio now has its own
   subtotal and leaves the ``misc`` subtotal. Sizes carry the ``MiB`` unit,
   and totals also include exact byte counts. Use ``--summary-only`` to omit
@@ -264,13 +285,8 @@ Security and hardening
   (publish). Approve legitimate held comments before training the first filter,
   because training counts non-public comments as spam
   (:ref:`CAST_COMMENTS_HOLD_WITHOUT_SPAMFILTER <cast_comments_hold_without_spamfilter>`).
-- ``cast.safe_fetch.fetch_bytes`` binds the connection to the addresses its
-  private-address check approved, so a DNS answer that changes between check and
-  connect (DNS rebinding) cannot reach a private address. The host name stays in
-  the ``Host`` header and in TLS SNI and certificate verification, for IPv4 and
-  IPv6. With the check on, proxy environment variables are no longer used for
-  these fetches (styleguide remote media). Callers and
-  ``CAST_STYLEGUIDE_REMOTE_ALLOW_PRIVATE`` are unchanged.
+- The styleguide's downloader is gone (see Upgrade actions), so staff requests
+  to ``/cast/styleguide/`` no longer open connections to other hosts.
 
 - The theme-update API endpoint (``POST /api/update_theme/``) checks Django's
   CSRF token for every visitor. DRF skipped the check for anonymous requests,
@@ -833,11 +849,11 @@ Internal
 - Feeds select their posts in ``feed_posts`` of ``cast.models.repository``.
 - ``scripts/compare_output.py`` compares the pages and feeds of the working tree
   with those of a Git revision, byte for byte (:doc:`/development`).
-- The styleguide lives in the ``cast.styleguide`` package (``scraping``,
-  ``remote_media``, ``themes``, ``seed``, ``preview``); ``cast.views.styleguide``
+- The styleguide lives in the ``cast.styleguide`` package (``themes``, ``seed``,
+  ``preview``); ``cast.views.styleguide``
   only checks access and renders. The ``styleguide_prefetch`` and
   ``ensure_reference_site`` commands no longer import private view functions.
-  Public names stay importable from ``cast.views.styleguide``. Removed: the
+  The remaining public names stay importable from ``cast.views.styleguide``. Removed: the
   scraped gallery markup, which no template received, and a video block that
   the seeded pages never contained.
 - ``record_speaker_mapping_decisions`` in ``cast.transcripts.services`` stores

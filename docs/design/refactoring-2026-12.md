@@ -45,7 +45,7 @@ Most valuable first: code that changes often and where a missed copy is a defect
 | 2 | Public transcript documents have their own module with one read, map and sanitize path per format; one template fallback | done |
 | 3 | One way to admit and save a comment, used by the Ajax view and the stock view | done |
 | 4 | One queryset per feed type, dead branches gone | done |
-| 5 | The styleguide is a package: page scraping, remote media, theme choice, seeding, context; the view only admits and renders | done |
+| 5 | The styleguide is a package: page scraping, remote media, theme choice, seeding, context; the view only admits and renders | done; scraping and remote media removed on 2026-12-29 |
 | 6 | Editor decisions on speaker names are stored next to the sync that makes them stale again, not in the form | done |
 | 7 | A facet has one filter and one count, used by the filter form, the facet counts API, the modal and the search suggestions | done |
 

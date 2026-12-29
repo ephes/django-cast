@@ -740,9 +740,6 @@ Useful for testing themes and development.
     # Create with a specific theme
     python manage.py ensure_reference_site --theme bootstrap5
 
-    # Pull real media from production for realistic demos
-    python manage.py ensure_reference_site --remote-media
-
     # Delete and recreate from scratch
     python manage.py ensure_reference_site --reset
 
@@ -755,10 +752,6 @@ Options:
     Theme slug to use. Defaults to the first available styleguide theme
     (preferring bootstrap5, bootstrap4, plain in that order).
 
-``--remote-media``
-    Pull real images and audio from production URLs configured via
-    ``CAST_STYLEGUIDE_*`` settings for better-looking demos.
-
 ``--reset``
     Replace only the designated ``styleguide-blog`` and ``styleguide-podcast``
     roots directly below the selected Site's root page, including their descendants.
@@ -768,8 +761,8 @@ Options:
     any media is prepared or any page is deleted. Matching slugs elsewhere in the
     page tree are preserved and are not reused by the builder.
 
-    Media (including any remote fetch) is prepared and committed before the page
-    transaction starts, so no page locks are held during remote downloads. Root
+    Media is prepared and committed before the page transaction starts, so no page
+    locks are held while a slow storage takes the files. Root
     checks, deletion, content creation and context preparation share one database
     transaction: a failed rebuild restores the old reference pages and their
     identities. Content creation and context preparation still write to storage
@@ -781,8 +774,8 @@ Options:
 ``--with-renditions``
     Generate missing preview gallery renditions for this invocation.
 
-Without these flags, the command uses the configured remote-media and rendition
-settings.
+Without this flag, the command uses the configured
+``CAST_STYLEGUIDE_GENERATE_RENDITIONS`` value.
 
 On success, the command prints the resolved blog and podcast URLs plus a post
 count summary scoped to the created reference blog.
@@ -794,8 +787,8 @@ The styleguide view and ``ensure_reference_site`` reserve the stable Wagtail
 root row before looking up or creating reference pages. This also obtains the
 SQLite writer reservation before any seed read snapshot; PostgreSQL writers
 serialize on the same root. Reset rechecks ownership after admission. User
-setup uses a separate short reservation; remote downloads and media preparation
-run before the page transaction and hold no seed writer lock.
+setup uses a separate short reservation; media preparation runs before the page
+transaction and holds no seed writer lock.
 
 
 styleguide_prefetch

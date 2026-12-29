@@ -7,41 +7,7 @@ from django.test import RequestFactory
 
 from cast.devdata import create_blog, create_gallery, create_image, create_podcast, create_user
 from cast.models import Post
-from cast.styleguide import preview, remote_media, seed
-
-
-class DummyResponse:
-    def __init__(self, data: bytes) -> None:
-        self._data = data
-
-    def read(self) -> bytes:
-        return self._data
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        return False
-
-
-def _find_block_types(value, target_type: str) -> bool:
-    if isinstance(value, dict):
-        if value.get("type") == target_type:
-            return True
-        return any(_find_block_types(child, target_type) for child in value.values())
-    if isinstance(value, list):
-        return any(_find_block_types(child, target_type) for child in value)
-    return False
-
-
-def _tiny_png_bytes() -> bytes:
-    return (
-        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00"
-        b"\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
-        b"\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc````"
-        b"\x00\x00\x00\x05\x00\x01\xa5\xf6E@\x00\x00"
-        b"\x00\x00IEND\xaeB`\x82"
-    )
+from cast.styleguide import preview, seed
 
 
 def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
@@ -52,19 +18,10 @@ def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
     podcast = object()
     episode = object()
     post = object()
-    cover_image = object()
     media_image = object()
     audio = object()
     galleries = [object()]
     transcript = {"version": 1, "transcripts": ["segment"]}
-    fetched_media = SimpleNamespace(
-        gallery_images=["remote-image"],
-        cover_image=cover_image,
-        audio=audio,
-        transcript_data={"version": 1},
-        video_url="https://example.com/video.mp4",
-        video_poster_url="https://example.com/poster.jpg",
-    )
     media = SimpleNamespace(audio=audio, image=media_image)
     calls: dict[str, object] = {}
 
@@ -73,11 +30,10 @@ def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
     monkeypatch.setattr(seed, "create_user", lambda **_kwargs: raw_user)
     monkeypatch.setattr(seed, "_harden_styleguide_user", lambda _user: user)
     monkeypatch.setattr(seed, "_ensure_blog", lambda _site, _user: blog)
-    monkeypatch.setattr(remote_media, "fetch_styleguide_remote_media", lambda _user: fetched_media)
-    monkeypatch.setattr(seed, "_create_styleguide_galleries", lambda images, _user: galleries if images else [])
+    monkeypatch.setattr(seed, "_create_styleguide_galleries", lambda: galleries)
 
-    def fake_create_media(**kwargs):
-        calls["create_media"] = kwargs
+    def fake_create_media(*args):
+        calls["create_media"] = args
         return media
 
     monkeypatch.setattr(seed, "_create_styleguide_media", fake_create_media)
@@ -113,15 +69,8 @@ def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
         podcast=podcast,
         episode=episode,
         transcript=transcript,
-        video_url="https://example.com/video.mp4",
-        video_poster_url="https://example.com/poster.jpg",
     )
-    assert calls["create_media"] == {
-        "audio": audio,
-        "gallery": galleries[0],
-        "gallery_images": ["remote-image"],
-        "user": user,
-    }
+    assert calls["create_media"] == (galleries[0], user)
     assert calls["tags"] == [post]
     assert calls["podlove"] == (audio, transcript)
     assert calls["comments"] == [(post, site, user)]
@@ -130,7 +79,7 @@ def test_styleguide_ensure_seed_data_orchestrates_seed_flow(monkeypatch):
         "podcast": podcast,
         "posts": [post],
         "episode": episode,
-        "image": cover_image,
+        "image": media_image,
     }
 
 
@@ -145,8 +94,6 @@ def test_styleguide_build_data_uses_seed_data_for_repositories(monkeypatch):
         podcast=object(),
         episode=object(),
         transcript={"version": 1},
-        video_url="https://example.com/video.mp4",
-        video_poster_url="https://example.com/poster.jpg",
     )
     blog_repository = object()
     podcast_repository = object()
@@ -176,8 +123,6 @@ def test_styleguide_build_data_uses_seed_data_for_repositories(monkeypatch):
     assert data.episode is seed_data.episode
     assert data.podcast_repository is podcast_repository
     assert data.transcript == seed_data.transcript
-    assert data.video_url == seed_data.video_url
-    assert data.video_poster_url == seed_data.video_poster_url
     assert calls == [(request, seed_data.blog), (request, seed_data.podcast)]
 
 
@@ -193,20 +138,13 @@ def test_styleguide_build_data_without_posts(monkeypatch):
 
 @pytest.mark.django_db
 def test_styleguide_ensure_episode_branches(settings, site, monkeypatch):
-    settings.CAST_STYLEGUIDE_TRANSCRIPT_MAX_SEGMENTS = 2
     user = create_user(name="episode-user", password="episode-user")
     create_blog(owner=user, site=site)
     podcast = create_podcast(owner=user, site=site)
-    media = seed._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
+    media = seed._create_styleguide_media(seed._create_styleguide_galleries()[0], user)
 
     galleries = [create_gallery(images=[create_image()])]
-    episode, transcript = seed._ensure_episode(
-        podcast,
-        user,
-        media,
-        galleries,
-        None,
-    )
+    episode, transcript = seed._ensure_episode(podcast, user, media, galleries)
     assert episode.podcast_audio is not None
     assert transcript["transcripts"]
 
@@ -222,13 +160,7 @@ def test_styleguide_ensure_episode_branches(settings, site, monkeypatch):
 
     monkeypatch.setattr(seed, "_styleguide_should_refresh_body", lambda *_args, **_kwargs: True)
 
-    episode_again, transcript_again = seed._ensure_episode(
-        podcast,
-        user,
-        media,
-        galleries,
-        transcript,
-    )
+    episode_again, transcript_again = seed._ensure_episode(podcast, user, media, galleries)
     assert episode_again.pk == episode.pk
     assert transcript_again["transcripts"]
 
@@ -238,27 +170,15 @@ def test_styleguide_ensure_episode_does_not_refresh_body(settings, site, monkeyp
     user = create_user(name="episode-no-refresh", password="episode-no-refresh")
     create_blog(owner=user, site=site)
     podcast = create_podcast(owner=user, site=site)
-    media = seed._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
+    media = seed._create_styleguide_media(seed._create_styleguide_galleries()[0], user)
     galleries = [create_gallery(images=[create_image()])]
 
-    episode, transcript = seed._ensure_episode(
-        podcast,
-        user,
-        media,
-        galleries,
-        None,
-    )
+    episode, transcript = seed._ensure_episode(podcast, user, media, galleries)
     episode.body = "[]"
     episode.save()
 
     monkeypatch.setattr(seed, "_styleguide_should_refresh_body", lambda *_args, **_kwargs: False)
-    episode_again, _transcript_again = seed._ensure_episode(
-        podcast,
-        user,
-        media,
-        galleries,
-        transcript,
-    )
+    episode_again, _transcript_again = seed._ensure_episode(podcast, user, media, galleries)
     assert episode_again.pk == episode.pk
 
 
@@ -571,7 +491,7 @@ def test_ensure_posts_updates_stale_visible_date(site):
 
     # First call creates posts with spread dates
     galleries = [create_gallery(images=[create_image()])]
-    media = seed._create_styleguide_media(gallery=None, gallery_images=[], audio=None, user=user)
+    media = seed._create_styleguide_media(seed._create_styleguide_galleries()[0], user)
     posts = seed._ensure_posts(blog, user, media, galleries)
     assert len(posts) >= 2
 

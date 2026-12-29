@@ -213,9 +213,10 @@ the route seeds pages and media and is limited to staff):
 
 This renders seeded preview components for the active theme (cards, media blocks,
 comments, galleries, podcast snippets). It is the fastest way to inspect visual
-regressions in isolated sections. Installed django-cast packages include the
-audio and video fixtures for local styleguide seeding, using a generated
-440 Hz tone and a test-pattern video. Callers of
+regressions in isolated sections. The demo pages and media are created locally;
+the styleguide loads nothing from other sites. Installed django-cast packages
+include the audio and video fixtures for it, a generated 440 Hz tone and a
+test-pattern video. Callers of
 ``cast.devdata.create_m4a_file`` and ``create_mp4_file`` can supply a
 ``fixture_dir`` to use their own files. The styleguide seed account uses the
 configured Django user model and its ``USERNAME_FIELD``. The account is
@@ -1015,13 +1016,3 @@ JavaScript and SCSS build. Test modules use the
 The Django asset freshness check in DEBUG mode skips source files or manifests
 that disappear during a build or branch switch. Remaining comparable files can
 still trigger ``cast.W001`` when the built assets are stale.
-
-Remote styleguide configuration
-===============================
-
-Existing remote-demo configurations may need explicit media CDN origins in
-``CAST_STYLEGUIDE_REMOTE_ALLOWED_ORIGINS``. Configured page origins are admitted
-automatically; scraped markup cannot extend that list. Leave
-``CAST_STYLEGUIDE_REMOTE_ALLOW_PRIVATE`` at its default ``False`` except for
-trusted local development sources. Refused remote data uses synthetic demo
-content. See :doc:`reference/settings` for response, schema and attempt limits.

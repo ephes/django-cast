@@ -140,9 +140,10 @@ This is the canonical planning backlog for django-cast. Keep it small and action
     [backlog/2026-06-19-programmatic-content-editing-api.md](backlog/2026-06-19-programmatic-content-editing-api.md)
     (see Open Questions)
   - Status: deferred for now.
-  - Prerequisite implemented: the shared upload and bounded-fetch contracts are documented in
-    [the media-ingestion service plan](backlog/2026-09-16-media-ingestion-service.md); remote imports must add
-    connect-time address pinning and redirect revalidation before accepting attacker-controlled URLs.
+  - Prerequisite implemented: the shared upload contract is documented in
+    [the media-ingestion service plan](backlog/2026-09-16-media-ingestion-service.md). The fetcher with origin
+    allowlist, private-address check and address pinning (`fetch_bytes`) was removed with the styleguide downloads,
+    its only user; commit `f0232c10` still has it in `src/cast/safe_fetch.py`. An import needs such a check again.
   - Scope: design how editor clients could import images/media from remote URLs with explicit server-side validation
     (SSRF protection, allowed schemes/hosts, size/content-type limits, the existing editor probe budget) so it is useful
     for agents but safe for production sites.

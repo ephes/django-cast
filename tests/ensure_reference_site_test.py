@@ -61,14 +61,6 @@ def test_ensure_reference_site_with_renditions(site):
     assert Blog.objects.filter(slug=STYLEGUIDE_BLOG_SLUG).exists()
 
 
-def test_ensure_reference_site_remote_media_flag(site, settings):
-    """--remote-media enables the remote media setting."""
-    # No configured URLs: the explicit flag stays local to this invocation.
-    call_command("ensure_reference_site", remote_media=True)
-    assert Blog.objects.filter(slug=STYLEGUIDE_BLOG_SLUG).exists()
-    assert not hasattr(settings, "CAST_STYLEGUIDE_REMOTE_MEDIA")
-
-
 def test_reset_preserves_unrelated_colliding_pages(site, blog, podcast, user):
     from wagtail.models import Page
 
@@ -172,38 +164,30 @@ def test_failed_reset_preserves_original_reference_tree(site, monkeypatch, failu
 
 
 @pytest.mark.parametrize("fail_build", [False, True])
-def test_command_flags_are_local_to_each_call(site, settings, monkeypatch, fail_build):
+def test_with_renditions_is_local_to_each_call(site, settings, monkeypatch, fail_build):
     from cast.management.commands import ensure_reference_site as command
-    from cast.styleguide import remote_media
 
-    settings.CAST_STYLEGUIDE_REMOTE_MEDIA = False
     settings.CAST_STYLEGUIDE_GENERATE_RENDITIONS = False
     seen = []
     original_context = command.styleguide_context
 
     def context(*args, **kwargs):
         assert settings.CAST_STYLEGUIDE_GENERATE_RENDITIONS is False
-        seen.append((settings.CAST_STYLEGUIDE_REMOTE_MEDIA, kwargs["ensure_renditions"]))
+        seen.append(kwargs["ensure_renditions"])
         if fail_build:
             raise RuntimeError("synthetic option failure")
         return original_context(*args, **kwargs)
 
     monkeypatch.setattr(command, "styleguide_context", context)
-    monkeypatch.setattr(
-        remote_media,
-        "fetch_styleguide_remote_media",
-        lambda user: remote_media._empty_styleguide_remote_media(),
-    )
     if fail_build:
         with pytest.raises(RuntimeError, match="synthetic option"):
-            call_command("ensure_reference_site", remote_media=True, with_renditions=True)
+            call_command("ensure_reference_site", with_renditions=True)
     else:
-        call_command("ensure_reference_site", remote_media=True, with_renditions=True)
-    assert settings.CAST_STYLEGUIDE_REMOTE_MEDIA is False
+        call_command("ensure_reference_site", with_renditions=True)
     assert settings.CAST_STYLEGUIDE_GENERATE_RENDITIONS is False
     fail_build = False
     call_command("ensure_reference_site")
-    assert seen == [(True, True), (False, None)]
+    assert seen == [True, None]
 
 
 @pytest.mark.parametrize("with_site", [False, True])
@@ -234,19 +218,20 @@ def test_reference_builder_does_not_adopt_foreign_roots(site, blog, user):
 
 @pytest.mark.parametrize("reset", [False, True])
 def test_media_preparation_runs_outside_the_page_transaction(site, monkeypatch, reset):
-    """Remote downloads must not hold page row locks or SQLite's write lock."""
+    """Writing media to a slow storage must not hold page row locks or SQLite's write lock."""
     from django.db import connection
 
-    from cast.styleguide import remote_media
+    from cast.styleguide import seed
 
     call_command("ensure_reference_site")
     test_depth = len(connection.atomic_blocks)
     depths = []
+    create_media = seed._create_styleguide_media
 
-    def fetch(user):
+    def create(*args):
         depths.append(len(connection.atomic_blocks))
-        return remote_media._empty_styleguide_remote_media()
+        return create_media(*args)
 
-    monkeypatch.setattr(remote_media, "fetch_styleguide_remote_media", fetch)
+    monkeypatch.setattr(seed, "_create_styleguide_media", create)
     call_command("ensure_reference_site", reset=reset)
     assert depths == [test_depth]

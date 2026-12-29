@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any, cast
-from urllib.parse import urlparse
 
 from django.utils.safestring import mark_safe
 from wagtail.images.models import Image, Rendition
@@ -19,7 +17,6 @@ from cast.models import (
     Gallery,
     Podcast,
     Post,
-    Video,
 )
 from cast.models.image_renditions import (
     create_missing_renditions_for_images,
@@ -31,29 +28,6 @@ from cast.models.repository import BlogIndexContext
 from . import seed, themes
 from .seed import StyleguideAssets, StyleguideMedia
 from .themes import StyleguideTheme
-
-
-@dataclass(frozen=True)
-class StyleguideRemoteFile:
-    url: str
-
-
-@dataclass(frozen=True)
-class StyleguideRemoteVideo:
-    original: StyleguideRemoteFile
-    poster: StyleguideRemoteFile | None = None
-
-    def get_mime_type(self) -> str:
-        path = urlparse(self.original.url).path.lower()
-        if "." in path:
-            ext = path.rsplit(".", 1)[-1]
-        else:
-            ext = ""
-        return {
-            "mp4": "video/mp4",
-            "mov": "video/quicktime",
-            "avi": "video/x-msvideo",
-        }.get(ext, "video/mp4")
 
 
 class StyleguideData:
@@ -69,8 +43,6 @@ class StyleguideData:
         episode: Episode,
         podcast_repository: BlogIndexContext,
         transcript: dict[str, Any],
-        video_url: str | None = None,
-        video_poster_url: str | None = None,
     ) -> None:
         self.blog = blog
         self.blog_repository = blog_repository
@@ -81,8 +53,6 @@ class StyleguideData:
         self.episode = episode
         self.podcast_repository = podcast_repository
         self.transcript = transcript
-        self.video_url = video_url
-        self.video_poster_url = video_poster_url
 
 
 def build_styleguide_data(request: HtmxHttpRequest, *, assets: StyleguideAssets | None = None) -> StyleguideData:
@@ -97,8 +67,6 @@ def build_styleguide_data(request: HtmxHttpRequest, *, assets: StyleguideAssets 
         episode=seed_data.episode,
         podcast_repository=BlogIndexContext.create_from_django_models(request, seed_data.podcast),
         transcript=seed_data.transcript,
-        video_url=seed_data.video_url,
-        video_poster_url=seed_data.video_poster_url,
     )
 
 
@@ -208,15 +176,6 @@ def styleguide_context(
         limit=1,
         ensure_renditions=ensure_renditions,
     )
-    if styleguide_data.video_url:
-        styleguide_video: Video | StyleguideRemoteVideo = StyleguideRemoteVideo(
-            original=StyleguideRemoteFile(styleguide_data.video_url),
-            poster=StyleguideRemoteFile(styleguide_data.video_poster_url)
-            if styleguide_data.video_poster_url
-            else None,
-        )
-    else:
-        styleguide_video = styleguide_data.media.video
     transcript_excerpt = _styleguide_transcript_excerpt(styleguide_data.transcript)
     gallery_gap_text = (
         "This paragraph exists to stress test spacing between media groups and long-form text in real posts. "
@@ -248,7 +207,7 @@ def styleguide_context(
         "styleguide_gallery_blocks": gallery_blocks,
         "styleguide_gallery_gap_text": gallery_gap_text,
         "styleguide_audio": styleguide_data.media.audio,
-        "styleguide_video": styleguide_video,
+        "styleguide_video": styleguide_data.media.video,
         "styleguide_episode": episode,
         "styleguide_episode_repository": podcast_repository,
         "styleguide_transcript": styleguide_data.transcript,
