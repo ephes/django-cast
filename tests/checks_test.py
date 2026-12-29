@@ -117,15 +117,6 @@ class TestFindStaleAssets:
         assert _find_stale_assets(repo) == []
 
 
-def _fake_checks_file(repo_root: Path) -> Path:
-    """Create a fake src/cast/checks.py path inside a tmp repo root."""
-    fake_cast = repo_root / "src" / "cast"
-    fake_cast.mkdir(parents=True, exist_ok=True)
-    fake_file = fake_cast / "checks.py"
-    fake_file.write_text("")
-    return fake_file
-
-
 class TestCheckAssetFreshness:
     def test_skips_when_debug_false(self, settings):
         settings.DEBUG = False
@@ -135,17 +126,15 @@ class TestCheckAssetFreshness:
     def test_skips_when_not_dev_checkout(self, settings, tmp_path, mocker):
         """No pyproject.toml above src/cast/ → skip (not a dev checkout)."""
         settings.DEBUG = True
-        fake_file = _fake_checks_file(tmp_path)
         # No pyproject.toml in tmp_path
-        mocker.patch("cast.checks.__file__", str(fake_file))
+        mocker.patch("cast.checks.CAST_DIR", tmp_path / "src" / "cast")
         warnings = check_asset_freshness(None)
         assert warnings == []
 
     def test_returns_warning_when_stale(self, settings, asset_tree, mocker):
         settings.DEBUG = True
         repo, ts_file, manifest = asset_tree
-        fake_file = _fake_checks_file(repo)
-        mocker.patch("cast.checks.__file__", str(fake_file))
+        mocker.patch("cast.checks.CAST_DIR", repo / "src" / "cast")
         # Make source newer
         os.utime(ts_file, (2, 2))
         warnings = check_asset_freshness(None)
@@ -157,7 +146,7 @@ class TestCheckAssetFreshness:
     def test_asset_disappearance_does_not_abort_check(self, settings, asset_tree, mocker, vanishing):
         settings.DEBUG = True
         repo, ts_file, manifest = asset_tree
-        mocker.patch("cast.checks.__file__", str(_fake_checks_file(repo)))
+        mocker.patch("cast.checks.CAST_DIR", repo / "src" / "cast")
         os.utime(ts_file, (2, 2))
         extra_source = ts_file.with_name("vanishing.ts")
         extra_source.touch()
@@ -197,8 +186,7 @@ class TestCheckAssetFreshness:
     def test_no_warning_when_fresh(self, settings, asset_tree, mocker):
         settings.DEBUG = True
         repo, ts_file, manifest = asset_tree
-        fake_file = _fake_checks_file(repo)
-        mocker.patch("cast.checks.__file__", str(fake_file))
+        mocker.patch("cast.checks.CAST_DIR", repo / "src" / "cast")
         # Make manifest newer
         os.utime(manifest, (3, 3))
         warnings = check_asset_freshness(None)

@@ -37,6 +37,9 @@
 - Tests run with coverage via `uv run pytest -n 4 --cov --cov-report=` and `uv run coverage report`; `fail_under = 100` is configured in `pyproject.toml`.
 - Use `just test-serial` for order-dependent debugging; parallel workers keep separate databases and fingerprints.
 - Maintain 100% test coverage for the Python test suite.
+- Never replace `__file__` of a module under `src/cast` in a test. coverage.py reads it once per worker to decide
+  whether to measure the module, and a foreign path drops the whole file from that worker: all tests pass, but the
+  coverage is 99% in some random orders. Replace a module constant instead (`cast.checks.CAST_DIR`).
 - Transcript evidence tests use synthetic bounded/counting readers; hashing admits
   10 MiB per public artifact and 30 MiB in aggregate for editor evidence only
   (`enforce_byte_budget=True`), without signing partial hashes; save() and public

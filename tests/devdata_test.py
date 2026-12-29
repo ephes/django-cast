@@ -9,10 +9,15 @@ from cast.models import Audio, Episode, Gallery, Video
 
 
 def test_default_media_fixtures_do_not_need_the_checkout(monkeypatch, tmp_path):
-    monkeypatch.setattr(devdata, "__file__", str(tmp_path / "installed" / "cast" / "devdata.py"))
-
     for upload in (devdata.create_m4a_file(), devdata.create_mp4_file(fixture_name="test_video.mp4")):
         assert upload.read(16)[4:8] == b"ftyp"
+
+    # They come from the installed package, wherever that is.
+    installed = tmp_path / "cast" / "devdata_fixtures"
+    installed.mkdir(parents=True)
+    (installed / "test.m4a").write_bytes(b"installed")
+    monkeypatch.setattr(devdata, "files", lambda package: tmp_path / package)
+    assert devdata.create_m4a_file().read() == b"installed"
 
 
 def test_media_fixtures_accept_an_explicit_directory(tmp_path):

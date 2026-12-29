@@ -19,6 +19,9 @@ from cast.appsettings import CAST_SETTING_REGISTRY
 from cast.podlove import invalid_podlove_theme_override_paths
 from cast.post_body_blocks import validate_post_body_block_setting
 
+# Tests replace this, never ``__file__``: coverage.py reads that to decide whether to measure the module.
+CAST_DIR = Path(__file__).resolve().parent  # src/cast/
+
 # Source extensions to consider
 SOURCE_EXTENSIONS = frozenset({".ts", ".tsx", ".js", ".jsx", ".vue", ".css", ".scss", ".sass"})
 
@@ -194,8 +197,7 @@ def check_asset_freshness(
         return warnings
 
     # Try to find the repo root by looking for pyproject.toml above src/cast/
-    cast_dir = Path(__file__).resolve().parent  # src/cast/
-    repo_root = cast_dir.parent.parent  # repo root (above src/)
+    repo_root = CAST_DIR.parent.parent  # repo root (above src/)
     if not (repo_root / "pyproject.toml").is_file():
         return warnings  # not a development checkout
 

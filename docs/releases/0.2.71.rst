@@ -856,6 +856,8 @@ Fixes
 Internal
 ~~~~~~~~
 
+- The coverage of a parallel test run no longer drops to 99% in some random orders. Tests replaced
+  ``cast.checks.__file__``, which coverage.py reads to decide whether to measure a module.
 - The repository-local Playwright skill (``.claude/skills/playwright``)
   describes the opt-in ``*_browser_test.py`` tests (``CAST_RUN_BROWSER=1``) and
   ``scripts/playwright_utils.py`` instead of a ``tests/e2e/`` layout with
