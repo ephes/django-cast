@@ -30,9 +30,10 @@ MAX_INSPECTION_PIXELS = 75_000_000
 # Pillow opens a JPEG with further pictures behind the first as MPO, except for Ultra HDR.
 JPEG_FORMATS = {"JPEG", "MPO"}
 # Coordinates and names of places in XMP, and the position in a video that some phones append to a photo.
+# A program chooses the prefix of a namespace itself: photoshop:City may be called ps:City.
 LOCATION = re.compile(
-    rb"gps_?(?:dest_?)?l(?:at|on)|geo:l(?:at|on)|photoshop:(?:city|state|country)"
-    rb"|iptc4xmp\w+:(?:\w*location|city|country|province)"
+    rb"gps_?(?:dest_?)?l(?:at|on)|geo:l(?:at|on)|/wgs84_pos#"
+    rb"|[<:](?:city|state|country(?:code|name)?|province(?:state|name)?|(?:sub)?location\w*)[\s=>/]"
     rb"|com\.apple\.quicktime\.location|\xa9xyz.{4}[+-]\d",
     re.IGNORECASE | re.DOTALL,
 )
@@ -56,9 +57,12 @@ def max_megapixels(limit: int | None = None) -> int:
     return min(limit or MAX_INSPECTION_PIXELS, MAX_INSPECTION_PIXELS) // 1_000_000
 
 
-def check_budget(frames: int, pixels: int) -> None:
-    """Refuse images that need too much memory or time, before any pixel is decoded."""
-    if frames <= MAX_INSPECTION_FRAMES and pixels <= MAX_INSPECTION_PIXELS:
+def check_budget(frames: int, pixels: int, max_pixels: int | None = None) -> None:
+    """Refuse images that need too much memory or time, before any pixel is decoded.
+
+    A site can set a lower limit than ``MAX_INSPECTION_PIXELS`` for its uploads.
+    """
+    if frames <= MAX_INSPECTION_FRAMES and pixels <= min(max_pixels or MAX_INSPECTION_PIXELS, MAX_INSPECTION_PIXELS):
         return
     if frames == 1:
         raise GPSInspectionBudgetExceeded(
@@ -94,7 +98,6 @@ def has_location(upload: File) -> bool:
             found = GPS_INFO in image.getexif()
         else:
             found = has_gps(image)
-        # Some programs write UTF-16.
         xmp = image.info.get("xmp") or b""
         is_png = image.format == "PNG"
     upload.seek(0)
@@ -103,6 +106,8 @@ def has_location(upload: File) -> bool:
         found
         or GPS_ENTRY.search(data)
         or LOCATION.search(data)
+        # Some programs write XMP in UTF-16.
+        or LOCATION.search(data.replace(b"\0", b""))
         or LOCATION.search((xmp.encode() if isinstance(xmp, str) else xmp).replace(b"\0", b""))
         or (is_png and HIDDEN_PNG_TEXT.search(data))
     )
@@ -200,7 +205,9 @@ def check_before_decoding(field: WagtailImageField) -> None:
     def checked(data: Any) -> Any:
         try:
             if data:
-                _check_size_in_header(data)
+                # Wagtail checks both only after it has decoded the image.
+                field.check_image_file_size(data)
+                _check_size_in_header(data, field.max_image_pixels)
             return to_python(data)
         except GPSInspectionBudgetExceeded as exc:
             raise ValidationError(field.error_messages["file_too_many_pixels"], code="file_too_many_pixels") from exc
@@ -213,7 +220,7 @@ def check_before_decoding(field: WagtailImageField) -> None:
     setattr(field, "to_python", checked)
 
 
-def _check_size_in_header(upload: File) -> None:
+def _check_size_in_header(upload: File, max_pixels: int | None) -> None:
     try:
         with Image.open(upload) as image:
             pixels = image.width * image.height
@@ -223,7 +230,7 @@ def _check_size_in_header(upload: File) -> None:
         return  # Not an image, or an SVG. Wagtail's checks and the form explain it.
     finally:
         upload.seek(0)
-    check_budget(1, pixels)
+    check_budget(1, pixels, max_pixels)
 
 
 class GPSImageFormMixin(BaseImageForm):

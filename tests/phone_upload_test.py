@@ -17,6 +17,7 @@ from tests.phone_photos import (
     CITY_XMP,
     PLACE,
     POSITION_XMP,
+    XMP_HEADER,
     exif,
     hdr_photo,
     jpeg,
@@ -102,6 +103,42 @@ def test_a_place_in_xmp_is_removed_from_every_format(fmt, attributes):
 
     assert result != output.getvalue()
     assert_no_place(result)
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        CITY_XMP.replace("photoshop:", "ps:").replace(":photoshop=", ":ps="),
+        f'xmlns:e="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" e:CountryName = "{PLACE}"',
+        'xmlns:w="http://www.w3.org/2003/01/geo/wgs84_pos#" w:lat="12.5" w:long="34.25"',
+    ],
+)
+def test_a_place_is_found_whatever_the_prefix_of_its_namespace(attributes):
+    assert_no_place(clean(jpeg((60, 40), segments=[segment(0xE1, XMP_HEADER + xmp(attributes))])))
+
+
+def test_a_place_in_an_element_without_a_prefix_is_found():
+    packet = f'<rdf:li><City xmlns="http://ns.adobe.com/photoshop/1.0/">{PLACE}</City></rdf:li>'.encode()
+    assert_no_place(clean(jpeg((60, 40), segments=[segment(0xE1, XMP_HEADER + packet)])))
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-be"])
+@pytest.mark.parametrize("attributes", [POSITION_XMP, CITY_XMP])
+def test_a_place_in_utf_16_xmp_of_the_second_picture_is_removed(attributes, encoding):
+    original = hdr_photo(gps=False, ultra_hdr=True)
+    second = segment(0xE1, XMP_HEADER + xmp(attributes).decode().encode(encoding))
+    at = original.rindex(b"\xff\xd8\xff") + 20
+    assert_no_place(clean(original[:at] + second + original[at:]))
+
+
+def test_xmp_without_a_place_keeps_every_byte():
+    attributes = (
+        'xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" photoshop:DateCreated="2026-12-01" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" dc:format="image/jpeg" dc:description="Capital: city of statues" '
+        'xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/" Iptc4xmpCore:CiAdrCity="Studio"'
+    )
+    original = jpeg((60, 40), segments=[segment(0xE1, XMP_HEADER + xmp(attributes))])
+    assert clean(original) == original
 
 
 def test_xmp_in_utf_16_is_read(mocker):
@@ -197,6 +234,27 @@ def test_a_file_that_needs_too_much_memory_is_refused_before_it_is_decoded(mocke
         "This image is too large; please scale it down to at most 75 megapixels and upload it again.",
     )
     load.assert_not_called()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("limits", "code"),
+    [({"max_upload_size": 1000}, "file_too_large"), ({"max_image_pixels": 500_000}, "file_too_many_pixels")],
+)
+def test_the_lower_limits_of_the_site_apply_before_a_heic_is_decoded(mocker, admin_user, limits, code):
+    admin_user.is_superuser = True
+    output = BytesIO()
+    Image.effect_mandelbrot((1000, 800), (-2, -1.5, 1, 1.5), 20).convert("RGB").save(output, "HEIF")
+    form = image_form(admin_user, "a.heic", output.getvalue())
+    for attribute, value in limits.items():
+        setattr(form.fields["file"], attribute, value)
+    image_metadata.explain_refusals(form.fields["file"])
+    load = mocker.spy(ImageFile.ImageFile, "load")
+    opened = mocker.spy(Image, "open")
+
+    assert [error.code for error in form.errors.as_data()["file"]] == [code]
+    load.assert_not_called()
+    assert opened.call_count == (0 if code == "file_too_large" else 1)
 
 
 def png(size=(64, 48)):

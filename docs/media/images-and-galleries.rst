@@ -60,7 +60,8 @@ as a place, because the search cannot look into it. SVG images are always refuse
 
 The search does not find a place in the notes of the camera's manufacturer, in IPTC data without
 any of the entries above, or in what the photo shows. If XMP or EXIF names a place, those notes
-stay in the file with the rest of the EXIF data, but IPTC goes.
+stay in the file with the rest of the EXIF data, but IPTC goes. Names of places are found under any
+XMP prefix, and in UTF-8 as well as in UTF-16.
 
 Cast wraps the configured ``WAGTAILIMAGES_IMAGE_FORM_BASE`` during app startup,
 retaining custom form behavior. Validation sanitizes files before Wagtail stores
@@ -581,7 +582,9 @@ JPEG of 75 megapixels and 0.8 GB for a HEIC. Of a JPEG only the main picture cou
 map behind it. django-cast reads the size from the header and refuses the file before it decodes
 it. The limits also apply to images without a place. A lower ``WAGTAILIMAGES_MAX_IMAGE_PIXELS`` of
 your site stays in force, and so does ``WAGTAILIMAGES_MAX_UPLOAD_SIZE``: Wagtail's default of
-10 MB is too small for many photos with 48 megapixels.
+10 MB is too small for many photos with 48 megapixels. Both settings are checked before the image is
+decoded, and they apply to the uploaded file: a photo that is written again without its place can
+become larger than the upload.
 
 The read-only ``report_image_gps`` command uses the same bounded inspection.
 Before identifying the format or reading raster metadata, it copies each original
