@@ -209,12 +209,14 @@ def test_a_file_replaced_before_the_worker_starts_ends_the_transcription(
 ):
     with django_capture_on_commit_callbacks(execute=True):
         generation = enqueue_audio_transcript_generation(audio=audio).generation
+    attempt = generation.attempt_id
     replace_recording(audio)
 
     work(generation)
 
     assert (generation.status, voxhelm.requests) == (Status.FAILED, [])
     assert "The audio file was replaced" in generation.error_message
+    assert generation.attempt_id != attempt  # a late answer about it finds nothing to bring back
     assert generate(audio).voxhelm_job_id == "job-1"
 
 

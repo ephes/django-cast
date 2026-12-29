@@ -442,6 +442,8 @@ Fixes
 - If the file of an audio is replaced while its transcript is generated, the generation ends with
   a message, and nothing is imported. The transcript of the old recording ended up at the new one.
   Generating again transcribes the new file, also with ``generate_transcripts``.
+  The ``attempt_id`` of the generation changes with it, so that code of a site that still works on
+  the old attempt finds nothing to go on with.
 - ``WAGTAILIMAGES_MAX_UPLOAD_SIZE`` and a low ``WAGTAILIMAGES_MAX_IMAGE_PIXELS`` apply before a
   photo is decoded. For a HEIC they came only after most of the work, which takes several
   hundred megabytes for a large photo.

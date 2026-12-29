@@ -160,7 +160,8 @@ class TranscriptGeneration(models.Model):
 def end_generation_of_replaced_audio(audio: Audio, *, using: str) -> str:
     """End a running transcription whose audio file was replaced, and return the message for editors.
 
-    Whoever works on it notices at the next step that the attempt is over, at the latest before the import.
+    Whoever works on it notices at the next step that the attempt is over, at the latest before the import. The
+    attempt gets a new identity, so that a late answer about the old one cannot bring it back.
     """
     message = gettext("The audio file was replaced before its transcript was finished. Generate the transcript again.")
     now = timezone.now()
@@ -170,7 +171,7 @@ def end_generation_of_replaced_audio(audio: Audio, *, using: str) -> str:
         .exclude(status=TranscriptGeneration.Status.SUCCEEDED)
     )
     # A storage may keep the URL, and Voxhelm answers the same name and URL with the job of the old file.
-    unfinished.update(task_ref=f"cast-audio-{audio.pk}-{now:%Y%m%d%H%M%S%f}")
+    unfinished.update(task_ref=f"cast-audio-{audio.pk}-{now:%Y%m%d%H%M%S%f}", attempt_id=uuid4())
     unfinished.filter(status__in=TranscriptGeneration.ACTIVE_STATUSES).update(
         status=TranscriptGeneration.Status.FAILED, error_message=message, completed_at=now, updated_at=now
     )
