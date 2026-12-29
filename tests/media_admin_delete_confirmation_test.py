@@ -1,17 +1,19 @@
 """Admin media deletion only removes the generation the editor reviewed."""
 
+import dataclasses
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from django.core.files.base import ContentFile
-from django.db import close_old_connections, connection, transaction
+from django.db import DatabaseError, close_old_connections, connection, transaction
 from django.test import Client
 from django.utils import timezone
-from wagtail.models import Collection, GroupCollectionPermission
+from wagtail.models import Collection, GroupCollectionPermission, Locale, Page
 
-from cast.models import Audio, Transcript, Video
-from cast.views import media as media_views
+from cast.models import Audio, Episode, Podcast, Transcript, Video
+from cast.views import audio as audio_views, media as media_views
+from cast.views.audio import audio_admin_config
 from tests.admin_media_permissions_test import (
     MEDIA_ADMIN_CASES,
     MediaAdminCase,
@@ -244,6 +246,52 @@ def test_confirmation_waits_for_concurrent_writer_and_refuses_its_generation(dja
     assert not finished_before_release
     assert status == 409
     assert case.model.objects.filter(pk=item.pk).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_page_cannot_take_the_audio_between_the_check_and_the_deletion(django_user_model, monkeypatch):
+    """SQLite exercises the database writer claim; PostgreSQL exercises the lock against new references."""
+    # An earlier transactional test may have flushed the migrated rows.
+    Locale.objects.get_or_create(language_code="en")
+    if not Collection.objects.exists():
+        Collection.add_root(instance=Collection(name="Root"))
+    admin = django_user_model.objects.create_superuser(username="race-admin", password="password")
+    case = next(case for case in MEDIA_ADMIN_CASES if case.model is Audio)
+    audio = case.create_item(user=admin, collection=Collection.get_first_root_node(), title="Reviewed A")
+    root = Page.get_first_root_node() or Page.add_root(instance=Page(title="Root", slug="root"))
+    podcast = root.add_child(instance=Podcast(title="Race", slug="race", owner=admin))
+    episode = podcast.add_child(instance=Episode(title="Episode", slug="episode", owner=admin))
+    client = Client()
+    client.force_login(admin)
+    token = get_confirmation(client, case, audio)
+    takers = []
+
+    def take():
+        close_old_connections()
+        try:
+            return Episode.objects.filter(pk=episode.pk).update(podcast_audio=audio)
+        except DatabaseError:  # the audio is gone
+            return 0
+        finally:
+            close_old_connections()
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+
+        def check_then_take(item):
+            used_by = list(audio_admin_config.get_used_by(item))
+            takers.append(pool.submit(take))
+            assert not _done_within(takers[0], 0.3)
+            return used_by
+
+        config = dataclasses.replace(audio_admin_config, get_used_by=check_then_take)
+        monkeypatch.setattr(audio_views._views, "config", config)
+        response = client.post(media_admin_url(case, "delete", audio), {"confirmation": token})
+        takers[0].result(timeout=20)
+
+    assert response.status_code == 302
+    assert not Audio.objects.filter(pk=audio.pk).exists()
+    episode.refresh_from_db()
+    assert episode.podcast_audio_id is None
 
 
 def _done_within(future, seconds: float) -> bool:

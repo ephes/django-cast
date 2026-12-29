@@ -47,7 +47,7 @@ DELETE_CONFIRMATION_SALT = "cast.media-admin-delete"
 # Seconds a reviewed delete confirmation stays usable; afterwards the editor reviews again.
 DELETE_CONFIRMATION_MAX_AGE = 24 * 60 * 60
 STALE_DELETE_MESSAGE = _(
-    "This item changed since you opened the confirmation, or the confirmation expired. "
+    "This item or its use changed since you opened the confirmation, or the confirmation expired. "
     "Review the current item below before deleting it."
 )
 # What the column heads of the audio and video lists link to.
@@ -94,8 +94,8 @@ def reindex_saved(request: HttpRequest, obj: Any, describe: Callable[[Any], Any]
     return indexed
 
 
-def delete_revision(obj: Any, user: Any) -> str:
-    """Digest of the reviewed media generation: every stored column, including file names.
+def delete_revision(obj: Any, user: Any, used_by: Iterable[models.Model] = ()) -> str:
+    """Digest of the reviewed media generation: every stored column, including file names, and the pages using it.
 
     The database alias is deliberately left out: the confirmation page may be read from
     a replica while the deletion compares the row loaded from the write database.
@@ -104,20 +104,21 @@ def delete_revision(obj: Any, user: Any) -> str:
         "model": obj._meta.label,
         "user": user.pk,
         "fields": {field.attname: field.value_to_string(obj) for field in obj._meta.concrete_fields},
+        "used_by": sorted(page.pk for page in used_by),
     }
     return hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()
 
 
-def sign_delete_confirmation(obj: Any, user: Any) -> str:
-    return signing.dumps(delete_revision(obj, user), salt=DELETE_CONFIRMATION_SALT)
+def sign_delete_confirmation(obj: Any, user: Any, used_by: Iterable[models.Model] = ()) -> str:
+    return signing.dumps(delete_revision(obj, user, used_by), salt=DELETE_CONFIRMATION_SALT)
 
 
-def delete_confirmation_matches(obj: Any, user: Any, token: str) -> bool:
+def delete_confirmation_matches(obj: Any, user: Any, token: str, used_by: Iterable[models.Model] = ()) -> bool:
     try:
         revision = signing.loads(token, salt=DELETE_CONFIRMATION_SALT, max_age=DELETE_CONFIRMATION_MAX_AGE)
     except signing.BadSignature:  # includes SignatureExpired
         return False
-    return revision == delete_revision(obj, user)
+    return revision == delete_revision(obj, user, used_by)
 
 
 @dataclass(frozen=True)
@@ -157,7 +158,8 @@ class MediaAdminConfig:
     # The form for new media, if it is another one than for editing.
     get_upload_form: Callable[[], type[ModelForm]] | None = None
     extra_edit_context: Callable[[HttpRequest, Any], dict[str, Any]] = field(default=lambda request, obj: {})
-    extra_delete_context: Callable[[HttpRequest, Any], dict[str, Any]] = field(default=lambda request, obj: {})
+    # The pages that lose this item when it is deleted, from the database of the item.
+    get_used_by: Callable[[Any], Iterable[Any]] = field(default=lambda obj: ())
 
     def upload_form_class(self) -> Any:
         return (self.get_upload_form or self.get_form)()
@@ -372,6 +374,9 @@ class MediaAdminViews:
                 # Claim the row before reading the current generation, so a concurrent
                 # replacement either commits first (and is compared) or waits for us.
                 claim_row_write(config.model, obj.pk, using=using)
+                # PostgreSQL lets others refer to a row that is only claimed. This lock makes a page
+                # that is about to take the item either commit first (and be compared) or fail.
+                config.model._base_manager.using(using).select_for_update().filter(pk=obj.pk).first()
                 current = (
                     config.permission_policy.instances_user_has_permission_for(request.user, "delete")
                     .using(using)
@@ -380,7 +385,9 @@ class MediaAdminViews:
                 )
                 if current is None:
                     raise Http404
-                confirmed = delete_confirmation_matches(current, request.user, token)
+                confirmed = delete_confirmation_matches(
+                    current, request.user, token, used_by=config.get_used_by(current)
+                )
                 if confirmed:
                     current.delete()
             if confirmed:
@@ -393,10 +400,11 @@ class MediaAdminViews:
 
     def _render_delete_confirmation(self, request: HttpRequest, obj: Any, *, status: int = 200) -> HttpResponse:
         config = self.config
+        used_by = list(config.get_used_by(obj))
         context = {
             config.singular_context_name: obj,
-            "delete_confirmation": sign_delete_confirmation(obj, request.user),
-            **config.extra_delete_context(request, obj),
+            "delete_confirmation": sign_delete_confirmation(obj, request.user, used_by),
+            "used_by": [(page, page.permissions_for_user(request.user).can_edit()) for page in used_by],
         }
         return render(request, f"{config.template_dir}/confirm_delete.html", context, status=status)
 

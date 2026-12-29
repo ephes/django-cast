@@ -52,10 +52,12 @@ signed fingerprint of the item exactly as it was shown: every stored column,
 including title and file names. Submitting the confirmation claims the row for
 writing (PostgreSQL row lock; on SQLite the database write lock) and then
 compares the current item, and the current user's delete permission, with that
-fingerprint. If another editor replaced the media, changed the title or its
-files, or if the confirmation is missing or older than 24 hours, nothing is
-deleted: the page shows the current item again with a fresh confirmation
-(HTTP 409). A user who lost delete permission gets a 404. A concurrent edit
+fingerprint. For an audio the fingerprint also covers the posts and episodes
+that the page lists because they use it: published, scheduled or only in their
+unpublished changes. If another editor replaced the media, changed the title or
+its files, or used the audio in another post, or if the confirmation is missing
+or older than 24 hours, nothing is deleted: the page shows the current item
+again with a fresh confirmation (HTTP 409). A user who lost delete permission gets a 404. A concurrent edit
 either commits before the check, and is then compared, or waits until the
 deletion has finished.
 

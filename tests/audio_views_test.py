@@ -12,13 +12,14 @@ from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
+from django.utils import timezone
 from wagtail.blocks import StructBlock
 from wagtail.images.models import Image
 from wagtail.models import Collection, GroupCollectionPermission
 
 from cast.blocks import AudioChooserBlock
 from cast.models import Audio, Episode, Post
-from cast.views.audio import _posts_with_audio_in_draft
+from cast.views.audio import _posts_with_audio_in_revision
 
 
 def invalid_m4a_upload():
@@ -613,6 +614,57 @@ class TestAudioDelete:
         used_by = admin_client.get(reverse("castaudio:delete", args=(other.pk,))).context["used_by"]
         assert [page.pk for page, _ in used_by] == [episode.pk]
 
+    @pytest.mark.parametrize("place", ["podcast audio", "body"])
+    def test_delete_names_a_scheduled_version_behind_a_newer_draft(
+        self, admin_client, audio_urls, post, episode, body_with_audio, place
+    ):
+        def used():
+            return [page.pk for page, _ in admin_client.get(audio_urls.delete).context["used_by"]]
+
+        audio = audio_urls.audio
+        page = episode if place == "podcast audio" else post
+        if page == episode:
+            other = Audio.objects.create(user=audio.user, title="other")
+            episode.podcast_audio = other
+            episode.save()
+        page = type(page).objects.get(pk=page.pk)
+        page.save_revision().publish()
+        assert page.pk not in used()
+
+        scheduled = type(page).objects.get(pk=page.pk)
+        if page == episode:
+            scheduled.podcast_audio = audio
+        else:
+            scheduled.body = body_with_audio
+        scheduled.go_live_at = timezone.now() + timedelta(days=1)
+        revision = scheduled.save_revision()
+        revision.publish()
+        type(page).objects.get(pk=page.pk).save_revision()  # an editor goes on with the published content
+        revision.refresh_from_db()
+        assert revision.approved_go_live_at is not None
+
+        assert used().count(page.pk) == 1
+
+    def test_delete_asks_again_if_the_audio_was_used_in_the_meantime(self, admin_client, audio_urls, episode):
+        audio = audio_urls.audio
+        other = Audio.objects.create(user=audio.user, title="other")
+        episode.podcast_audio = other
+        episode.save()
+        response = admin_client.get(audio_urls.delete)
+        assert response.context["used_by"] == []
+
+        episode.podcast_audio = audio
+        episode.save_revision().publish()
+        response = admin_client.post(audio_urls.delete, {"confirmation": response.context["delete_confirmation"]})
+
+        assert response.status_code == 409
+        assert Audio.objects.filter(pk=audio.pk).exists()
+        assert [page.pk for page, _ in response.context["used_by"]] == [episode.pk]
+
+        response = admin_client.post(audio_urls.delete, {"confirmation": response.context["delete_confirmation"]})
+        assert response.status_code == 302
+        assert not Audio.objects.filter(pk=audio.pk).exists()
+
     def test_delete_names_unpublished_changes_with_the_audio_in_a_custom_block(
         self, admin_client, audio_urls, post, monkeypatch
     ):
@@ -651,9 +703,9 @@ class TestAudioDelete:
         )
         post.save_revision()
 
-        with django_assert_num_queries(1):
-            assert _posts_with_audio_in_draft(audio) == []
-        assert _posts_with_audio_in_draft(Audio.objects.get(pk=image_with_same_id.pk)) == []
+        assert _posts_with_audio_in_revision(Audio.objects.get(pk=image_with_same_id.pk)) == set()
+        with django_assert_num_queries(1):  # the content types are cached now
+            assert _posts_with_audio_in_revision(audio) == set()
 
     def test_delete_does_not_name_pages_the_user_may_not_edit(self, client, audio_urls, episode):
         editor = get_user_model().objects.create_user("audio-editor", password="password")

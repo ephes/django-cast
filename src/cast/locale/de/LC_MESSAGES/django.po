@@ -4798,12 +4798,12 @@ msgstr "Gib eine Liste von Bild-IDs an."
 
 #: views/media.py
 msgid ""
-"This item changed since you opened the confirmation, or the confirmation "
-"expired. Review the current item below before deleting it."
+"This item or its use changed since you opened the confirmation, or the "
+"confirmation expired. Review the current item below before deleting it."
 msgstr ""
-"Der Eintrag wurde geändert, seit du diese Seite geöffnet hast, oder die "
-"Bestätigung ist abgelaufen. Prüfe ihn unten noch einmal, bevor du ihn "
-"löschst."
+"Der Eintrag oder seine Verwendung wurde geändert, seit du diese Seite "
+"geöffnet hast, oder die Bestätigung ist abgelaufen. Prüfe ihn unten noch "
+"einmal, bevor du ihn löschst."
 
 #: views/media.py
 #, python-brace-format
@@ -5155,10 +5155,6 @@ msgid "View status"
 msgstr "Status ansehen"
 
 #: views/voxhelm.py
-msgid "Transcripts cannot be generated at the moment."
-msgstr "Transkripte lassen sich gerade nicht erzeugen."
-
-#: views/voxhelm.py
 #, python-format
 msgid ""
 "Transcript generation failed: %(message)s Check Voxhelm configuration in "
@@ -5177,6 +5173,10 @@ msgstr "Das Transkript konnte nicht erzeugt werden: %(message)s"
 #: views/voxhelm.py
 msgid "Confirm replacement of the existing transcript first."
 msgstr "Bestätige zuerst das Ersetzen des vorhandenen Transkripts."
+
+#: voxhelm/settings.py
+msgid "Transcripts cannot be generated at the moment."
+msgstr "Transkripte lassen sich gerade nicht erzeugen."
 
 #: voxhelm/uploads.py
 msgid "The audio has no file."

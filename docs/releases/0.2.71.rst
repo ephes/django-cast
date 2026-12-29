@@ -360,6 +360,9 @@ Fixes
 - A worker that stops right after it saved a transcript from Voxhelm no longer imports the
   same transcript a second time. The second import replaced the previous version, and with it
   the corrections made by hand that **Restore previous version** should bring back.
+- An audio that was used in a post or episode after the confirmation to delete it was opened
+  is no longer deleted; the page shows the current list and asks again. The list also names
+  episodes and posts with a scheduled version that uses the audio, if there is a newer draft.
 - The WebVTT file of a transcript from Voxhelm names the speakers, as the other two files
   already did. This applies to transcripts generated from now on.
 - The status of a transcript in the Wagtail admin goes on updating when you come back to the
