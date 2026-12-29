@@ -106,48 +106,14 @@ information about thumbnails.
 
 .. _gallery_model:
 
-Gallery Model
--------------
+Images of a Post's Galleries
+----------------------------
 
-The ``Gallery`` model is a simple container linking to multiple Wagtail
-images via a many-to-many relationship. It inherits from
-``TimeStampedModel``, providing ``created`` and ``modified`` timestamps.
-
-Fields:
-
-* ``images`` -- Many-to-many relationship to Wagtail ``Image`` objects.
-
-Key properties and methods:
-
-* ``image_ids`` -- Returns the set of primary keys for all images in the
-  gallery.
-* ``create_renditions()`` -- Creates any missing responsive renditions for
-  every image in the gallery.
-
-.. _gallery_creation:
-
-Creating Galleries
-------------------
-
-Galleries are created automatically when images are selected in the
-StreamField editor. The ``get_or_create_gallery()`` function handles this:
-
-1. It receives a list of image IDs from the editor.
-2. It looks up existing galleries whose image set matches exactly.
-3. If a matching gallery already exists, it is reused.
-4. If no match is found, a new ``Gallery`` is created and the images are
-   associated with it.
-
-This deduplication ensures that the same combination of images always
-references the same gallery object. If none of the provided IDs resolve
-to existing images, the function returns ``None``.
-
-.. code-block:: python
-
-    from cast.models.gallery import get_or_create_gallery
-
-    # Returns an existing gallery, creates a new one, or returns None
-    gallery = get_or_create_gallery([image1.pk, image2.pk, image3.pk])
+A gallery is part of the body of a post. When the post is published, django-cast
+collects the images of all its galleries in ``Post.gallery_images``, a
+many-to-many relationship like ``Post.images`` for single images. The relationship
+only says which images a post needs, for example to create their renditions. The order
+of the images, their captions and which gallery they belong to are in the body.
 
 .. _gallery_streamfield:
 
@@ -192,8 +158,7 @@ can rewrite them into structured values, including programmatic and editor-API
 saves. No bulk content migration is required.
 Older django-cast versions cannot read newly saved structured items; before
 allowing edits or imports, retain a content backup for code-and-content rollback.
-Entry order, repeated images, and list-item IDs are retained. The separate
-``Gallery`` model remains an image-set cache; captions live in Post.body.
+Entry order, repeated images, and list-item IDs are retained.
 
 Templates receive ``gallery_entries`` containing ``image`` and ``caption``
 for each occurrence. The existing ``images`` context is retained for themes
@@ -213,8 +178,7 @@ Programmatic Post Updates
 Publication updates the built-in media relationships and queues the image
 renditions (:ref:`published_images`). Wagtail previews instead resolve media from the preview body
 into a request-local lookup, including unsaved admin changes. They may queue or create
-missing image renditions (:ref:`draft_images`) but do not synchronize stored media links or create
-Gallery records. Preview chooser identities must be positive integers within the
+missing image renditions (:ref:`draft_images`) but do not synchronize stored media links. Preview chooser identities must be positive integers within the
 selected database's primary-key field range (at most signed 64-bit); booleans,
 strings, nonpositive and oversized values are ignored, as are missing media.
 Media whose model has a non-integer primary key is not hydrated in previews.
@@ -528,8 +492,7 @@ Wagtail generation APIs inside a transaction and verifies every replacement befo
 usable thumbnail counterparts. A failure keeps those counterparts and the broken
 row available for a retry, and the command exits nonzero.
 
-Direct ``Gallery.create_renditions()`` and
-``create_missing_renditions_for_posts(posts)`` retain each source database.
+``create_missing_renditions_for_posts(posts)`` retains each source database.
 Posts with images from several databases are grouped by alias. The low-level
 inventory accepts one database at a time (or an explicit ``using`` alias), because
 numeric image IDs alone cannot represent identities across databases. Direct
@@ -567,26 +530,8 @@ sets in one transaction on the post's write database. A failure leaves the
 previous media index intact. Body inspection and rendition preparation remain
 outside that relationship write boundary.
 
-Canonical gallery creation locks existing effective image rows in primary-key
-order and rechecks the signature within the same transaction. Body inspection
-resolves all gallery sets as a batch, locking their complete union in order
-before creating any gallery. Repeated galleries and requests that reduce to
-the same existing images share one signature lookup in that body. Each block
-still receives its own result in body order. Code resolving several sets inside one outer
-transaction should use ``cast.models.gallery.get_or_create_galleries`` once,
-rather than accumulating locks through separate calls. PostgreSQL uses no-key
-update locks so unrelated rendition/relation FK inserts can proceed. Gallery
-locks last until an enclosing publication transaction finishes; rendition work
-may still run inside that enclosing transaction. On databases with
-row locks, concurrent creation for the same effective image set returns the same
-gallery, ignoring order, duplicate IDs and nonexistent IDs. SQLite does not offer
-row-level ``select_for_update`` serialization. Gallery membership stays mutable;
-there is no blanket unique constraint on its signature. Signature refreshes and
-forward/reverse image add, remove, clear and deletion signals use the mutation
-database explicitly, including when another database has the same primary keys.
-Deleting an image and editing gallery membership from the image side refresh
-affected signatures in bounded batches. Galleries left without images receive
-an empty signature.
+Body inspection collects the images of all galleries as one set. IDs without
+an image are ignored.
 
 Raster GPS inspection is limited to 100 frames and 50 million decoded pixels
 in total across frames. Every permitted frame is inspected, including when an
@@ -637,9 +582,8 @@ Post media source authority
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Explicit media synchronization resolves the post's owning write database and
-uses it for numeric media lookups, gallery creation and relationships. Gallery
-helpers also accept an optional keyword-only ``using`` alias. Synchronization
-locks and rereads the persisted Post body before deriving any galleries or
+uses it for numeric media lookups and relationships. Synchronization
+locks and rereads the persisted Post body before deriving any
 relationships, so delayed publication work uses the latest stored generation.
 Unsaved changes on the supplied instance remain request-local; save them before
 calling synchronization. Draft preview rendering retains its existing behavior.

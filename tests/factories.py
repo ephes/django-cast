@@ -2,7 +2,7 @@ import factory
 from django.contrib.auth import get_user_model
 from wagtail.models import Site
 
-from cast.models import Blog, Episode, Gallery, HomePage, Podcast, Post, Video
+from cast.models import Blog, Episode, HomePage, Podcast, Post, Video
 from cast.post_media import prepare_post_media
 
 
@@ -30,11 +30,6 @@ class VideoFactory(factory.django.DjangoModelFactory):
 
     class Meta:
         model = Video
-
-
-class GalleryFactory(factory.django.DjangoModelFactory):
-    class Meta:
-        model = Gallery
 
 
 class PageFactory(factory.django.DjangoModelFactory):

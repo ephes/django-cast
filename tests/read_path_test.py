@@ -11,7 +11,7 @@ from wagtail.models import PageViewRestriction
 
 from cast.blog_index import create_blog_filterset, public_posts, unfiltered_published_posts
 from cast.context_processors import site_template_base_dir
-from cast.devdata import create_gallery, create_image
+from cast.devdata import create_image
 from cast.feeds import LatestEntriesFeed, PodcastFeed
 from cast.models import Episode, Post, PostCategory
 from cast.models.pages import SOCIAL_COVER_RENDITION_SPEC
@@ -44,9 +44,8 @@ class TestPostDetail:
             gallery = {"layout": "default", "gallery": [{"type": "item", "value": image.pk} for image in images]}
             blocks = [("image", image.pk) for image in images] + [("gallery", gallery)]
             blocks += [("paragraph", page_link(other.pk)) for other in linked[:number]]
-            assert create_gallery(images=images).pk
             post = PostFactory(owner=blog.owner, parent=blog, title=slug, slug=slug, body=body_of(*blocks))
-            assert post.images.count() == number
+            assert post.images.count() == post.gallery_images.count() == number
             return post
 
         linked = [PostFactory(owner=blog.owner, parent=blog, title=f"L{i}", slug=f"linked-{i}") for i in range(4)]

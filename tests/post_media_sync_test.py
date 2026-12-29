@@ -2,12 +2,10 @@ from datetime import timedelta
 
 import pytest
 from django.core.management import call_command
-from django.db import connection
-from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from cast.devdata import create_image
-from cast.models import Gallery, get_or_create_gallery, sync_media_ids
+from cast.models import sync_media_ids
 from cast.post_media import prepare_post_media, prepare_published_post_media
 
 
@@ -36,20 +34,40 @@ def test_sync_media_ids(from_database, from_body, expected_to_add, expected_to_r
 def test_post_media_sync(post_with_gallery, python_body, body):
     post = post_with_gallery
 
-    # make sure gallery from body was added to post.galleries
-    gallery_id = list(post.media_ids_from_body["gallery"])[0]
-    gallery_ids_in_db = {g.id for g in post.galleries.all()}
-    assert gallery_id in gallery_ids_in_db
+    # make sure the gallery images from the body were added to the post
+    [image] = post.gallery_images.all()
+    assert post.media_ids_from_body["gallery"] == {image.pk}
 
-    # make sure removing gallery from body removes it from db
+    # make sure removing the gallery from the body removes them from the db
     post.body = body
     post.save()
-    gallery_ids_in_db = {g.id for g in post.galleries.all()}
-    assert gallery_id in gallery_ids_in_db
+    assert list(post.gallery_images.all()) == [image]
 
     prepare_post_media(post)
-    gallery_ids_in_db = {g.id for g in post.galleries.all()}
-    assert gallery_id not in gallery_ids_in_db
+    assert not post.gallery_images.exists()
+
+
+@pytest.mark.django_db()
+def test_images_of_all_galleries_are_collected_once(post, image):
+    other = create_image()
+    galleries = [[image.pk, 999999], [other.pk, image.pk], [999999], []]  # 999999 does not exist
+    post.body = [
+        {
+            "type": "overview",
+            "value": [
+                {"type": "gallery", "value": {"gallery": [{"type": "item", "value": pk} for pk in gallery]}}
+                for gallery in galleries
+            ],
+        }
+    ]
+    post.save(sync_media=True)
+
+    assert set(post.gallery_images.all()) == {image, other}
+    assert not post.images.exists()
+    assert {(kind, item.pk) for kind, item in post.get_all_images()} == {("gallery", image.pk), ("gallery", other.pk)}
+
+    other.delete()
+    assert list(post.gallery_images.all()) == [image]
 
 
 @pytest.mark.django_db()
@@ -142,119 +160,21 @@ def test_prepare_post_media_can_disable_both_operations():
 
 
 @pytest.mark.django_db()
-def test_media_sync_accepts_image_instances_in_gallery_blocks(image):
+def test_media_sync_accepts_image_instances(image):
     class GalleryBlock:
         block_type = "gallery"
         value = {"gallery": [image]}
 
+    class ImageBlock:
+        block_type = "image"
+        value = image
+
     class ContentBlock:
-        value = [GalleryBlock()]
+        value = [GalleryBlock(), ImageBlock()]
 
     from cast.models.pages import Post
 
-    assert Post()._media_ids_from_body([ContentBlock()])["gallery"]
-
-
-def test_get_or_create_gallery_empty_image_ids():
-    assert get_or_create_gallery([]) is None
-
-
-def test_gallery_signature_is_empty_for_no_images():
-    assert Gallery.build_signature([]) == ""
-
-
-@pytest.mark.django_db()
-def test_get_or_create_gallery_invalid_image_id():
-    gallery = get_or_create_gallery(
-        [
-            0,
-        ]
-    )
-    assert gallery is None
-
-
-@pytest.mark.django_db()
-def test_get_or_create_gallery_new_gallery(image):
-    image_ids = [
-        image.pk,
-    ]
-    actual_gallery = get_or_create_gallery(image_ids)
-    expected_gallery = Gallery.objects.filter(images__in=[image]).first()
-    assert actual_gallery == expected_gallery
-    assert image_ids == [i.id for i in expected_gallery.images.all()]
-    assert expected_gallery.signature == Gallery.build_signature(image_ids)
-
-
-@pytest.mark.django_db()
-def test_get_or_create_gallery_get_already_existing(image):
-    image_ids = [
-        image.pk,
-    ]
-    expected_gallery = Gallery.objects.create()
-    expected_gallery.images.add(*image_ids)
-    actual_gallery = get_or_create_gallery(image_ids)
-    assert actual_gallery == expected_gallery
-
-
-@pytest.mark.django_db()
-def test_gallery_signature_is_deterministic_for_effective_image_set(image):
-    other_image = create_image()
-
-    assert Gallery.build_signature([image.pk, other_image.pk]) == Gallery.build_signature(
-        [other_image.pk, image.pk, image.pk]
-    )
-
-
-@pytest.mark.django_db()
-def test_get_or_create_gallery_reuses_existing_gallery_for_same_images_in_any_order(image):
-    other_image = create_image()
-    expected_gallery = Gallery.objects.create()
-    expected_gallery.images.add(image.pk, other_image.pk)
-
-    actual_gallery = get_or_create_gallery([other_image.pk, image.pk])
-
-    assert actual_gallery == expected_gallery
-
-
-@pytest.mark.django_db()
-def test_get_or_create_gallery_ignores_nonexistent_image_ids_when_reusing_gallery(image):
-    other_image = create_image()
-    expected_gallery = Gallery.objects.create()
-    expected_gallery.images.add(image.pk, other_image.pk)
-
-    actual_gallery = get_or_create_gallery([999999, other_image.pk, image.pk])
-
-    assert actual_gallery == expected_gallery
-
-
-@pytest.mark.django_db()
-def test_get_or_create_gallery_reuses_gallery_via_signature_lookup(image):
-    other_image = create_image()
-    gallery = get_or_create_gallery([image.pk, other_image.pk])
-    assert gallery is not None
-    gallery.refresh_from_db()
-
-    with CaptureQueriesContext(connection) as queries:
-        reused_gallery = get_or_create_gallery([other_image.pk, image.pk])
-
-    assert reused_gallery == gallery
-    assert gallery.signature == Gallery.build_signature([image.pk, other_image.pk])
-    sql_statements = [query["sql"] for query in queries.captured_queries]
-    assert any("signature" in sql for sql in sql_statements)
-    assert all("cast_gallery_images" not in sql for sql in sql_statements)
-
-
-@pytest.mark.django_db()
-def test_gallery_signature_refreshes_after_image_deletion(image):
-    other_image = create_image()
-    gallery = get_or_create_gallery([image.pk, other_image.pk])
-    assert gallery is not None
-
-    other_image.delete()
-    gallery.refresh_from_db()
-
-    assert gallery.signature == Gallery.build_signature([image.pk])
-    assert get_or_create_gallery([image.pk]) == gallery
+    assert Post()._media_ids_from_body([ContentBlock()]) == {"gallery": {image.pk}, "image": {image.pk}}
 
 
 @pytest.mark.django_db
@@ -268,22 +188,3 @@ def test_serve_preview_keeps_media_relationships_unchanged(rf, post_with_image):
     response.render()
     assert image not in post_with_image.images.all()
     assert image.pk in response.context_data["repository"].image_by_id
-
-
-@pytest.mark.django_db
-def test_gallery_resolution_reuses_each_effective_set_in_one_body(image):
-    from cast.models.gallery import get_or_create_galleries
-
-    other = create_image()
-    existing = get_or_create_gallery([image.pk, other.pk])
-    missing = 999999
-    requested = [[missing], [image.pk, other.pk], [other.pk], [other.pk, missing, image.pk], [missing, other.pk]]
-    with CaptureQueriesContext(connection) as queries:
-        empty, pair, single, *repeats = get_or_create_galleries(requested + requested[1:] * 10)
-
-    assert empty is None
-    assert pair == existing
-    assert single.image_ids == {other.pk}
-    assert all(gallery is expected for gallery, expected in zip(repeats, [pair, single] * 21, strict=True))
-    lookups = [query["sql"] for query in queries if 'WHERE "cast_gallery"."signature" =' in query["sql"]]
-    assert len(lookups) == 2

@@ -170,10 +170,9 @@ class PostQuerySnapshot:
             "audios",
             "images",
             "videos",
-            "galleries",
-            "galleries__images",
+            "gallery_images",
             "images__renditions",
-            "galleries__images__renditions",
+            "gallery_images__renditions",
         )
         post_by_id: PostByID = {}
         images, has_audio_by_id, owner_username_by_id, videos, audios = {}, {}, {}, {}, {}

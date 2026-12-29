@@ -13,12 +13,21 @@ from PIL import Image as PillowImage
 from wagtail.images.models import Image, Rendition
 
 from cast.gallery_tokens import sign_gallery_image_pks
+from cast.models.image_renditions import (
+    create_missing_renditions_for_images,
+    get_obsolete_and_missing_rendition_strings,
+)
 from cast.renditions import RenditionFilters
 from cast.views.gallery import (
     GalleryModalForm,
     gallery_modal,
     get_prev_next_indices,
 )
+
+
+def create_gallery_renditions(images):
+    _, missing = get_obsolete_and_missing_rendition_strings([("gallery", image) for image in images])
+    create_missing_renditions_for_images(missing)
 
 
 def _gallery_modal_data(
@@ -140,8 +149,8 @@ def test_get_prev_next_indices(current_image_pk, image_pks, expected_prev_next):
 @pytest.mark.django_db
 def test_htmx_gallery_modal_happy(client, gallery):
     """#171 Test successful HTMX gallery modal request."""
-    gallery.create_renditions()
-    image_pks = list(gallery.images.values_list("pk", flat=True))
+    create_gallery_renditions(gallery)
+    image_pks = [image.pk for image in gallery]
     base_url = reverse("cast:gallery-modal", kwargs={"template_base_dir": "plain"})
     url = f"{base_url}?{urlencode(_gallery_modal_data(image_pks))}"
     response = client.get(url)
@@ -285,8 +294,8 @@ def test_gallery_modal_uses_format_only_when_slot_rendition_is_missing(client, s
 
 @pytest.mark.django_db
 def test_htmx_gallery_modal_without_token_rejects_arbitrary_image_ids(client, gallery):
-    gallery.create_renditions()
-    image_pks = ",".join(str(image.pk) for image in gallery.images.all())
+    create_gallery_renditions(gallery)
+    image_pks = ",".join(str(image.pk) for image in gallery)
     base_url = reverse("cast:gallery-modal", kwargs={"template_base_dir": "plain"})
     url = f"{base_url}?current_image_index=0&image_pks={image_pks}&block_id=block_id"
 
@@ -309,8 +318,8 @@ def test_htmx_gallery_modal_rejects_tampered_image_ids(client, gallery_duplicate
 
 @pytest.mark.django_db
 def test_gallery_modal_falls_back_to_plain_template_for_missing_optional_theme_template(client, gallery, mocker):
-    gallery.create_renditions()
-    image_pks = list(gallery.images.values_list("pk", flat=True))
+    create_gallery_renditions(gallery)
+    image_pks = [image.pk for image in gallery]
     template_base_dir = "theme-without-modal"
     base_url = reverse("cast:gallery-modal", kwargs={"template_base_dir": template_base_dir})
     url = f"{base_url}?{urlencode(_gallery_modal_data(image_pks))}"

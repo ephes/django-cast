@@ -203,7 +203,7 @@ def test_gallery_post_revision_and_media_discovery(post, image, admin_client):
     revision = post.save_revision()
     restored = revision.as_object()
     prepare_post_media(restored, create_renditions=False)
-    assert list(restored.galleries.get().images.values_list("pk", flat=True)) == [image.pk]
+    assert list(restored.gallery_images.values_list("pk", flat=True)) == [image.pk]
     values = restored.body.get_prep_value()[0]["value"][0]["value"]["gallery"]
     assert [item["id"] for item in values] == ["old", "new"]
     assert values[1]["value"]["caption"] == "Remember this caption"

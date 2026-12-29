@@ -1,6 +1,6 @@
 from .audio import Audio, ChapterMark, sync_chapter_marks
 from .contributors import Contributor, ContributorLink, EpisodeContributor
-from .gallery import Gallery, get_or_create_gallery
+from .gallery import Gallery
 from .index_pages import Blog, Podcast, Season
 from .itunes import ItunesArtWork
 from .moderation import SpamFilter
@@ -32,7 +32,6 @@ __all__ = [
     "sync_chapter_marks",
     "Blog",
     "Gallery",
-    "get_or_create_gallery",
     "get_required_template_names",
     "get_soft_required_template_names",
     "get_strictly_required_template_names",

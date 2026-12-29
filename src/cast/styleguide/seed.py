@@ -25,7 +25,6 @@ from cast.devdata import (
     add_gallery_to_body,
     add_image_to_body,
     create_audio,
-    create_gallery,
     create_image,
     create_mp4_file,
     create_python_body,
@@ -37,7 +36,6 @@ from cast.models import (
     Audio,
     Blog,
     Episode,
-    Gallery,
     Podcast,
     Post,
     Transcript,
@@ -58,7 +56,7 @@ STYLEGUIDE_USER_NAME = "styleguide"
 @dataclass(frozen=True)
 class StyleguideMedia:
     audio: Audio
-    gallery: Gallery
+    gallery: list[Image]
     image: Image
     video: Video
 
@@ -67,7 +65,7 @@ class StyleguideMedia:
 class StyleguideSeedData:
     blog: Blog
     media: StyleguideMedia
-    galleries: list[Gallery]
+    galleries: list[list[Image]]
     posts: list[Post]
     podcast: Podcast
     episode: Episode
@@ -77,7 +75,7 @@ class StyleguideSeedData:
 @dataclass(frozen=True)
 class StyleguideAssets:
     user: User
-    galleries: list[Gallery]
+    galleries: list[list[Image]]
     media: StyleguideMedia
 
 
@@ -205,7 +203,7 @@ def _ensure_posts(
     blog: Blog,
     user: User,
     media: StyleguideMedia,
-    galleries: list[Gallery],
+    galleries: list[list[Image]],
 ) -> list[Post]:
     posts = []
     post_count = _styleguide_post_count()
@@ -302,7 +300,7 @@ def _ensure_episode(
     podcast: Podcast,
     user: User,
     media: StyleguideMedia,
-    galleries: list[Gallery],
+    galleries: list[list[Image]],
 ) -> tuple[Episode, dict[str, Any]]:
     transcript_seed = _styleguide_transcript_data()
     if galleries and len(galleries) > 1:
@@ -391,8 +389,8 @@ def _styleguide_post_count() -> int:
     return max(12, pagination_size + 1)
 
 
-def _create_styleguide_galleries() -> list[Gallery]:
-    return [create_gallery(images=[create_image() for _ in range(4)]) for _ in range(2)]
+def _create_styleguide_galleries() -> list[list[Image]]:
+    return [[create_image() for _ in range(4)] for _ in range(2)]
 
 
 def _styleguide_should_refresh_body(page: Page, serialized_body: str) -> bool:
@@ -407,11 +405,11 @@ def _styleguide_should_refresh_body(page: Page, serialized_body: str) -> bool:
     return current_data != desired_data
 
 
-def _create_styleguide_media(gallery: Gallery, user: User) -> StyleguideMedia:
+def _create_styleguide_media(gallery: list[Image], user: User) -> StyleguideMedia:
     return StyleguideMedia(
         audio=create_audio(user=user, unique_filenames=True),
         gallery=gallery,
-        image=gallery.images.order_by("pk")[0],
+        image=gallery[0],
         video=create_video(mp4_file=create_mp4_file(fixture_name="test_video.mp4"), user=user),
     )
 
@@ -420,7 +418,7 @@ def _build_styleguide_body(
     *,
     media: StyleguideMedia | None,
     include_media: bool,
-    galleries: list[Gallery],
+    galleries: list[list[Image]],
 ) -> list[dict[str, Any]]:
     body = create_python_body()
     overview = body[0]["value"]
@@ -449,7 +447,7 @@ def _build_styleguide_body(
         )
         galleries_to_render = (galleries or [media.gallery])[: _styleguide_body_gallery_limit()]
         for index, gallery in enumerate(galleries_to_render, start=1):
-            body = add_gallery_to_body(body=body, gallery=gallery)
+            body = add_gallery_to_body(body=body, images=gallery)
             overview.append(
                 {
                     "type": "paragraph",

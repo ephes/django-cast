@@ -14,7 +14,6 @@ from cast.http_types import HtmxHttpRequest
 from cast.models import (
     Blog,
     Episode,
-    Gallery,
     Podcast,
     Post,
 )
@@ -37,7 +36,7 @@ class StyleguideData:
         blog: Blog,
         blog_repository: BlogIndexContext,
         media: StyleguideMedia,
-        galleries: list[Gallery],
+        galleries: list[list[Image]],
         posts: list[Post],
         podcast: Podcast,
         episode: Episode,
@@ -115,7 +114,7 @@ def _styleguide_gallery_repository(
 
 
 def _ensure_styleguide_gallery_blocks(
-    galleries: list[Gallery],
+    galleries: list[list[Image]],
     repository: BlogIndexContext,
     template_base_dir: str,
     limit: int | None = None,
@@ -125,10 +124,10 @@ def _ensure_styleguide_gallery_blocks(
     # Always render gallery blocks locally using our own templates so that
     # links point to optimised renditions instead of original uploads.
     gallery_blocks: list[str] = []
-    for gallery in galleries:
+    for images in galleries:
         gallery_blocks.append(
             _render_gallery_block(
-                images=list(gallery.images.all()),
+                images=images,
                 repository=repository,
                 template_base_dir=template_base_dir,
                 ensure_renditions=ensure_renditions,
@@ -242,7 +241,7 @@ def _styleguide_find_media_post(posts: list[Post], fallback: Post) -> Post:
     for candidate in posts:
         if (
             candidate.audios.exists()
-            or candidate.galleries.exists()
+            or candidate.gallery_images.exists()
             or candidate.images.exists()
             or candidate.videos.exists()
         ):

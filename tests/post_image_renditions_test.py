@@ -22,10 +22,9 @@ def test_post_image_in_get_all_images_from_queryset(post_with_image):
 @pytest.mark.django_db
 def test_post_image_from_gallery_in_get_all_images_from_queryset(post_with_gallery):
     # Given a post with a gallery with an image
-    [post_gallery] = post_with_gallery.galleries.all()
-    [gallery_image] = post_gallery.images.all()
+    [gallery_image] = post_with_gallery.gallery_images.all()
     # When we get all images from the queryset including the post
-    post_queryset = Post.objects.filter(pk=post_with_gallery.pk).prefetch_related("galleries__images")
+    post_queryset = Post.objects.filter(pk=post_with_gallery.pk).prefetch_related("gallery_images")
     all_images = {image for image_type, image in Post.get_all_images_from_queryset(post_queryset)}
     # Then the image should be in the list
     assert gallery_image in all_images
@@ -34,7 +33,7 @@ def test_post_image_from_gallery_in_get_all_images_from_queryset(post_with_galle
 @pytest.mark.django_db
 def test_post_get_all_renditions_from_queryset(post_with_image):
     image = post_with_image.images.first()
-    post_queryset = Post.objects.filter(pk=post_with_image.pk).prefetch_related("galleries__images")
+    post_queryset = Post.objects.filter(pk=post_with_image.pk).prefetch_related("gallery_images")
     all_renditions = list(Post.get_all_renditions_from_queryset(post_queryset))
     assert all_renditions == [image.pk]
 

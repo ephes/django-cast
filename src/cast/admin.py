@@ -12,7 +12,6 @@ from .models import (
     Blog,
     ChapterMark,
     Episode,
-    Gallery,
     ItunesArtWork,
     Podcast,
     Post,
@@ -140,12 +139,6 @@ class VideoModelAdmin(AdminUserMixin, ModelAdmin):
             logger.info("poster was cleared")
             obj.calc_poster = False
         save_video_with_derivations(obj)
-
-
-@admin.register(Gallery)
-class GalleryModelAdmin(AdminUserMixin, ModelAdmin):
-    list_display = ("pk",)
-    fields = ("layout", "images")
 
 
 @admin.action(description="Retrain model from scratch using marked comments")

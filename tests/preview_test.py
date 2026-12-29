@@ -12,7 +12,7 @@ from wagtail.images.models import Filter, Image, Rendition
 from wagtail.models import PageLogEntry, Revision
 
 from cast.devdata import create_image
-from cast.models import Gallery, Post
+from cast.models import Post
 from cast.models.image_renditions import get_all_filterstrings
 from cast.preview import render_editor_preview
 from cast.preview_media import PreviewMedia, _media_id
@@ -222,7 +222,7 @@ def test_preview_renders_draft_media_without_content_writes(
             ],
         }
     ]
-    before = (Gallery.objects.count(), Revision.objects.count(), PageLogEntry.objects.count())
+    before = (Revision.objects.count(), PageLogEntry.objects.count())
     original_body = list(Post.objects.get(pk=draft.pk).body.raw_data)
     unrelated = image.get_rendition("width-400")
     for iteration in range(2):
@@ -246,12 +246,12 @@ def test_preview_renders_draft_media_without_content_writes(
         assert ("<figcaption>Gallery-only preview image</figcaption>" in html) is captioned
         assert f'id="audio_{audio.pk}"' in html
         assert video.original.url in html
-    assert before == (Gallery.objects.count(), Revision.objects.count(), PageLogEntry.objects.count())
+    assert before == (Revision.objects.count(), PageLogEntry.objects.count())
     assert list(Post.objects.get(pk=draft.pk).body.raw_data) == original_body
     assert list(post_with_image.images.all()) == [image]
     assert not post_with_image.audios.exists()
     assert not post_with_image.videos.exists()
-    assert not post_with_image.galleries.exists()
+    assert not post_with_image.gallery_images.exists()
     assert Rendition.objects.filter(image=draft_image).exists()
     assert Rendition.objects.filter(pk=unrelated.pk).exists()
 

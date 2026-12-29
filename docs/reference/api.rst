@@ -982,7 +982,7 @@ The configured ``SECURE_PROXY_SSL_HEADER`` is retained as transport metadata,
 so proxy-terminated HTTPS still reaches the internal renderer as HTTPS.
 
 Previews use the preview body's media in memory. They do not save pages,
-revisions, edit logs, media relationships, or Gallery records. Missing image
+revisions, edit logs, or media relationships. Missing image
 renditions (including cover images and contributor avatars) may be generated as
 derived cache data; previews do not delete obsolete renditions. Post body image
 and gallery previews reuse prefetched renditions that match the current focal

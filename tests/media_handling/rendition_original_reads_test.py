@@ -12,7 +12,6 @@ from wagtail.images.models import Filter, Image, Rendition
 from wagtail.models import Collection
 
 from cast.blocks import CastImageChooserBlock
-from cast.models import Gallery
 from cast.models.image_renditions import create_missing_renditions_for_posts, get_all_filterstrings
 from cast.preview_media import PreviewMedia
 from cast.renditions import shared_original
@@ -89,17 +88,13 @@ def preview(post, images):
 
 def publish(post, images):
     post.images.add(images[0])
-    gallery = Gallery.objects.create()
-    gallery.images.add(*images)
-    post.galleries.add(gallery)
+    post.gallery_images.add(*images)
     create_missing_renditions_for_posts([post])
 
 
 def sync(post, images):
     post.images.add(images[0])
-    gallery = Gallery.objects.create()
-    gallery.images.add(*images)
-    post.galleries.add(gallery)
+    post.gallery_images.add(*images)
     call_command("sync_renditions", post_slug=post.slug)
 
 

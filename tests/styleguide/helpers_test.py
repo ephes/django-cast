@@ -6,7 +6,7 @@ from django.core.management import call_command
 from django.test import RequestFactory
 from django.urls import reverse
 
-from cast.devdata import create_audio, create_gallery, create_image, create_user
+from cast.devdata import create_audio, create_image, create_user
 from cast.management.commands import styleguide_prefetch
 from cast.styleguide import preview, seed
 
@@ -189,7 +189,7 @@ def test_styleguide_gallery_repository_and_blocks(monkeypatch):
         return "<block/>"
 
     monkeypatch.setattr(preview, "_render_gallery_block", fake_render)
-    gallery = create_gallery(images=[image])
+    gallery = [image]
     result = preview._ensure_styleguide_gallery_blocks(
         [gallery, gallery],
         repository,
@@ -249,8 +249,8 @@ def test_styleguide_render_gallery_block_uses_default_renditions(monkeypatch):
 @pytest.mark.django_db
 def test_styleguide_gallery_blocks_renders_all_galleries(monkeypatch):
     image = create_image()
-    gallery = create_gallery(images=[image])
-    second_gallery = create_gallery(images=[create_image()])
+    gallery = [image]
+    second_gallery = [create_image()]
     repository = SimpleNamespace(renditions_for_posts={})
 
     def fake_render(**_kwargs):

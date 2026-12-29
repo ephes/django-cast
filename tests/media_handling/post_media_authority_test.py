@@ -9,7 +9,7 @@ from django.test.utils import CaptureQueriesContext
 from wagtail.images.models import Image
 from wagtail.models import Collection, Locale, Page
 
-from cast.models import Gallery, Post
+from cast.models import Post
 from cast.post_media import media_ids_from_body, synchronize_post_media
 
 
@@ -39,22 +39,22 @@ def test_post_media_uses_source_database(post, image, settings):
     Post.objects.using(alias).filter(pk=post.pk).update(body=body)
     secondary = Post.objects.using(alias).get(pk=post.pk)
 
-    class GalleryRouter:
+    class ImageRouter:
         def db_for_write(self, model, **hints):
-            if model is Gallery:
+            if model is Image:
                 return "default"
 
-    settings.DATABASE_ROUTERS = [GalleryRouter()]
+    settings.DATABASE_ROUTERS = [ImageRouter()]
     # Integer chooser values also need the explicit owning alias.
     numeric_body = [SimpleNamespace(value=[SimpleNamespace(block_type="image", value=image.pk)])]
     with CaptureQueriesContext(connections["default"]) as queries:
         assert media_ids_from_body(secondary, numeric_body) == {"image": {image.pk}}
         synchronize_post_media(secondary)
-    assert not any('"wagtailimages_image"' in q["sql"] or '"cast_gallery"' in q["sql"] for q in queries)
+    assert not any('"wagtailimages_image"' in q["sql"] for q in queries)
     assert set(secondary.images.using(alias).values_list("pk", flat=True)) == {image.pk}
-    assert secondary.galleries.using(alias).get().image_ids == {image.pk}
+    assert set(secondary.gallery_images.using(alias).values_list("pk", flat=True)) == {image.pk}
     assert not post.images.exists()
-    assert not Gallery.objects.exists()
+    assert not post.gallery_images.exists()
 
 
 @pytest.mark.django_db
@@ -69,8 +69,7 @@ def test_delayed_media_preparation_uses_current_body(post, image):
     # The persisted generation has already advanced to an empty body.
     Post.objects.filter(pk=post.pk).update(body=[])
     synchronize_post_media(stale)
-    assert not post.galleries.exists()
-    assert not Gallery.objects.exists()  # stale work must not even create a gallery
+    assert not post.gallery_images.exists()
     assert stale.body  # request-local draft data remains intact
 
 

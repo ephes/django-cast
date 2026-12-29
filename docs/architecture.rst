@@ -109,7 +109,6 @@ Cast models are organized into:
    - Wagtail ``Image``: Images with collection/uploader ownership semantics
    - ``Audio`` (``models/audio.py``): Audio files with duration and metadata
    - ``Video`` (``models/video.py``): Video files with poster frames
-   - ``Gallery`` (``models/gallery.py``): Collection of images
    - ``ChapterMark`` (``models/audio.py``): Timestamps for podcast chapters
    - ``Transcript`` (``models/transcript.py``): Text for audio/video
 

@@ -139,16 +139,12 @@ def test_rendition_verification_failure_keeps_obsolete_file(mocker, post, disk_i
 
 @pytest.mark.django_db
 def test_sync_discovers_shared_images_by_role_and_hydrates_in_batches(mocker, blog, post, image):
-    from cast.models import Gallery
-
     other = Image.objects.create(title="Other", file=image.file.name, collection=image.collection)
     third = Image.objects.create(title="Third", file=image.file.name, collection=image.collection)
-    gallery = Gallery.objects.create()
-    gallery.images.add(image, other, third)
     for index in range(4):
         page = post if index == 0 else blog.add_child(instance=Post(title=f"Shared {index}"))
         page.images.add(image)
-        page.galleries.add(gallery)
+        page.gallery_images.add(image, other, third)
 
     mocker.patch("cast.management.commands.sync_renditions.BATCH_SIZE", 2, create=True)
     seen = []

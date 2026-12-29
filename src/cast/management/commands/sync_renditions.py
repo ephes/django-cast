@@ -11,7 +11,7 @@ from django.db.models import F, Prefetch, QuerySet
 from rich.progress import track
 from wagtail.images.models import Filter, Image, Rendition
 
-from ...models import Blog, Gallery, Post
+from ...models import Blog, Post
 from ...models.image_renditions import (
     RenditionCacheInvalidationError,
     create_rendition_with_receipt,
@@ -110,8 +110,7 @@ By default all posts are synced.
         images = Image.objects.using(using)
         posts = posts_queryset.prefetch_related(
             Prefetch("images", queryset=images),
-            Prefetch("galleries", queryset=Gallery.objects.using(using)),
-            Prefetch("galleries__images", queryset=images),
+            Prefetch("gallery_images", queryset=images),
         )
         roles: dict[int, set[ImageType]] = defaultdict(set)
         for role, image in Post.get_all_images_from_queryset(posts.iterator(chunk_size=BATCH_SIZE)):

@@ -133,7 +133,7 @@ Main content model for blog posts with rich media support.
         # Media relationships
         images = ManyToManyField(Image)
         videos = ManyToManyField(Video)
-        galleries = ManyToManyField(Gallery)
+        gallery_images = ManyToManyField(Image)
         audios = ManyToManyField(Audio)
 
         # Categorization
@@ -368,28 +368,6 @@ Extended Wagtail image model with user ownership.
 - Inherits Wagtail's image functionality
 - Adds user ownership for filtering
 - Automatic rendition generation
-
-Gallery
-=======
-
-Collection of images for gallery displays.
-
-.. code-block:: python
-
-    class Gallery(models.Model):
-        images = ManyToManyField('wagtailimages.Image')
-
-**Methods:**
-
-- ``create_renditions()``: Pre-generates image renditions
-
-**Properties:**
-
-- ``image_ids``: Set of associated image IDs
-
-**Utility:**
-
-- ``get_or_create_gallery()``: Reuses galleries with same images
 
 ItunesArtWork
 =============
@@ -686,13 +664,12 @@ Page Hierarchy
 Media Associations
 ==================
 
-- **Post** ↔ **Audio/Video/Image/Gallery** (ManyToMany)
+- **Post** ↔ **Audio/Video/Image** (ManyToMany)
 - **Episode** → **Audio** (ForeignKey, required)
 - **Podcast** → **Season** (ForeignKey from Season, reusable per podcast)
 - **Episode** → **Season** (ForeignKey, optional)
 - **Audio** → **Transcript** (OneToOne)
 - **Audio** → **ChapterMark** (OneToMany)
-- **Gallery** ↔ **Image** (ManyToMany)
 
 User Relationships
 ==================

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 from django.test import RequestFactory
 
-from cast.devdata import create_blog, create_gallery, create_image, create_podcast, create_user
+from cast.devdata import create_blog, create_image, create_podcast, create_user
 from cast.models import Post
 from cast.styleguide import preview, seed
 
@@ -143,7 +143,7 @@ def test_styleguide_ensure_episode_branches(settings, site, monkeypatch):
     podcast = create_podcast(owner=user, site=site)
     media = seed._create_styleguide_media(seed._create_styleguide_galleries()[0], user)
 
-    galleries = [create_gallery(images=[create_image()])]
+    galleries = [[create_image()]]
     episode, transcript = seed._ensure_episode(podcast, user, media, galleries)
     assert episode.podcast_audio is not None
     assert transcript["transcripts"]
@@ -171,7 +171,7 @@ def test_styleguide_ensure_episode_does_not_refresh_body(settings, site, monkeyp
     create_blog(owner=user, site=site)
     podcast = create_podcast(owner=user, site=site)
     media = seed._create_styleguide_media(seed._create_styleguide_galleries()[0], user)
-    galleries = [create_gallery(images=[create_image()])]
+    galleries = [[create_image()]]
 
     episode, transcript = seed._ensure_episode(podcast, user, media, galleries)
     episode.body = "[]"
@@ -490,7 +490,7 @@ def test_ensure_posts_updates_stale_visible_date(site):
     blog = create_blog(owner=user, site=site)
 
     # First call creates posts with spread dates
-    galleries = [create_gallery(images=[create_image()])]
+    galleries = [[create_image()]]
     media = seed._create_styleguide_media(seed._create_styleguide_galleries()[0], user)
     posts = seed._ensure_posts(blog, user, media, galleries)
     assert len(posts) >= 2

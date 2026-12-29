@@ -15,7 +15,6 @@ from PIL import Image as PillowImage
 from wagtail.images.models import Filter, Image, Rendition
 from wagtail.models import Collection
 
-from cast.models import Gallery
 from cast.models.image_renditions import (
     create_missing_renditions_for_images,
     create_missing_renditions_for_posts,
@@ -25,8 +24,7 @@ from cast.models.image_renditions import (
 
 
 @pytest.mark.django_db(databases={"default", "migration_other"})
-@pytest.mark.parametrize("entry", ["gallery", "posts"])
-def test_direct_generation_keeps_colliding_images_on_source_database(entry, tmp_path, monkeypatch):
+def test_direct_generation_keeps_colliding_images_on_source_database(tmp_path, monkeypatch):
     data = BytesIO()
     PillowImage.new("RGB", (2, 2), "red").save(data, "PNG")
     storage = FileSystemStorage(location=tmp_path)
@@ -38,19 +36,14 @@ def test_direct_generation_keeps_colliding_images_on_source_database(entry, tmp_
             pk=90001, title=alias, collection_id=90001, file=SimpleUploadedFile(f"{alias}.png", data.getvalue())
         )
         image.save(using=alias)
-    gallery = Gallery.objects.using("migration_other").create()
-    gallery.images.add(90001)
     image = Image.objects.using("migration_other").get(pk=90001)
     default_image = Image.objects.get(pk=90001)
     for _, spec in get_all_filterstrings([("gallery", default_image)]):
         default_image.get_rendition(spec)  # warm colliding shared cache keys
     before = list(Rendition.objects.values_list("pk", "file"))
     with CaptureQueriesContext(connections["default"]) as queries:
-        if entry == "gallery":
-            gallery.create_renditions()
-        else:
-            post = SimpleNamespace(get_all_images=lambda: iter([("gallery", image)]))
-            create_missing_renditions_for_posts(iter([post]))
+        post = SimpleNamespace(get_all_images=lambda: iter([("gallery", image)]))
+        create_missing_renditions_for_posts(iter([post]))
     assert not queries
     assert list(Rendition.objects.values_list("pk", "file")) == before
     renditions = list(Rendition.objects.using("migration_other").all())
@@ -102,10 +95,8 @@ def test_sync_removes_every_obsolete_gallery_focal_row(post, disk_image, setting
     PillowImage.new("RGB", (100, 100), "red").save(data, "PNG")
     disk_image.file = SimpleUploadedFile("gallery.png", data.getvalue(), "image/png")
     disk_image.save()
-    gallery = Gallery.objects.create()
-    gallery.images.add(disk_image)
-    post.galleries.add(gallery)
-    gallery.create_renditions()
+    post.gallery_images.add(disk_image)
+    create_missing_renditions_for_posts([post])
 
     replacement = disk_image.renditions.get(filter_spec="width-10|srgb")
     obsolete = disk_image.get_rendition("width-10")

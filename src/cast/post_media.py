@@ -35,7 +35,6 @@ def media_ids_from_body(post: Post, body: StreamField, *, using: str | None = No
     from wagtail.images.models import Image
 
     from cast.blocks import gallery_item_parts
-    from cast.models.gallery import get_or_create_galleries
 
     using = using or router.db_for_write(type(post), instance=post)
     # Serializing a lazy StreamValue keeps chooser IDs without resolving them
@@ -48,34 +47,29 @@ def media_ids_from_body(post: Post, body: StreamField, *, using: str | None = No
         ]
     else:
         blocks = [block for content_block in body for block in content_block.value]
-    gallery_image_sets = []
+    from_body: TypeToIdSet = {}
+    gallery_image_ids: set[int] = set()
     for block in blocks:
         if block.block_type == "gallery":
-            image_ids = []
             for item in block.value.get("gallery", []):
                 image, _caption = gallery_item_parts(item)
                 if isinstance(image, Image):
-                    image_ids.append(image.pk)
+                    gallery_image_ids.add(image.pk)
                 elif isinstance(image, int):
-                    image_ids.append(image)
-            gallery_image_sets.append(image_ids)
-    galleries = iter(get_or_create_galleries(gallery_image_sets, using=using))
-    from_body: TypeToIdSet = {}
-    for block in blocks:
-        if block.block_type == "gallery":
-            media_model = next(galleries)
-        else:
-            media_model = block.value
-        if block.block_type not in post.media_model_lookup or media_model is None:
+                    gallery_image_ids.add(image)
             continue
-        if hasattr(media_model, "id"):
-            from_body.setdefault(block.block_type, set()).add(media_model.id)
-        elif isinstance(media_model, int):
+        if block.block_type not in post.media_model_lookup or block.value is None:
+            continue
+        if hasattr(block.value, "id"):
+            from_body.setdefault(block.block_type, set()).add(block.value.id)
+        elif isinstance(block.value, int):
             media_model_class = post.media_model_lookup[block.block_type]
-            if media_model_class._default_manager.using(using).filter(pk=media_model).exists():
-                from_body.setdefault(block.block_type, set()).add(media_model)
+            if media_model_class._default_manager.using(using).filter(pk=block.value).exists():
+                from_body.setdefault(block.block_type, set()).add(block.value)
         else:
-            raise ValueError(f"media model {media_model} is not an instance of int or a model")
+            raise ValueError(f"media model {block.value} is not an instance of int or a model")
+    if existing_ids := set(Image.objects.using(using).filter(pk__in=gallery_image_ids).values_list("pk", flat=True)):
+        from_body["gallery"] = existing_ids
     return from_body
 
 

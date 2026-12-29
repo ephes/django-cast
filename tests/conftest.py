@@ -38,7 +38,6 @@ from cast.private_storage import PrivateFileSystemStorage, get_private_filesyste
 from .factories import (
     BlogFactory,
     EpisodeFactory,
-    GalleryFactory,
     PodcastFactory,
     PostFactory,
     UserFactory,
@@ -817,10 +816,9 @@ def body(python_body):
 
 @pytest.fixture()
 def body_with_gallery(python_body, gallery):
-    images = gallery.images.all()
     gallery_body = deepcopy(python_body)
     image_items = []
-    for image in images:
+    for image in gallery:
         image_items.append({"id": str(uuid4()), "type": "item", "value": image.pk})
     gallery_with_layout = {"layout": "default", "gallery": image_items}
     gallery_body[0]["value"].append({"id": str(uuid4()), "type": "gallery", "value": gallery_with_layout})
@@ -1076,9 +1074,7 @@ def video_without_file(video):
 
 @pytest.fixture()
 def gallery(image):
-    gallery = GalleryFactory()
-    gallery.images.add(image)
-    return gallery
+    return [image]
 
 
 # Mocks

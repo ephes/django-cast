@@ -335,8 +335,8 @@ unrelated filter specs are preserved.
 
 The command also checks that each required rendition's stored file still
 exists, and regenerates the file for rows whose file was lost. Only this
-command checks stored files. Publication and gallery rendition creation
-compare database rows. The command reads the selected posts, galleries and
+command checks stored files. Publication
+compares database rows. The command reads the selected posts and their
 images from the rendition writer database. On sites with read replicas,
 the primary therefore serves the discovery scan as well as the repairs.
 It loads images in batches, preserving every role of a shared image. Before it deletes an obsolete rendition, it rechecks

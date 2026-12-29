@@ -216,8 +216,10 @@ Custom rendition generation:
     # Generate specific rendition
     rendition = image.get_rendition('fill-300x300')
 
-    # Bulk create renditions
-    gallery.create_renditions()
+    # Create the missing renditions of all images of some posts
+    from cast.models.image_renditions import create_missing_renditions_for_posts
+
+    create_missing_renditions_for_posts(posts)
 
 Performance Optimization
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -488,7 +490,7 @@ prefetches renditions from that alias and uses Wagtail's public rendition
 creation API for missing ones. This path neither reads nor writes Wagtail's
 shared rendition cache, whose keys omit the database alias. Equal image IDs and
 hashes in different databases therefore cannot cross-populate that cache. Derived rendition writes use the same alias;
-preview still never synchronizes post relationships or creates galleries.
+preview still never synchronizes post relationships.
 
 The rendition inventory helper
 ``get_obsolete_and_missing_rendition_strings(..., using=alias)`` accepts an

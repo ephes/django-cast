@@ -407,7 +407,7 @@ def get_used_image_types(image: Image) -> list[ImageType]:
     posts = Post.objects.using(using)
     usages: dict[ImageType, bool] = {
         "regular": posts.filter(images=image.pk).exists(),
-        "gallery": posts.filter(galleries__images=image.pk).exists(),
+        "gallery": posts.filter(gallery_images=image.pk).exists(),
     }
     return [image_type for image_type, used in usages.items() if used]
 

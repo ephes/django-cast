@@ -1,5 +1,6 @@
 import json
 import random
+from collections.abc import Iterable
 from copy import deepcopy
 from importlib.resources import files
 from pathlib import Path
@@ -14,7 +15,7 @@ from wagtail.images.models import Image
 from wagtail.models import Site
 
 from cast.media_derivation import save_transcript_with_derivations
-from cast.models import Audio, Blog, Episode, Gallery, Podcast, Post, Transcript, Video
+from cast.models import Audio, Blog, Episode, Podcast, Post, Transcript, Video
 from cast.post_media import prepare_post_media
 
 
@@ -61,12 +62,6 @@ def create_image() -> Image:
     image = Image(file=simple_png)
     image.save()
     return image
-
-
-def create_gallery(*, images: list[Image] = Auto) -> Gallery:
-    gallery = Gallery.objects.create()
-    gallery.images.add(*images)
-    return gallery
 
 
 def create_blog(*, owner: User = Auto, site: Site = Auto) -> Blog:
@@ -158,10 +153,7 @@ def add_image_to_body(*, body: Body, image: Image = Auto) -> Body:
     return body
 
 
-def add_gallery_to_body(*, body: Body, gallery: Gallery = Auto) -> Body:
-    if not gallery:  # pragma: no cover
-        gallery = create_gallery()
-    images = gallery.images.all()  # type: ignore
+def add_gallery_to_body(*, body: Body, images: Iterable[Image]) -> Body:
     image_items = []
     for image in images:
         image_items.append({"id": str(uuid4()), "type": "item", "value": image.pk})
@@ -290,9 +282,8 @@ def generate_blog_with_media(
 
     # galleries
     images = [create_image() for _ in range(counts["images_in_galleries"])]
-    galleries = [create_gallery(images=images) for _ in range(counts["galleries"])]
-    for gallery in galleries:
-        body = add_gallery_to_body(body=body, gallery=gallery)
+    for _ in range(counts["galleries"]):
+        body = add_gallery_to_body(body=body, images=images)
 
     # videos
     if counts["videos"]:

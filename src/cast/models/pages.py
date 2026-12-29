@@ -218,6 +218,8 @@ class Post(Page):
 
     images: models.ManyToManyField = models.ManyToManyField(Image, blank=True)  # FIXME mypy are you ok?
     videos: models.ManyToManyField = models.ManyToManyField("cast.Video", blank=True)
+    gallery_images: models.ManyToManyField = models.ManyToManyField(Image, blank=True, related_name="+")
+    # Unused, see ``Gallery``. The next release removes it.
     galleries: models.ManyToManyField = models.ManyToManyField("cast.Gallery", blank=True)
     audios: models.ManyToManyField = models.ManyToManyField("cast.Audio", blank=True)
     categories = ParentalManyToManyField("cast.PostCategory", verbose_name=_("categories"), blank=True)
@@ -294,13 +296,12 @@ class Post(Page):
     @property
     def media_model_lookup(self) -> dict[str, type[models.Model]]:
         from .audio import Audio
-        from .gallery import Gallery
         from .video import Video
 
         return {
             "image": Image,
             "video": Video,
-            "gallery": Gallery,
+            "gallery": Image,
             "audio": Audio,
         }
 
@@ -356,7 +357,7 @@ class Post(Page):
             return {
                 "image": {i.pk: i for i in self.images.all()},
                 "video": {v.pk: v for v in self.videos.all()},
-                "gallery": {g.pk: g for g in self.galleries.all()},
+                "gallery": {i.pk: i for i in self.gallery_images.all()},
                 "audio": {a.pk: a for a in self.audios.all()},
             }
         except ValueError:
@@ -374,7 +375,7 @@ class Post(Page):
         return {
             "image": self.images,
             "video": self.videos,
-            "gallery": self.galleries,
+            "gallery": self.gallery_images,
             "audio": self.audios,
         }
 
@@ -529,7 +530,7 @@ class Post(Page):
     def get_all_images(self) -> ImagesWithType:
         """
         Use it like this:
-        posts_queryset = Post.objects.prefetch_related("images", "galleries__images")[:10]
+        posts_queryset = Post.objects.prefetch_related("images", "gallery_images")[:10]
         for post in posts_queryset:
             for image_type, image in post.get_all_images():
                 print(image_type, image)
@@ -537,9 +538,8 @@ class Post(Page):
         try:
             for image in self.images.all():
                 yield "regular", image
-            for gallery in self.galleries.all():
-                for image in gallery.images.all():
-                    yield "gallery", image
+            for image in self.gallery_images.all():
+                yield "gallery", image
         except ValueError:
             # will be raised on wagtail preview because page_ptr is not set
             pass

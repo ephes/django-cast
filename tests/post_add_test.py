@@ -92,8 +92,8 @@ class TestPostAdd:
         post_data_wagtail["body-0-value-0-type"] = "gallery"
         post_data_wagtail["body-0-value-0-value-0-id"] = ""
         post_data_wagtail["body-0-value-0-value-layout"] = "default"
-        post_data_wagtail["body-0-value-0-value-gallery-count"] = gallery.images.count()
-        post_data_wagtail["body-0-value-0-value-gallery-0-value-image"] = gallery.images.first().pk
+        post_data_wagtail["body-0-value-0-value-gallery-count"] = len(gallery)
+        post_data_wagtail["body-0-value-0-value-gallery-0-value-image"] = gallery[0].pk
         post_data_wagtail["body-0-value-0-value-gallery-0-value-caption"] = "An example caption"
         post_data_wagtail["body-0-value-0-value-gallery-0-deleted"] = ""
         post_data_wagtail["body-0-value-0-value-gallery-0-order"] = "0"
@@ -110,10 +110,8 @@ class TestPostAdd:
         assert post.title == post_data_wagtail["title"]
 
         # make sure there was a gallery added
-        assert post.galleries.count() == 1
         assert post.body.raw_data[0]["value"][0]["value"]["gallery"][0]["value"]["caption"] == "An example caption"
-        assert post.galleries.first() == gallery
-        assert list(post.galleries.first().images.all()) == list(gallery.images.all())
+        assert list(post.gallery_images.all()) == gallery
 
     def test_submit_add_form_post_authenticated_with_code(self, admin_client, post_data_wagtail, blog, video):
         add_url = reverse("wagtailadmin_pages:add", args=("cast", "post", blog.id))

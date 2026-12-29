@@ -12,7 +12,6 @@ from rest_framework.test import APIClient
 from wagtail.models import GroupApprovalTask, PageLogEntry, Revision, TaskState, Workflow, WorkflowPage, WorkflowTask
 
 from cast.api.editor.views import PostEditorMixin
-from cast.models import Gallery
 from tests.api.editor_publish_preview_helpers import grant_wagtail_admin_access, page_permission_user
 from tests.factories import EpisodeFactory, PostFactory, UserFactory
 
@@ -52,9 +51,8 @@ def publication_state(page):
         "logs": list(PageLogEntry.objects.filter(page_id=page.pk).order_by("pk").values()),
         "media": {
             name: list(getattr(page, name).order_by("pk").values_list("pk", flat=True))
-            for name in ("images", "audios", "videos", "galleries")
+            for name in ("images", "audios", "videos", "gallery_images")
         },
-        "galleries": list(Gallery.objects.order_by("pk").values()),
     }
 
 

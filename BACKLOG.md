@@ -42,18 +42,11 @@ This is the canonical planning backlog for django-cast. Keep it small and action
   - Done when: Wagtail 9 support is decided with the contract test green, or the public read API has moved to a
     Cast-owned endpoint with the same contract.
 
-- [ ] Gallery signature after a concurrent add during an image clear or delete (PostgreSQL)
-  - Evidence: [backlog/2026-12-09-gallery-signature-race.md](backlog/2026-12-09-gallery-signature-race.md)
-    (section "Open: reverse clear and image delete").
-  - `image.gallery_set.clear()` and image deletion read the image's galleries before deleting its memberships;
-    an add of that image to another gallery that commits in between is deleted without refreshing that gallery.
-  - Locking the image row (and its membership rows) first was tried and dropped: Django's PostgreSQL foreign keys
-    are deferred, so it forms lock cycles with `set(..., clear=True)`, with an add committed between the two lock
-    statements, and with bulk image deletes against `gallery.images.clear()`.
-  - Unimplemented sketch: lock image rows first in every membership change (section "Design sketch: image rows
-    first" in the same note).
-  - Done when: a design closes the window without new lock cycles (for example refreshing from the rows the
-    DELETE actually removed), with a two-connection oracle like the existing gallery race test.
+- [ ] Remove the former gallery table, one release after `cast.0106`
+  - `cast.models.Gallery` and `Post.galleries` are unused since `Post.gallery_images`. They stayed so that a site
+    can go back by reversing `cast.0106`.
+  - First remove `Gallery.objects.create()` from the demo data of cast-react, cast-svelte and cast-webcomponents.
+  - Done when: a migration removes the field and the model.
 
 - [ ] Transcript glossary, slice 2: LLM proposals via Voxhelm (on hold)
   - Spec: [backlog/2026-10-15-transcript-glossary.md](backlog/2026-10-15-transcript-glossary.md)

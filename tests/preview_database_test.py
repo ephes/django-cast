@@ -12,7 +12,7 @@ from PIL import Image as PillowImage
 from wagtail.images.models import Image, Rendition
 from wagtail.models import Collection
 
-from cast.models import Audio, Gallery, Post, Video
+from cast.models import Audio, Post, Video
 from cast.preview_media import PreviewMedia
 
 
@@ -74,8 +74,7 @@ def test_preview_media_and_renditions_stay_on_the_post_database(settings, routed
         cached = default_image.get_rendition(rendition.filter_spec)
         assert cached._state.db == "default"
         assert cached.file.name == rendition.file.name
-    assert not Gallery.objects.using("migration_other").exists()
-    for name in ("images", "audios", "videos", "galleries"):
+    for name in ("images", "audios", "videos", "gallery_images"):
         assert not getattr(Post, name).through.objects.using("migration_other").exists()
 
 
@@ -127,4 +126,3 @@ def test_preview_uses_configured_image_and_rendition_models(settings, alias):
         )
     assert PreviewRendition.objects.using(alias).count() == count == len(required)
     assert list(Rendition.objects.using(alias).values_list("pk", "file")) == concrete_before
-    assert not Gallery.objects.using(alias).exists()

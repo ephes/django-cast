@@ -59,6 +59,20 @@ Upgrade actions
   ``STYLEGUIDE_REMOTE_BYTE_LIMITS`` and ``STYLEGUIDE_USER_AGENT`` in
   ``cast.views.styleguide``. The Voxhelm client works as before.
 
+- Galleries no longer have a table of their own. ``Post.gallery_images`` holds the
+  images of all galleries of a post, and ``cast.0106`` fills it from the existing
+  galleries. The text of posts and the pages stay as they are. In your code, replace
+  ``post.galleries`` with ``post.gallery_images`` and the lookup ``galleries__images``
+  with ``gallery_images``; prefetch only ``gallery_images``. Gone are
+  ``get_or_create_gallery`` and ``get_or_create_galleries``, the methods of ``Gallery``,
+  its page in the Django admin and ``create_gallery`` in ``cast.devdata``, whose
+  ``add_gallery_to_body`` takes ``images`` now. ``media_lookup["gallery"]`` maps image
+  IDs to images. The model ``Gallery`` and ``Post.galleries`` stay unused for one release.
+  To go back to an earlier release, run ``python manage.py migrate cast 0105`` first.
+  Without it that release shows all pages, but cannot delete an image or a post with a
+  gallery. Posts published in between keep working there; publish them again to
+  update the renditions of their gallery images.
+
 - Update parsers of ``media_sizes`` output. Podcast audio now has its own
   subtotal and leaves the ``misc`` subtotal. Sizes carry the ``MiB`` unit,
   and totals also include exact byte counts. Use ``--summary-only`` to omit
@@ -115,7 +129,8 @@ Upgrade actions
   deletes the stored GUIDs, and earlier releases ignore them: do not go back once
   a feed with external GUIDs is public, or podcast apps download those episodes
   again. ``cast.0105`` adds the empty ``Post.automatic_visible_date`` field and
-  changes no date (see the fix below).
+  changes no date (see the fix below). ``cast.0106`` is an exception, too: reverse it
+  before you go back (see the entry on galleries above).
 - Speaker names whose decision was taken back before this release stay in the
   published transcript, because the stored files do not tell them apart from
   other names. *Passages to check* does not show the published name. If you took
@@ -757,16 +772,6 @@ Fixes
   and form errors itself (same ``comments/preview.html`` templates and context)
   instead of handing the request to the stock view, so only django-cast's save
   path writes comments.
-- Gallery signatures stay correct when two transactions change the images of
-  the same gallery at once on PostgreSQL. Previously the transaction that read
-  the membership first could publish its stale signature last, so the
-  deduplicating gallery lookup no longer found the gallery for its actual
-  image set. Signature refreshes now lock the gallery row before reading the
-  membership (``FOR NO KEY UPDATE``, in primary-key order). SQLite already
-  serialized these writes. Not covered: an add of an image to another gallery
-  that commits while ``image.gallery_set.clear()`` or an image delete is
-  running can still leave that gallery's signature stale (known limitation).
-
 - Podcast feeds follow Apple's requirements. ``itunes:image`` and the
   RSS/Atom ``<image><url>`` point to a square JPEG made from the podcast
   artwork (center-cropped, at most 3000 pixels per side) instead of the

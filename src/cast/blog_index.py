@@ -70,10 +70,9 @@ def published_posts_for_index(filtered_posts: models.QuerySet[Post]) -> models.Q
         "audios",
         "images",
         "videos",
-        "galleries",
-        "galleries__images",
+        "gallery_images",
         "images__renditions",
-        "galleries__images__renditions",
+        "gallery_images__renditions",
     )
 
 
