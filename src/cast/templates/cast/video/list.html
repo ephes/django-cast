@@ -38,10 +38,10 @@
           {% endif %}
         </td>
         <td>
-          {% if choosing %}
+          {% if choosing or not video.original %}
             {{ video.filename }}
           {% else %}
-            <a href="{{ video.url }}" class="nolink">{{ video.filename }}</a>
+            <a href="{{ video.original.url }}" class="nolink">{{ video.filename }}</a>
           {% endif %}
         </td>
         <td>{{ video.type }}</td>

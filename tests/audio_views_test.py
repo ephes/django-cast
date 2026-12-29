@@ -13,7 +13,7 @@ from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
 from wagtail.models import Collection, GroupCollectionPermission
 
-from cast.models import Audio
+from cast.models import Audio, Post
 
 
 def invalid_m4a_upload():
@@ -114,6 +114,18 @@ class TestAudioIndex:
 
         # make sure audio_urls.audio is included in results
         assert audio_urls.audio.title in content
+
+    def test_index_shows_files_and_types(self, admin_client, audio_urls):
+        audio = audio_urls.audio
+        Audio.objects.filter(pk=audio.pk).update(mp3="cast_audio/second format.mp3")
+        audio.refresh_from_db()
+
+        content = admin_client.get(audio_urls.index).content.decode("utf-8")
+
+        m4a_name = Path(audio.m4a.name).name
+        assert f'<a href="{audio.m4a.url}" class="nolink">{m4a_name}</a>' in content
+        assert '<a href="/media/cast_audio/second%20format.mp3" class="nolink">second format.mp3</a>' in content
+        assert "<td>MP3 M4A</td>" in content
 
     def test_get_index_ajax(self, admin_client, audio_urls):
         headers = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}
@@ -539,6 +551,57 @@ class TestAudioDelete:
         assert r.status_code == 200
         content = r.content.decode("utf-8")
         assert "Are you sure you want to delete this audio?" in content
+        assert "still in use" not in content
+
+    def test_delete_names_the_episodes_and_posts_that_use_the_audio(
+        self, admin_client, audio_urls, episode, post_with_audio
+    ):
+        other = Audio.objects.create(user=audio_urls.audio.user, title="unused")
+        r = admin_client.get(audio_urls.delete)
+
+        content = r.content.decode("utf-8")
+        assert "This audio is still in use." in content
+        for page in (episode, post_with_audio):
+            edit_url = reverse("wagtailadmin_pages:edit", args=(page.pk,))
+            assert content.count(f'<a href="{edit_url}">{page.title}</a>') == 1
+
+        # a refused confirmation shows the pages again
+        r = admin_client.post(audio_urls.delete, {"confirmation": "expired"})
+        assert r.status_code == 409
+        assert episode.title in r.content.decode("utf-8")
+
+        r = admin_client.get(reverse("castaudio:delete", args=(other.pk,)))
+        assert "still in use" not in r.content.decode("utf-8")
+
+    def test_delete_names_a_draft_that_was_never_published(self, admin_client, audio_urls, blog, body_with_audio):
+        # saved like in the page editor, which fills Post.audios only on publication
+        draft = Post(title="unpublished draft", slug="unpublished-draft", body=body_with_audio, live=False)
+        blog.add_child(instance=draft)
+        draft.save_revision()
+        assert not draft.audios.exists()
+
+        content = admin_client.get(audio_urls.delete).content.decode("utf-8")
+
+        assert "This audio is still in use." in content
+        assert content.count("unpublished draft") == 1
+
+    def test_delete_does_not_name_pages_the_user_may_not_edit(self, client, audio_urls, episode):
+        editor = get_user_model().objects.create_user("audio-editor", password="password")
+        editor.user_permissions.add(Permission.objects.get(codename="access_admin"))
+        Audio.objects.filter(pk=audio_urls.audio.pk).update(user=editor)
+        group = Group.objects.create(name="audio editors")
+        editor.groups.add(group)
+        GroupCollectionPermission.objects.create(
+            group=group,
+            collection=Collection.get_first_root_node(),
+            permission=Permission.objects.get(codename="add_audio"),
+        )
+        client.force_login(editor)
+
+        content = client.get(audio_urls.delete).content.decode("utf-8")
+
+        assert "A page you may not edit" in content
+        assert episode.title not in content
 
     def test_post_delete_audio(self, admin_client, audio_urls):
         audio = audio_urls.audio

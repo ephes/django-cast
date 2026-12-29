@@ -38,13 +38,11 @@
           {% endif %}
         </td>
         <td>
-          {% if choosing %}
-            {{ audio.filename }}
-          {% else %}
-            <a href="{{ audio.url }}" class="nolink">{{ audio.filename }}</a>
-          {% endif %}
+          {% for filename, file in audio.named_files %}
+            <div>{% if choosing %}{{ filename }}{% else %}<a href="{{ file.url }}" class="nolink">{{ filename }}</a>{% endif %}</div>
+          {% endfor %}
         </td>
-        <td>{{ audio.type }}</td>
+        <td>{{ audio.file_formats|upper }}</td>
         <td><div class="human-readable-date" title="{{ audio.created|date:"d M Y H:i" }}">{% blocktrans with time_period=audio.created|timesince %}{{ time_period }} ago{% endblocktrans %}</div></td>
       </tr>
     {% endfor %}

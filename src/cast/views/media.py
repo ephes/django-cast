@@ -155,6 +155,7 @@ class MediaAdminConfig:
     edit_form_initial: Callable[[Any], dict[str, Any]] | None = None
     get_files_for_size: Callable[[Any], Iterable[Any]] = field(default=lambda obj: ())
     extra_edit_context: Callable[[HttpRequest, Any], dict[str, Any]] = field(default=lambda request, obj: {})
+    extra_delete_context: Callable[[HttpRequest, Any], dict[str, Any]] = field(default=lambda request, obj: {})
 
     def order_items(self, items: models.QuerySet[Any], ordering: str | None = None) -> models.QuerySet[Any]:
         ordering = ordering or self.ordering
@@ -390,6 +391,7 @@ class MediaAdminViews:
         context = {
             config.singular_context_name: obj,
             "delete_confirmation": sign_delete_confirmation(obj, request.user),
+            **config.extra_delete_context(request, obj),
         }
         return render(request, f"{config.template_dir}/confirm_delete.html", context, status=status)
 

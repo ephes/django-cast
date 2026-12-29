@@ -94,6 +94,7 @@ class TestVideoIndex:
 
         # make sure video_urls.video is included in results
         assert video_urls.video.title in content
+        assert f'<a href="{video_urls.video.original.url}" class="nolink">{video_urls.video.filename}</a>' in content
 
     def test_get_index_ajax(self, admin_client, video_urls):
         headers = {"HTTP_X_REQUESTED_WITH": "XMLHttpRequest"}

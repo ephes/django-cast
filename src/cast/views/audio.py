@@ -1,16 +1,18 @@
 from collections.abc import Iterable
 from typing import Any
 
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _, ngettext
 from modelsearch.backends.base import BaseSearchResults
 from wagtail.admin import messages
+from wagtail.models import ReferenceIndex
 
 from ..forms import AudioForm
 from ..media_ingest import AUDIO_FILE_FIELDS, admin_policy
 from ..media_permissions import audio_permission_policy
-from ..models import Audio
+from ..models import Audio, Post
 from ..search_utils import normalize_modelsearch_query, safe_modelsearch_results
 from ..voxhelm import voxhelm_configured
 from . import AuthenticatedHttpRequest
@@ -49,6 +51,18 @@ def _extra_audio_edit_context(request: HttpRequest, audio: Audio) -> dict[str, A
         and user_can_generate_transcript_for_audio(request=request, audio=audio),
         **get_audio_transcript_status_context(audio=audio),
     }
+
+
+def _audio_usage_context(request: HttpRequest, audio: Audio) -> dict[str, Any]:
+    """The posts and episodes that lose this audio when it is deleted."""
+    # ``Post.audios`` is only filled when a post is published; the reference index also knows the body of a draft.
+    references = ReferenceIndex.get_references_to(audio).filter(base_content_type__model="page")
+    posts = Post.objects.filter(
+        Q(pk__in=audio.episodes.values("pk"))
+        | Q(pk__in=Post.audios.through.objects.filter(audio=audio).values("post"))
+        | Q(pk__in=[int(pk) for pk in references.values_list("object_id", flat=True)])
+    ).order_by("title", "pk")
+    return {"used_by": [(post, post.permissions_for_user(request.user).can_edit()) for post in posts]}
 
 
 def _warn_about_withdrawn_voice_samples(request: HttpRequest, audio: Audio) -> None:
@@ -116,6 +130,7 @@ audio_admin_config = MediaAdminConfig(
     edit_form_initial=_audio_edit_form_initial,
     get_files_for_size=_audio_files_for_size,
     extra_edit_context=_extra_audio_edit_context,
+    extra_delete_context=_audio_usage_context,
 )
 
 _views = MediaAdminViews(audio_admin_config)

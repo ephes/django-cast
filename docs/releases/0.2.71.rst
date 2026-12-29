@@ -852,6 +852,9 @@ Fixes
   a facet that its own link could not select.
 - A date facet in year 1 or 9999, which anyone can put into the URL, no longer
   causes a server error on SQLite when the site's time zone is not UTC.
+- The audio list and the window to choose audio show the files and their types. Both
+  columns were always empty. In the video list the file name links to the video.
+- Before an audio is deleted, the confirmation names the posts and episodes that use it.
 
 Internal
 ~~~~~~~~

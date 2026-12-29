@@ -155,6 +155,11 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
     def file_formats(self) -> str:
         return " ".join([n for n, f in self.uploaded_audio_files])
 
+    @property
+    def named_files(self) -> list[tuple[str, FileField]]:
+        """Every uploaded file with its name, without the upload directory."""
+        return [(Path(field.name).name, field) for _, field in self.uploaded_audio_files]
+
     def get_audio_file_names(self) -> set[str]:
         audio_file_names = set()
         for audio_format, field in self.uploaded_audio_files:

@@ -3117,6 +3117,18 @@ msgid "Delete audio"
 msgstr "Audio löschen"
 
 #: templates/cast/audio/confirm_delete.html
+msgid ""
+"This audio is still in use. If you delete it, these pages lose it, and an "
+"episode without its podcast audio disappears from the feed:"
+msgstr ""
+"Dieses Audio wird noch benutzt. Wenn du es löschst, fehlt es auf diesen "
+"Seiten, und eine Folge ohne ihr Podcast-Audio verschwindet aus dem Feed:"
+
+#: templates/cast/audio/confirm_delete.html
+msgid "A page you may not edit"
+msgstr "Eine Seite, die du nicht bearbeiten darfst"
+
+#: templates/cast/audio/confirm_delete.html
 msgid "Are you sure you want to delete this audio?"
 msgstr "Willst du dieses Audio wirklich löschen?"
 
