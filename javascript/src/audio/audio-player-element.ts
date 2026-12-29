@@ -310,7 +310,7 @@ export class CastAudioPlayerElement extends HTMLElement {
     range.addEventListener("input", () => {
       if (this.controller) {
         activePlayer = this; // scrubbing makes this the page-global shortcut target
-        this.controller.seek(range.valueAsNumber);
+        this.controller.seekByUser(range.valueAsNumber);
       }
     });
     this.range = range;
@@ -727,21 +727,21 @@ export class CastAudioPlayerElement extends HTMLElement {
         break;
       case "ArrowLeft":
         event.preventDefault();
-        controller.seek(controller.currentTime - SEEK_STEP_SECONDS);
+        controller.seekByUser(controller.currentTime - SEEK_STEP_SECONDS);
         break;
       case "ArrowRight":
         event.preventDefault();
-        controller.seek(controller.currentTime + SEEK_STEP_SECONDS);
+        controller.seekByUser(controller.currentTime + SEEK_STEP_SECONDS);
         break;
       case "Home":
         event.preventDefault();
-        controller.seek(0);
+        controller.seekByUser(0);
         break;
       case "End": {
         const duration = controller.duration;
         if (typeof duration === "number") {
           event.preventDefault();
-          controller.seek(duration);
+          controller.seekByUser(duration);
         }
         break;
       }

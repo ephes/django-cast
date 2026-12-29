@@ -246,22 +246,27 @@ describe("cast-transcript rendering", () => {
     expect(headings[1].querySelector(".cast-transcript__speaker-name")?.textContent).toBe("Alice");
   });
 
-  it("labelled mode: cue buttons carry a visually-hidden speaker prefix for AT focus context", () => {
+  it("labelled mode: cue buttons announce their speaker without an extra box per line", () => {
     const { transcript } = mount(makePayload());
     openPanel(transcript);
     const cueButtons = transcript.querySelectorAll(".cast-transcript__cue");
-    expect(cueButtons[0].querySelector(".cast-transcript__sr")?.textContent).toBe("Alice: ");
-    expect(cueButtons[1].querySelector(".cast-transcript__sr")?.textContent).toBe("Bob: ");
+    expect(cueButtons[0].getAttribute("aria-label")).toBe("Alice: hello world");
+    expect(cueButtons[1].getAttribute("aria-label")).toBe("Bob: goodbye world");
+    // A positioned, clipped box in every line made WebKit scroll sluggishly.
+    expect(Array.from(cueButtons[0].children, (child) => child.className)).toEqual([
+      "cast-transcript__time",
+      "cast-transcript__text",
+    ]);
   });
 
-  it("plain mode: no visually-hidden speaker prefixes (nothing to announce)", () => {
+  it("plain mode: no speaker labels (nothing to announce)", () => {
     const cues: Cue[] = [
       { start: 0, end: 1, speaker: "", text: "one" },
       { start: 1, end: 2, speaker: "", text: "two" },
     ];
     const { transcript } = mount(makePayload({ transcript: { cues } }));
     openPanel(transcript);
-    expect(transcript.querySelectorAll(".cast-transcript__sr")).toHaveLength(0);
+    expect(transcript.querySelectorAll(".cast-transcript__cue[aria-label]")).toHaveLength(0);
     expect(transcript.querySelectorAll(".cast-transcript__speaker")).toHaveLength(0);
   });
 
@@ -440,6 +445,127 @@ describe("cast-transcript highlight + follow", () => {
   });
 });
 
+describe("cast-transcript reader scrolling", () => {
+  function setup() {
+    const { player, transcript } = mount(makePayload());
+    openPanel(transcript);
+    const region = transcript.querySelector(".cast-panel__scroll") as HTMLElement;
+    const follow = transcript.querySelector(".cast-transcript__follow") as HTMLButtonElement;
+    const audio = player.querySelector("audio") as HTMLAudioElement;
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const playTo = (seconds: number) => {
+      audio.currentTime = seconds;
+      audio.dispatchEvent(new Event("timeupdate"));
+    };
+    return { player, transcript, region, follow, scroll, playTo };
+  }
+
+  function rect(top: number, bottom: number): () => DOMRect {
+    return () => ({ top, bottom, height: bottom - top }) as DOMRect;
+  }
+
+  function event(type: string, init: Record<string, unknown> = {}): Event {
+    return Object.assign(new Event(type, { bubbles: true }), init);
+  }
+
+  it.each([
+    ["wheel", event("wheel")],
+    ["touch", event("touchmove")],
+    ["Page Down", new KeyboardEvent("keydown", { key: "PageDown", bubbles: true })],
+    ["scrollbar", event("pointerdown")],
+    ["focus on a line", event("focusin", { relatedTarget: document.body })],
+  ])("%s pauses follow so a cuechange does not pull the reader back", (_name, input) => {
+    const { region, follow, scroll, playTo } = setup();
+    region.dispatchEvent(input);
+    playTo(3);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(follow.getAttribute("aria-pressed")).toBe("true"); // the preference stays
+    expect(follow.classList.contains("is-suspended")).toBe(true);
+    expect(localStorage.getItem("cast-transcript-follow")).toBeNull();
+  });
+
+  it("other keys, a press on a line and the panel's own scrolling do not pause follow", () => {
+    const { region, transcript, scroll, playTo } = setup();
+    region.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+    transcript.querySelector(".cast-transcript__cue")!.dispatchEvent(event("pointerdown"));
+    region.dispatchEvent(new Event("scroll"));
+    region.dispatchEvent(event("focusin", { relatedTarget: null })); // the window got the focus back
+    playTo(3);
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts at the current line when the reader scrolled before the lines arrived", () => {
+    const { player, transcript, region, follow, scroll } = setup();
+    region.dispatchEvent(event("wheel"));
+    player.controller.dispatchEvent(new CustomEvent("cueschange"));
+    expect(transcript.querySelector(".is-current")).not.toBeNull();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(follow.classList.contains("is-suspended")).toBe(false);
+  });
+
+  it("the slider and the seek keys go to the new line and resume", () => {
+    const { player, region, follow, scroll } = setup();
+    region.dispatchEvent(event("wheel"));
+    const slider = player.querySelector(".cast-player__seek") as HTMLInputElement;
+    slider.value = "3";
+    slider.dispatchEvent(new Event("input"));
+    expect(scroll).toHaveBeenCalled();
+    expect(follow.classList.contains("is-suspended")).toBe(false);
+    region.dispatchEvent(event("wheel"));
+    scroll.mockClear();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    expect(scroll).toHaveBeenCalled();
+    expect(follow.classList.contains("is-suspended")).toBe(false);
+  });
+
+  it("the follow button returns to the current line instead of switching follow off", () => {
+    const { region, follow, scroll } = setup();
+    region.dispatchEvent(event("wheel"));
+    follow.click();
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(follow.getAttribute("aria-pressed")).toBe("true");
+    expect(follow.classList.contains("is-suspended")).toBe(false);
+    follow.click(); // a second click switches it off as before
+    expect(follow.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("resumes when the current line is visible again and the panel is at rest", () => {
+    const { region, transcript, follow, scroll, playTo } = setup();
+    const now = vi.spyOn(Date, "now").mockReturnValue(10_000);
+    const cues = transcript.querySelectorAll<HTMLElement>(".cast-transcript__cue");
+    region.getBoundingClientRect = rect(0, 300);
+    cues[1].getBoundingClientRect = rect(100, 120);
+    cues[2].getBoundingClientRect = rect(5000, 5020);
+    region.dispatchEvent(event("wheel"));
+    now.mockReturnValue(11_000);
+    region.dispatchEvent(new Event("scroll")); // momentum keeps the panel moving
+    now.mockReturnValue(12_000);
+    playTo(3); // visible, but not at rest yet
+    expect(scroll).not.toHaveBeenCalled();
+    now.mockReturnValue(20_000);
+    playTo(5); // at rest, but out of view
+    expect(scroll).not.toHaveBeenCalled();
+    playTo(3);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(follow.classList.contains("is-suspended")).toBe(false);
+    now.mockRestore();
+  });
+
+  it("resumes after a click on a line and after closing and opening the panel", () => {
+    const { region, transcript, scroll, playTo } = setup();
+    region.dispatchEvent(event("wheel"));
+    transcript.querySelectorAll<HTMLButtonElement>(".cast-transcript__cue")[1].click();
+    scroll.mockClear();
+    playTo(5);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    region.dispatchEvent(event("wheel"));
+    openPanel(transcript); // close
+    openPanel(transcript);
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("cast-transcript search", () => {
   function searchInput(transcript: HTMLElement): HTMLInputElement {
     return transcript.querySelector(".cast-transcript__search-input") as HTMLInputElement;
@@ -470,6 +596,38 @@ describe("cast-transcript search", () => {
     expect(status.textContent).toBe("2 matches");
     // the first match is made the active match (visible) automatically
     expect(transcript.querySelectorAll("mark.is-active-match")).toHaveLength(1);
+  });
+
+  it("previous/next are disabled until a search has matches", () => {
+    const { transcript } = mount(makePayload());
+    openPanel(transcript);
+    const buttons = Array.from(transcript.querySelectorAll<HTMLButtonElement>(".cast-transcript__nav"));
+    const disabled = () => buttons.map((button) => button.disabled);
+    const input = searchInput(transcript);
+    const search = (query: string) => {
+      input.value = query;
+      input.dispatchEvent(new Event("input"));
+    };
+    expect(disabled()).toEqual([true, true]); // no search yet
+    search("world");
+    expect(disabled()).toEqual([false, false]);
+    search("no such word");
+    expect(disabled()).toEqual([true, true]); // a search without results
+    search("world");
+    search("");
+    expect(disabled()).toEqual([true, true]);
+  });
+
+  it("previous/next are disabled when the replacement transcript has no lines", () => {
+    const { player, transcript } = mount(makePayload());
+    openPanel(transcript);
+    const input = searchInput(transcript);
+    input.value = "world";
+    input.dispatchEvent(new Event("input"));
+    const buttons = Array.from(transcript.querySelectorAll<HTMLButtonElement>(".cast-transcript__nav"));
+    vi.spyOn(player.controller, "getCues").mockReturnValue([]);
+    player.controller.dispatchEvent(new CustomEvent("cueschange"));
+    expect(buttons.map((button) => button.disabled)).toEqual([true, true]);
   });
 
   it("next/prev wrap and move the active match without seeking", () => {

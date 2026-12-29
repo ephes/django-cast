@@ -268,8 +268,21 @@ then updates the seek limits and active cue and chapter.
 The transcript is a collapsible panel with search, a follow-along auto-scroll
 toggle, and a current-cue highlight. Search reuses the folded cue text and
 updates highlights only in rows with current or previous matches. Previous and
-Next wrap through matching cues, moving focus without seeking the audio. The
-player transport includes a share-with-time control.
+Next wrap through matching cues, moving focus without seeking the audio. They
+are disabled as long as there are no matches. The player transport includes a
+share-with-time control.
+
+Follow waits while the reader looks around: scrolling the panel with the wheel,
+a finger, the keyboard or the scrollbar, or moving the focus to a line, pauses
+it without changing the stored preference, and the button looks faded. A click
+on the button then returns to the current line. Follow also goes on after a
+click on a line, after closing and opening the panel, and as soon as the current
+line is in view again and the panel has not moved for a moment. The slider and
+the seek keys (arrows, Home, End) move the transcript to the new position too.
+
+Screen readers hear the speaker of each line from the ``aria-label`` of its
+button. Do not add a positioned element per line for this: with a long
+transcript, WebKit then needs about ten times as long for every scroll step.
 
 The panel starts collapsed. It builds rows for inline cues on first open and
 keeps those rows when closed and reopened. For a URL-backed transcript, opening

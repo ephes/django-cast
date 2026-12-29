@@ -174,6 +174,13 @@ export class AudioController extends EventTarget {
     this.dispatch("seeked", { currentTime: clamped });
   }
 
+  // The slider and the seek keys. Not "navseek": that one also marks the player
+  // as the one in use, which these callers do themselves.
+  seekByUser(seconds: number): void {
+    this.seek(seconds);
+    this.dispatch("userseek", { currentTime: this.currentTime });
+  }
+
   seekToCue(index: number): void {
     const cue = this.cues[index];
     if (cue) {

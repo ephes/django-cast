@@ -326,6 +326,12 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Long transcripts scroll smoothly in Safari. Every line had a hidden, positioned box with the
+  name of the speaker, and WebKit went through all of them on each scroll step; the name is now
+  the label of the line. While an episode plays, the transcript no longer jumps back to the
+  current line when the reader scrolls: "Follow" waits, and a click on it returns to the
+  current line. The buttons for the previous and next match are disabled without matches. The
+  class ``cast-transcript__sr`` is gone.
 - The installation guide works in an empty project. For an existing project it did not name
   ``STATIC_ROOT`` and the ``"cast"`` entry in ``DJANGO_VITE``: without the first, ``migrate``
   and every other command stopped with an error, without the second, the pages of a blog

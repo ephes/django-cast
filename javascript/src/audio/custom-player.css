@@ -571,7 +571,13 @@ cast-audio-player audio {
   font-size: 1.05rem;
 }
 
-.cast-transcript__nav:hover,
+/* No matches, so there is nothing to step through. */
+.cast-transcript__nav:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cast-transcript__nav:where(:not(:disabled)):hover,
 .cast-transcript__follow:hover {
   background: var(--_tint);
   border-color: var(--_accent);
@@ -583,7 +589,8 @@ cast-audio-player audio {
   border-color: transparent;
 }
 
-/* Follow stays pressed but is suspended while a search query is active. */
+/* Follow stays pressed but waits while a search query is active or after the
+   reader scrolled away from the current line. */
 .cast-transcript__follow.is-suspended[aria-pressed="true"] {
   opacity: 0.55;
 }
@@ -770,16 +777,6 @@ cast-audio-player audio {
   font-weight: 700;
 }
 
-/* Visually-hidden speaker prefix inside labelled cue buttons (AT focus context). */
-.cast-transcript__sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .cast-transcript__text mark {
   background: var(--_tint-strong);
   color: inherit;
@@ -900,6 +897,10 @@ cast-audio-player:focus-visible {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+  .cast-transcript__nav:disabled {
+    border-color: GrayText;
+    opacity: 1;
   }
   /* The chip's tinted disc is stripped by forced colors; keep its shape. */
   .cast-transcript__speaker-chip {

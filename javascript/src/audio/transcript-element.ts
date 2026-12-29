@@ -30,6 +30,13 @@ function writeBool(key: string, value: boolean): void {
   }
 }
 
+// Keys that scroll the panel when the scroll region or a line has the focus.
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+
+// How long the panel must rest before follow-along may take over again. Covers
+// the momentum phase of a flick, which sends scroll events but no input events.
+const READER_REST_MS = 1500;
+
 const CHEVRON =
   '<svg class="cast-panel__chevron" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l8 7-8 7z"/></svg>';
 
@@ -48,6 +55,7 @@ export class CastTranscriptElement extends CastPlayerView {
   private countLabel?: HTMLElement;
   private searchInput?: HTMLInputElement;
   private searchStatus?: HTMLElement;
+  private matchButtons: HTMLButtonElement[] = [];
   private followButton?: HTMLButtonElement;
   private loadingEl?: HTMLElement;
   private cueButtons: HTMLButtonElement[] = [];
@@ -63,6 +71,10 @@ export class CastTranscriptElement extends CastPlayerView {
   // True while the search query is non-empty: follow-along scrolling is
   // suspended so cuechange never scrolls away from the match being read.
   private searchSuspended = false;
+  // True after the reader scrolled the panel: follow-along waits, so a
+  // cuechange never pulls the reader back to the line being spoken.
+  private readerScrolled = false;
+  private readerScrolledAt = 0;
   private texts = ENGLISH_TEXTS;
 
   protected onController(controller: AudioController): void {
@@ -76,6 +88,7 @@ export class CastTranscriptElement extends CastPlayerView {
     this.countLabel = undefined;
     this.searchInput = undefined;
     this.searchStatus = undefined;
+    this.matchButtons = [];
     this.followButton = undefined;
     this.loadingEl = undefined;
     this.pendingCues = undefined;
@@ -86,6 +99,7 @@ export class CastTranscriptElement extends CastPlayerView {
     this.matchCursor = -1;
     this.activeMatch = undefined;
     this.searchSuspended = false;
+    this.readerScrolled = false;
     this.texts = controller.texts;
 
     if (!controller.hasTranscript) {
@@ -111,6 +125,14 @@ export class CastTranscriptElement extends CastPlayerView {
       }
     });
     this.listen("cuechange", () => this.setActive(controller.currentCueIndex));
+    // A click on a line or chapter, the slider and the seek keys ask for that
+    // position: go there and follow again.
+    for (const type of ["navseek", "userseek"]) {
+      this.listen(type, () => {
+        this.resumeFollow();
+        this.setActive(controller.currentCueIndex);
+      });
+    }
     this.listen("transcripterror", () => this.onTranscriptError());
     // Accordion: when the sibling panel (chapters) opens, collapse this one so
     // only one panel is open at a time.
@@ -164,6 +186,7 @@ export class CastTranscriptElement extends CastPlayerView {
     clip.className = "cast-panel__clip";
     const scroll = document.createElement("div");
     scroll.className = "cast-panel__scroll";
+    this.watchReaderScroll(scroll);
     const list = document.createElement("div");
     list.className = "cast-transcript__cues";
     scroll.appendChild(list);
@@ -223,6 +246,8 @@ export class CastTranscriptElement extends CastPlayerView {
     next.textContent = "›";
     next.setAttribute("aria-label", this.texts.nextMatch);
     next.addEventListener("click", () => this.gotoMatch(1));
+    this.matchButtons = [prev, next];
+    this.updateMatchButtons();
 
     const status = document.createElement("span");
     status.className = "cast-transcript__search-status";
@@ -314,6 +339,8 @@ export class CastTranscriptElement extends CastPlayerView {
     this.toggleButton?.setAttribute("aria-expanded", this.open ? "true" : "false");
     this.applyInert();
     if (this.open && this.controller) {
+      this.readerScrolled = false; // opening always starts at the current line
+      this.updateSuspended();
       // Accordion: tell the sibling chapters panel to collapse.
       this.controller.dispatchEvent(new CustomEvent("castpanelopen", { detail: { kind: "transcript" } }));
       // Show loading even if another view already requested the transcript.
@@ -344,13 +371,85 @@ export class CastTranscriptElement extends CastPlayerView {
   }
 
   private toggleFollow(): void {
-    this.follow = !this.follow;
-    this.followButton?.setAttribute("aria-pressed", this.follow ? "true" : "false");
-    this.followButton?.classList.toggle("is-suspended", this.searchSuspended && this.follow);
-    writeBool(FOLLOW_STORAGE_KEY, this.follow);
+    // Follow is on but waits for the reader: the click means "back to the
+    // current line", not "turn follow off".
+    const resume = this.follow && this.readerScrolled && !this.searchSuspended;
+    this.readerScrolled = false;
+    if (!resume) {
+      this.follow = !this.follow;
+      this.followButton?.setAttribute("aria-pressed", this.follow ? "true" : "false");
+      writeBool(FOLLOW_STORAGE_KEY, this.follow);
+    }
+    this.updateSuspended();
     if (this.follow && this.controller) {
       this.setActive(this.controller.currentCueIndex, true);
     }
+  }
+
+  // ---- reader scrolling pauses follow-along ---------------------------------
+
+  // Input events tell the reader's own scrolling from the scrolling that
+  // follow-along does itself; a plain scroll event cannot.
+  private watchReaderScroll(scroll: HTMLElement): void {
+    const pause = () => this.pauseFollow();
+    scroll.addEventListener("wheel", pause, { passive: true });
+    scroll.addEventListener("touchmove", pause, { passive: true });
+    // Tab through the lines. Without a previous element the window itself got
+    // the focus back (another tab or app was in front): nobody moved.
+    scroll.addEventListener("focusin", (event) => {
+      if (event.relatedTarget) {
+        pause();
+      }
+    });
+    scroll.addEventListener("keydown", (event) => {
+      if (SCROLL_KEYS.has(event.key)) {
+        pause();
+      }
+    });
+    scroll.addEventListener("pointerdown", (event) => {
+      if (event.target === scroll) {
+        pause(); // the scrollbar
+      }
+    });
+    scroll.addEventListener(
+      "scroll",
+      () => {
+        if (this.readerScrolled) {
+          this.readerScrolledAt = Date.now();
+        }
+      },
+      { passive: true },
+    );
+  }
+
+  private pauseFollow(): void {
+    this.readerScrolledAt = Date.now();
+    if (!this.readerScrolled) {
+      this.readerScrolled = true;
+      this.updateSuspended();
+    }
+  }
+
+  private resumeFollow(): void {
+    if (this.readerScrolled) {
+      this.readerScrolled = false;
+      this.updateSuspended();
+    }
+  }
+
+  private updateSuspended(): void {
+    const suspended = this.follow && (this.searchSuspended || this.readerScrolled);
+    this.followButton?.classList.toggle("is-suspended", suspended);
+  }
+
+  // The reader is back at the line being spoken and the panel is at rest.
+  private readerIsBack(current: HTMLElement): boolean {
+    if (!this.scrollRegion || Date.now() - this.readerScrolledAt < READER_REST_MS) {
+      return false;
+    }
+    const panel = this.scrollRegion.getBoundingClientRect();
+    const line = current.getBoundingClientRect();
+    return line.bottom > panel.top && line.top < panel.bottom;
   }
 
   // ---- cue rendering --------------------------------------------------------
@@ -375,6 +474,7 @@ export class CastTranscriptElement extends CastPlayerView {
       this.activeIndex = -1;
       this.matchIndices = [];
       this.matchCursor = -1;
+      this.updateMatchButtons();
       this.showStatusMessage(this.texts.noTranscript);
       return;
     }
@@ -443,11 +543,10 @@ export class CastTranscriptElement extends CastPlayerView {
 
       if (labelled && speakerName) {
         // Focus context for AT: a heading div is skipped when tabbing straight
-        // to a cue button, so each labelled line announces its speaker.
-        const sr = document.createElement("span");
-        sr.className = "cast-transcript__sr";
-        sr.textContent = `${speakerName}: `;
-        button.appendChild(sr);
+        // to a cue button, so each labelled line announces its speaker. A label
+        // instead of a visually hidden span: one absolutely positioned box per
+        // line makes WebKit do about ten times the work on every scroll step.
+        button.setAttribute("aria-label", `${speakerName}: ${cue.text}`);
       }
       button.append(time, text);
       // Click-to-listen: seek to the cue AND start playback, so clicking a line
@@ -462,6 +561,7 @@ export class CastTranscriptElement extends CastPlayerView {
     });
 
     this.activeIndex = -1;
+    this.resumeFollow(); // new lines: the position the reader had is gone
     if (this.controller) {
       this.setActive(this.controller.currentCueIndex, forceScroll);
     }
@@ -487,7 +587,13 @@ export class CastTranscriptElement extends CastPlayerView {
       }
     }
     const current = this.cueButtons[index];
-    if (current && this.open && (this.follow || forceScroll) && !this.searchSuspended) {
+    if (!current || !this.open || this.searchSuspended) {
+      return;
+    }
+    if (this.readerScrolled && this.readerIsBack(current)) {
+      this.resumeFollow();
+    }
+    if (forceScroll || (this.follow && !this.readerScrolled)) {
       this.scrollCueIntoView(current);
     }
   }
@@ -522,7 +628,10 @@ export class CastTranscriptElement extends CastPlayerView {
     // Searching suspends follow-along (the persisted preference is untouched);
     // the follow toggle shows the suspension while staying pressed.
     this.searchSuspended = needle !== "";
-    this.followButton?.classList.toggle("is-suspended", this.searchSuspended && this.follow);
+    if (wasSuspended !== this.searchSuspended) {
+      this.readerScrolled = false; // starting or leaving a search sets the position itself
+    }
+    this.updateSuspended();
     this.matchIndices = [];
     this.matchCursor = -1;
     this.activeMatch = undefined;
@@ -536,6 +645,7 @@ export class CastTranscriptElement extends CastPlayerView {
         row.marked = false;
       }
     });
+    this.updateMatchButtons();
     this.announceMatches(needle);
     if (needle && this.matchIndices.length) {
       // Scroll to the first match so it's visible, but keep focus in the search
@@ -592,10 +702,14 @@ export class CastTranscriptElement extends CastPlayerView {
     this.searchStatus.textContent = count === 1 ? this.texts.oneMatch : fill(this.texts.matches, { count });
   }
 
-  private gotoMatch(direction: 1 | -1, focus = true): void {
-    if (this.matchIndices.length === 0) {
-      return;
+  private updateMatchButtons(): void {
+    for (const button of this.matchButtons) {
+      button.disabled = this.matchIndices.length === 0;
     }
+  }
+
+  // Only reachable with matches: the buttons are disabled without any.
+  private gotoMatch(direction: 1 | -1, focus = true): void {
     this.activeMatch?.classList.remove("is-active-match");
     if (this.matchCursor === -1) {
       this.matchCursor = direction === 1 ? 0 : this.matchIndices.length - 1;
