@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from copy import copy
 from pathlib import PurePosixPath
@@ -300,6 +300,12 @@ class EditorMediaListMixin:
         return queryset
 
 
+def _refuse_several_files(uploads: Sequence[Any], message: str) -> None:
+    """Refuse a request with more files than one object can take, instead of storing only one of them."""
+    if len(uploads) > 1:
+        raise EditorValidationError({"non_field_errors": [{"code": "too_many_files", "message": message}]})
+
+
 class EditorImageListCreateView(EditorMediaListMixin, EditorAPIView):
     required_scopes = {"GET": None, "POST": "write"}
     parser_classes = (MultiPartParser, FormParser)
@@ -319,6 +325,10 @@ class EditorImageListCreateView(EditorMediaListMixin, EditorAPIView):
         return self._paginate(queryset.order_by("-created_at", "-id"), request)
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        _refuse_several_files(
+            [upload for _field, uploads in request.FILES.lists() for upload in uploads],
+            "Submit only one image per request; nothing was saved.",
+        )
         collection = _resolve_collection(request, _usable_image_collections(request.user))
         image_model = get_image_model()
         image = image_model(uploaded_by_user=request.user, collection=collection)
@@ -367,10 +377,9 @@ def _validate_diarization_mode(request: Request) -> None:
 
 def _submitted_audio_files(request: Request) -> list[str]:
     submitted_files = [field for field in AUDIO_FILE_FIELDS if field in request.FILES]
-    if len(submitted_files) > 1:
-        raise EditorValidationError(
-            {"non_field_errors": [{"code": "too_many_files", "message": "Submit only one audio file."}]}
-        )
+    _refuse_several_files(
+        [upload for field in submitted_files for upload in request.FILES.getlist(field)], "Submit only one audio file."
+    )
     return submitted_files
 
 
@@ -582,6 +591,8 @@ class EditorVideoListCreateView(EditorMediaListMixin, EditorAPIView):
         return self._paginate(queryset.order_by("-created", "-id"), request)
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
+        for field, uploads in request.FILES.lists():
+            _refuse_several_files(uploads, f"Submit only one file as '{field}'; nothing was saved.")
         return _with_upload_lock(request.user, lambda: self._post_locked(request))
 
     def _post_locked(self, request: Request) -> Response:

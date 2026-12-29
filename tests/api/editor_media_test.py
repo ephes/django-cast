@@ -16,6 +16,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.response import Response
 from taggit.models import Tag
+from wagtail.images import get_image_model
 from wagtail.models import Collection, GroupCollectionPermission, GroupPagePermission, Page
 
 from cast import media_ingest, media_probe
@@ -657,6 +658,34 @@ class TestEditorMediaEndpoints:
         invalid = api_client.post(url, {"title": "Invalid audio", "mp3": invalid_upload}, format="multipart")
         assert invalid.status_code == 400
         assert invalid.json()["errors"]["mp3"][0]["code"] == "invalid_extension"
+
+    @pytest.mark.parametrize(
+        ("url_name", "fields"),
+        [
+            ("editor_media_images", ("file", "file")),
+            ("editor_media_images", ("file", "file2")),
+            ("editor_media_audios", ("mp3", "mp3")),
+            ("editor_media_videos", ("original", "original")),
+            ("editor_media_videos", ("poster", "poster")),
+        ],
+    )
+    def test_upload_refuses_several_files_instead_of_dropping_one(
+        self, api_client, superuser, image_1px, url_name, fields
+    ):
+        content = image_1px.read()
+        data = {"title": "Two at once"}
+        for number, field in enumerate(fields):
+            data.setdefault(field, []).append(SimpleUploadedFile(f"{number}.png", content, content_type="image/png"))
+        api_client.force_authenticate(user=superuser)
+
+        response = api_client.post(reverse(f"cast:api:{url_name}"), data, format="multipart")
+
+        assert response.status_code == 400
+        [error] = response.json()["errors"]["non_field_errors"]
+        assert error["code"] == "too_many_files"
+        assert error["message"].startswith("Submit only one")
+        for model in (get_image_model(), Audio, Video):
+            assert not model.objects.exists()
 
     def test_audio_post_save_permission_denied_and_cleanup_failed(self, api_client, superuser, m4a_audio, mocker):
         upload_bytes = m4a_audio.read()
