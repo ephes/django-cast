@@ -400,9 +400,22 @@ class PodcastForm(WagtailAdminPageForm):
     """
 
     itunes_artwork_help_text = _("The image that will be used in the podcast feed as the iTunes artwork.")
+    help_texts = {
+        "description": _(
+            "What your podcast is about, in a few sentences. Podcast apps show this text, and Apple Podcasts "
+            "requires it."
+        ),
+        "email": _(
+            "Everybody can read this address in the feed and on the website. Spotify sends the code to it that "
+            "confirms the podcast is yours, so use a mailbox that you read."
+        ),
+    }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        for name, help_text in self.help_texts.items():
+            if name in self.fields:
+                self.fields[name].help_text = help_text
         if "itunes_artwork" in self.fields:  # not on the panel, whose text would win over that of another form
             self.fields["itunes_artwork"].help_text = self.itunes_artwork_help_text
 

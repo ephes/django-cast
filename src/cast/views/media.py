@@ -154,8 +154,13 @@ class MediaAdminConfig:
     file_missing_message: Any = ""
     edit_form_initial: Callable[[Any], dict[str, Any]] | None = None
     get_files_for_size: Callable[[Any], Iterable[Any]] = field(default=lambda obj: ())
+    # The form for new media, if it is another one than for editing.
+    get_upload_form: Callable[[], type[ModelForm]] | None = None
     extra_edit_context: Callable[[HttpRequest, Any], dict[str, Any]] = field(default=lambda request, obj: {})
     extra_delete_context: Callable[[HttpRequest, Any], dict[str, Any]] = field(default=lambda request, obj: {})
+
+    def upload_form_class(self) -> Any:
+        return (self.get_upload_form or self.get_form)()
 
     def order_items(self, items: models.QuerySet[Any], ordering: str | None = None) -> models.QuerySet[Any]:
         ordering = ordering or self.ordering
@@ -263,7 +268,7 @@ class MediaAdminViews:
         config = self.config
         if not config.permission_policy.user_has_permission(request.user, "add"):
             raise PermissionDenied
-        form_class = cast(Any, config.get_form())
+        form_class = config.upload_form_class()
         if request.POST:
             obj, form, saved = self._save_upload(request, form_class)
             if saved:
@@ -433,7 +438,7 @@ class MediaAdminViews:
         # collection. The template leaves the upload tab out without a form.
         upload_form = None
         if config.permission_policy.user_has_permission(request.user, "add"):
-            form_class = cast(Any, config.get_form())
+            form_class = config.upload_form_class()
             upload_form = form_class(prefix="media-chooser-upload", user=request.user)
 
         return render_modal_workflow(
@@ -483,7 +488,7 @@ class MediaAdminViews:
             request.user, "add"
         ) or not config.permission_policy.user_has_permission(request.user, "choose"):
             raise PermissionDenied
-        form_class = cast(Any, config.get_form())
+        form_class = config.upload_form_class()
         form = None
 
         if request.method == "POST":

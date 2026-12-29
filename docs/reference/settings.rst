@@ -897,6 +897,25 @@ Filesystem root used by the fallback private media storage when the
 string ``""``; with that default, django-cast uses a local
 ``cast-private-media`` directory next to ``MEDIA_ROOT``.
 
+.. _cast_audio_upload_single_file:
+
+CAST_AUDIO_UPLOAD_SINGLE_FILE
+=============================
+
+Whether editors upload new audio with one file field that recognizes the format
+from the file name extension (``mp3``, ``m4a``, ``oga``, ``ogg`` or ``opus``). Defaults to ``False``, which
+shows one field per format. With ``True``, the window to choose audio and the page
+**Add audio** ask for a title and a file; a file is required then. Subtitle,
+transcript option, tags and chapter marks are folded away under **More details**.
+The page of an existing audio keeps one field per format, to add further formats.
+
+Set :ref:`CAST_FEED_ALL_EPISODES <cast_feed_all_episodes>` as well, so that episodes
+in different formats share a feed.
+
+.. code-block:: python
+
+    CAST_AUDIO_UPLOAD_SINGLE_FILE = True
+
 CAST_AUDIO_UPLOAD_MAX_BYTES
 ===========================
 

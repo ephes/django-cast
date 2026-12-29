@@ -32,6 +32,7 @@ from .media_derivation import (
 )
 from .media_permissions import audio_permission_policy, transcript_permission_policy, video_permission_policy
 from .media_validation import (
+    audio_format_of_name,
     validate_audio_upload,
     validate_transcript_extension,
     validate_transcript_upload,
@@ -337,6 +338,55 @@ class AudioForm(BaseCollectionMemberForm):
             self._save_m2m()
             self.save_chaptermarks(audio)
         return audio
+
+
+class AudioUploadForm(AudioForm):
+    """Form for new audio with one file field that recognizes the format, see ``CAST_AUDIO_UPLOAD_SINGLE_FILE``."""
+
+    # What nobody needs for an upload; the templates fold these fields away.
+    more_field_names = ("subtitle", "transcript_diarization_mode", "tags", "chaptermarks")
+
+    file = forms.FileField(
+        label=_("Audio file"),
+        help_text=_("MP3, M4A, OGA or Opus. Every app and browser plays MP3."),
+        widget=forms.FileInput(attrs={"accept": "audio/*,.mp3,.m4a,.oga,.ogg,.opus"}),
+    )
+    field_order = ["title", "file"]
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for audio_format in Audio.audio_formats:
+            del self.fields[audio_format]
+
+    def clean_file(self) -> UploadedFile:
+        upload = self.cleaned_data["file"]
+        audio_format = audio_format_of_name(upload.name)
+        if audio_format is None:
+            raise ValidationError(
+                _("This is not an audio file for podcasts. Choose an MP3, M4A, OGA or Opus file."),
+                code="invalid_extension",
+            )
+        validate_audio_upload(upload, audio_format=audio_format)
+        # The model form saves the file in the field of its format.
+        self.cleaned_data[audio_format] = upload
+        return upload
+
+    @property
+    def main_fields(self) -> list[forms.BoundField]:
+        return [field for field in self if field.name not in self.more_field_names]
+
+    @property
+    def more_fields(self) -> list[forms.BoundField]:
+        return [field for field in self if field.name in self.more_field_names]
+
+    @property
+    def more_fields_have_errors(self) -> bool:
+        return any(field.errors for field in self.more_fields)
+
+
+def get_audio_upload_form() -> type[AudioForm]:
+    """Return the form class for new audio."""
+    return AudioUploadForm if appsettings.CAST_AUDIO_UPLOAD_SINGLE_FILE else AudioForm
 
 
 class TranscriptAudioChoiceField(forms.ModelChoiceField):

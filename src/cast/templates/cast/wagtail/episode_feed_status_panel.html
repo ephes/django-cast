@@ -8,7 +8,7 @@
   <p>{% translate "Missing audio formats for feeds:" %} {{ missing_formats|join:", " }}</p>
 {% endif %}
 {% if missing_duration %}
-  <p>{% translate "Missing audio duration. Feed items will omit itunes:duration." %}</p>
+  <p>{% translate "The length of the audio is not known, so podcast apps cannot show it." %}</p>
 {% endif %}
 {% if missing_cover_alt %}
   <p>{% translate "The episode cover has no alt text." %}</p>

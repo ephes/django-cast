@@ -26,7 +26,11 @@ Audio files are represented by the `Audio` model. Audio files have a `title`, a
 
 Since podcast feeds only support one audio file per episode, there is one feed
 per audio format. The feeds are generated automatically and can be found at
-`feed/podcast/<audio_format>/rss.xml`.
+`feed/podcast/<audio_format>/rss.xml`. With
+:ref:`CAST_FEED_ALL_EPISODES <cast_feed_all_episodes>` each of them lists all
+episodes, so one file per episode is enough, whatever its format. With
+:ref:`CAST_AUDIO_UPLOAD_SINGLE_FILE <cast_audio_upload_single_file>` the upload form
+has one file field for all formats.
 
 .. _media_admin_management:
 

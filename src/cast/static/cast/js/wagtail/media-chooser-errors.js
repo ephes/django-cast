@@ -6,6 +6,11 @@ window.castMediaChooserError = function(response) {
         .text(response.status === 403 ? texts.forbidden : texts.failed);
 };
 
+/* The upload form is longer than the window, so a message can be out of sight above or below the button. */
+window.castMediaChooserShowError = function(error) {
+    if (error.length) error[0].scrollIntoView({block: 'center'});
+};
+
 /* The whole window, if the server refuses to open it. The header is the one of Wagtail's windows:
    the button to close is white and needs its background. */
 window.castMediaChooserErrorWindow = function(title, response) {

@@ -1,0 +1,15 @@
+{% load i18n %}
+{# What an upload does not need, folded away below the audio file. Only the form with one file field has it. #}
+{% if form.more_fields %}
+  <li>
+    <details{% if form.more_fields_have_errors %} open{% endif %}>
+      <summary style="cursor: pointer; display: list-item; padding: 0.5rem 0;">{% translate "More details" %}</summary>
+      {% for field in form.more_fields %}
+        {# Wagtail lets elements inherit box-sizing, but nothing inherits it through <details>. #}
+        <div style="box-sizing: border-box; margin: 1rem 0 2rem;">
+          {% include "wagtailadmin/shared/field.html" %}
+        </div>
+      {% endfor %}
+    </details>
+  </li>
+{% endif %}

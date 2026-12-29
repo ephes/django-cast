@@ -132,6 +132,7 @@ VIDEO_CHOOSER_MODAL_ONLOAD_HANDLERS = {
                     field.addClass('error');
                     title.after($('<p class="error-message"></p>').append($('<span></span>').text(jsonData.error_required)));
                 }
+                window.castMediaChooserShowError(title);
                 return false;
             }
             var attempt = {};
@@ -154,14 +155,16 @@ VIDEO_CHOOSER_MODAL_ONLOAD_HANDLERS = {
                     if (!isCurrent() || uploadAttempt !== attempt) return;
                     uploadAttempt = null;
                     submitButtons.prop('disabled', false);
+                    var error;
                     if (response.status === 403) {
-                        uploadForm.append(window.castMediaChooserError(response));
-                        return;
+                        error = window.castMediaChooserError(response);
+                    } else {
+                        error = $('<div class="help-block help-critical"></div>');
+                        error.append($('<strong></strong>').text(jsonData.error_label + ': '));
+                        error.append(document.createTextNode(jsonData.error_message + ' ' + errorThrown + ' - ' + response.status));
                     }
-                    var error = $('<div class="help-block help-critical"></div>');
-                    error.append($('<strong></strong>').text(jsonData.error_label + ': '));
-                    error.append(document.createTextNode(jsonData.error_message + ' ' + errorThrown + ' - ' + response.status));
                     uploadForm.append(error);
+                    window.castMediaChooserShowError(error);
                 }
             });
             return false;
@@ -191,6 +194,10 @@ VIDEO_CHOOSER_MODAL_ONLOAD_HANDLERS = {
             }
         });
         uploadForm.find('[name="tags"], [name$="-tags"]').tagit({autocomplete: {source: jsonData.tag_autocomplete_url}});
+        // A refused upload opens the form again, with its messages; the tabs show it a moment later.
+        setTimeout(function() {
+            if (isCurrent()) window.castMediaChooserShowError(uploadForm.find('.error-message, .messages .error').first());
+        });
     },
     'video_chosen': function(modal, jsonData) {
         if (modal.castMediaChooserCleanup) modal.castMediaChooserCleanup();

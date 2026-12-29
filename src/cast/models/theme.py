@@ -250,13 +250,7 @@ class TemplateBaseDirectory(BaseSiteSetting):
         choices=get_template_base_dir_choices,
         max_length=128,
         default=TemplateName.BOOTSTRAP4,
-        help_text=_(
-            "The theme to use for this site implemented as a template base directory. "
-            "It's possible to overwrite this setting for each blog."
-            "If you want to use a custom theme, you have to create a new directory "
-            "in your template directory named cast/<your-theme-name>/ and put all "
-            "required templates in there."
-        ),
+        help_text=_("How this website looks. Each blog and podcast can choose a theme of its own."),
     )
 
     class Meta:

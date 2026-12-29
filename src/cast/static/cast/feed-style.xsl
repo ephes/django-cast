@@ -3,8 +3,11 @@
   xmlns:atom="http://www.w3.org/2005/Atom"
   xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
   <xsl:output method="html" encoding="UTF-8" indent="yes" />
+  <!-- Django writes the language into every feed. -->
+  <xsl:variable name="german" select="starts-with(/rss/channel/language, 'de') or starts-with(/atom:feed/@xml:lang, 'de')" />
   <xsl:template match="/">
-    <html lang="en">
+    <html>
+      <xsl:attribute name="lang"><xsl:choose><xsl:when test="$german">de</xsl:when><xsl:otherwise>en</xsl:otherwise></xsl:choose></xsl:attribute>
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -45,8 +48,17 @@
       </head>
       <body>
         <div class="banner">
-          <p><strong>This is an RSS feed.</strong> Copy this URL into your feed reader to subscribe.
-          Visit <a href="https://aboutfeeds.com">aboutfeeds.com</a> to learn more about RSS.</p>
+          <xsl:choose>
+            <xsl:when test="$german">
+              <p><strong>Das ist ein RSS-Feed.</strong> Kopiere diese Adresse in deinen Feedreader oder deine
+              Podcast-App, um ihn zu abonnieren. Mehr über RSS steht auf
+              <a href="https://aboutfeeds.com" hreflang="en">aboutfeeds.com</a> (englisch).</p>
+            </xsl:when>
+            <xsl:otherwise>
+              <p><strong>This is an RSS feed.</strong> Copy this URL into your feed reader to subscribe.
+              Visit <a href="https://aboutfeeds.com">aboutfeeds.com</a> to learn more about RSS.</p>
+            </xsl:otherwise>
+          </xsl:choose>
         </div>
 
         <!-- RSS 2.0 -->

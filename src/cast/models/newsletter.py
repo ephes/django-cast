@@ -67,8 +67,8 @@ class NewsletterSettings(BaseSiteSetting):
         verbose_name=_("Sender"),
         help_text=_(
             "Sender of confirmation mails and newsletters, for example “My Blog <newsletter@example.org>”. "
-            "Leave blank to use DEFAULT_FROM_EMAIL. The mail backend or provider must be allowed to send from "
-            "this address."
+            "Leave blank to use the standard sender of the website. Your mail provider must allow the website "
+            "to send from this address."
         ),
     )
     reply_to = models.EmailField(
@@ -104,8 +104,7 @@ class NewsletterSettings(BaseSiteSetting):
         verbose_name=_("Language"),
         help_text=_(
             "Language of the newsletter pages and mails, for example “de” or “en”. Leave blank to use "
-            "LANGUAGE_CODE. German and English texts are included; other languages fall back to English "
-            "unless the project provides its own templates."
+            "the language of the website. The texts exist in German and English; other languages get the English ones."
         ),
     )
     imprint_url = models.URLField(

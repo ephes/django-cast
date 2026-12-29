@@ -1,6 +1,6 @@
 {% extends "./base.html" %}
 {% load wagtailcore_tags %}
-{% load static %}
+{% load static i18n %}
 
 {% block robots %}
   {% if blog.noindex %}
@@ -14,7 +14,7 @@
   <header>
     <h1>{{ page.title }}</h1>
     <section>
-      <h2>Description</h2>
+      <h2>{% translate "Description" %}</h2>
       {{ page.description|richtext }}
     </section>
   </header>

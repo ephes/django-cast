@@ -72,6 +72,12 @@ VIDEO_UPLOAD_SPEC = MediaUploadSpec(
 )
 
 
+def audio_format_of_name(name: str) -> str | None:
+    """Return the audio format that uses the extension of this file name."""
+    extension = Path(name).suffix.lower().lstrip(".")
+    return next((name for name, spec in AUDIO_UPLOAD_SPECS.items() if extension in spec.extensions), None)
+
+
 def validate_audio_upload(uploaded_file: Any | None, *, audio_format: str) -> None:
     if uploaded_file is None:
         return
@@ -80,7 +86,7 @@ def validate_audio_upload(uploaded_file: Any | None, *, audio_format: str) -> No
         uploaded_file,
         spec=spec,
         max_bytes=int(appsettings.CAST_AUDIO_UPLOAD_MAX_BYTES),
-        media_label=f"{audio_format.upper()} audio",
+        media_label=_("%(format)s audio") % {"format": audio_format.upper()},
     )
 
 

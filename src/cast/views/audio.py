@@ -9,7 +9,7 @@ from modelsearch.backends.base import BaseSearchResults
 from wagtail.admin import messages
 from wagtail.models import ReferenceIndex
 
-from ..forms import AudioForm
+from ..forms import AudioForm, get_audio_upload_form
 from ..media_ingest import AUDIO_FILE_FIELDS, admin_policy
 from ..media_permissions import audio_permission_policy
 from ..models import Audio, Post
@@ -126,6 +126,7 @@ audio_admin_config = MediaAdminConfig(
     model=Audio,
     permission_policy=audio_permission_policy,
     get_form=lambda: AudioForm,
+    get_upload_form=get_audio_upload_form,
     url_namespace="castaudio",
     template_dir="cast/audio",
     plural_context_name="audios",

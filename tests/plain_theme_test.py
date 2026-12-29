@@ -289,3 +289,19 @@ def test_styleguide_renders_its_sections_inside_main():
     content = engine.get_template("cast/plain/styleguide/index.html").render(Context())
 
     assert_plain_page(content, title="Styleguide", main_text="Styleguide sections", robots="index, follow")
+
+
+@pytest.mark.django_db
+def test_podcast_list_has_no_english_texts_on_a_german_page(client, podcast, settings):
+    settings.LANGUAGE_CODE = "de"
+    podcast.template_base_dir = "plain"
+    podcast.description = "<p>Worum es geht.</p>"
+    podcast.email = "podcast@example.org"
+    podcast.save()
+    with translation.override("de"):
+        content = client.get(podcast.get_url()).content.decode()
+    assert "<h2>Beschreibung</h2>" in content
+    assert '<button type="submit">Übernehmen</button>' in content
+    assert '<a href="mailto:podcast@example.org">E-Mail' in content
+    assert "Description" not in content
+    assert "Submit" not in content

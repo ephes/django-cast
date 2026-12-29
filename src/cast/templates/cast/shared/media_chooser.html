@@ -39,7 +39,7 @@
           {% csrf_token %}
           {% include "wagtailadmin/shared/non_field_errors.html" with form=uploadform %}
           <ul class="fields">
-            {% for field in uploadform %}
+            {% for field in uploadform.main_fields|default:uploadform %}
               {% if field.is_hidden %}
                 {{ field }}
               {% else %}
@@ -48,6 +48,7 @@
                 </li>
               {% endif %}
             {% endfor %}
+            {% include "cast/audio/_more_fields.html" with form=uploadform %}
             <li>
               <button type="submit" class="button button-longrunning" data-clicked-text="{% trans 'Uploading…' %}"><span class="icon icon-spinner"></span><em>{% trans 'Upload' %}</em></button>
             </li>

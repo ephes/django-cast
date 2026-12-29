@@ -215,3 +215,15 @@ def test_sites_that_do_not_ask_for_it_keep_their_form(podcast):
 def test_form_without_the_two_fields(podcast):
     form = modelform_factory(Podcast, form=GuidedPodcastForm, fields=["title"])(instance=podcast)
     assert set(form.fields) & {"itunes_artwork", "itunes_categories"} == set()
+
+
+@pytest.mark.django_db
+def test_podcast_page_explains_what_the_apps_need(admin_client, podcast):
+    with translation.override("de"):
+        form = Podcast.get_edit_handler().get_form_class()(instance=podcast)
+        assert "Apple Podcasts verlangt ihn" in str(form.fields["description"].help_text)
+        assert "Alle können sie im Feed" in str(form.fields["email"].help_text)
+        assert "Code" in str(form.fields["email"].help_text)
+    content = admin_client.get(reverse("wagtailadmin_pages:edit", args=(podcast.pk,))).content.decode()
+    assert "Apple Podcasts requires it." in content
+    assert "Spotify sends the code to it" in content

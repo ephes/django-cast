@@ -25,6 +25,12 @@ a square WebP, PNG or AVIF with transparent areas, the feeds offer it in
 addition, for apps that show it on their own light or dark background (see
 :doc:`/features/feeds`). Make sure such a logo is legible on both.
 
+Description and Email
+---------------------
+Apple Podcasts requires a description. The email address stands in the feed and on
+the website for everybody to read; Spotify sends the code to it that confirms
+who owns the podcast.
+
 Automatic Episode Numbering
 ---------------------------
 

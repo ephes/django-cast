@@ -320,11 +320,10 @@ msgstr "Schlagwort"
 msgid "Category"
 msgstr "Kategorie"
 
-#: filters.py templates/cast/audio/index.html
-#: templates/cast/bootstrap4/blog_list_of_posts.html
+#: filters.py templates/cast/bootstrap4/blog_list_of_posts.html
 #: templates/cast/bootstrap4/styleguide/sections.html
 #: templates/cast/plain/_filter_form.html
-#: templates/cast/shared/media_chooser.html templates/cast/video/index.html
+#: templates/cast/shared/media_chooser.html
 #: templates/cast/vue/styleguide/sections.html
 msgid "Search"
 msgstr "Suche"
@@ -371,6 +370,21 @@ msgstr "Kapitelmarken"
 msgid "One chapter per line, with hours, minutes and seconds: 00:05:30 Title"
 msgstr ""
 "Ein Kapitel je Zeile, mit Stunden, Minuten und Sekunden: 00:05:30 Titel"
+
+#: forms.py
+msgid "Audio file"
+msgstr "Audiodatei"
+
+#: forms.py
+msgid "MP3, M4A, OGA or Opus. Every app and browser plays MP3."
+msgstr "MP3, M4A, OGA oder Opus. MP3 spielen alle Apps und Browser ab."
+
+#: forms.py
+msgid ""
+"This is not an audio file for podcasts. Choose an MP3, M4A, OGA or Opus file."
+msgstr ""
+"Diese Datei lässt sich nicht als Podcast-Audio verwenden. Wähle eine Datei "
+"mit der Endung mp3, m4a, oga oder opus."
 
 #: forms.py
 msgid "Upload at least one transcript file."
@@ -1167,6 +1181,11 @@ msgstr "Wähle eine Kategorie aus der Liste."
 
 #: media_validation.py
 #, python-format
+msgid "%(format)s audio"
+msgstr "%(format)s-Audio"
+
+#: media_validation.py
+#, python-format
 msgid ""
 "Transcript file is too large. The maximum allowed size is %(max_size)s bytes."
 msgstr ""
@@ -1722,6 +1741,24 @@ msgid "The image that will be used in the podcast feed as the iTunes artwork."
 msgstr "Das Bild, das Podcast-Apps als Cover zeigen. Es steht im Podcast-Feed."
 
 #: models/index_pages.py
+msgid ""
+"What your podcast is about, in a few sentences. Podcast apps show this text, "
+"and Apple Podcasts requires it."
+msgstr ""
+"Worum es in deinem Podcast geht, in ein paar Sätzen. Podcast-Apps zeigen "
+"diesen Text, und Apple Podcasts verlangt ihn."
+
+#: models/index_pages.py
+msgid ""
+"Everybody can read this address in the feed and on the website. Spotify "
+"sends the code to it that confirms the podcast is yours, so use a mailbox "
+"that you read."
+msgstr ""
+"Diese Adresse ist öffentlich: Alle können sie im Feed und auf der Website "
+"lesen. Spotify schickt dorthin den Code, mit dem du bestätigst, dass der "
+"Podcast dir gehört. Nimm also ein Postfach, das du liest."
+
+#: models/index_pages.py
 msgid "Episodic"
 msgstr "Einzelne Episoden, die neueste zuerst"
 
@@ -1885,12 +1922,13 @@ msgstr "Absender"
 #: models/newsletter.py
 msgid ""
 "Sender of confirmation mails and newsletters, for example “My Blog "
-"<newsletter@example.org>”. Leave blank to use DEFAULT_FROM_EMAIL. The mail "
-"backend or provider must be allowed to send from this address."
+"<newsletter@example.org>”. Leave blank to use the standard sender of the "
+"website. Your mail provider must allow the website to send from this address."
 msgstr ""
 "Absender der Bestätigungsmails und Newsletter, zum Beispiel „Mein Blog "
-"<newsletter@example.org>“. Leer lassen, um DEFAULT_FROM_EMAIL zu verwenden. "
-"Das Mail-Backend oder der Anbieter muss von dieser Adresse senden dürfen."
+"<newsletter@example.org>“. Ohne Eintrag gilt der übliche Absender der "
+"Website. Dein Mail-Anbieter muss der Website erlauben, von dieser Adresse zu "
+"senden."
 
 #: models/newsletter.py
 msgid "Reply-To"
@@ -1933,13 +1971,12 @@ msgstr "Gib einen Sprachcode wie „de“ oder „en“ ein."
 #: models/newsletter.py
 msgid ""
 "Language of the newsletter pages and mails, for example “de” or “en”. Leave "
-"blank to use LANGUAGE_CODE. German and English texts are included; other "
-"languages fall back to English unless the project provides its own templates."
+"blank to use the language of the website. The texts exist in German and "
+"English; other languages get the English ones."
 msgstr ""
-"Sprache der Newsletter-Seiten und -Mails, zum Beispiel „de“ oder „en“. Leer "
-"lassen, um LANGUAGE_CODE zu verwenden. Deutsche und englische Texte sind "
-"enthalten; andere Sprachen fallen auf Englisch zurück, sofern das Projekt "
-"keine eigenen Vorlagen mitbringt."
+"Sprache der Newsletter-Seiten und -Mails, zum Beispiel „de“ oder „en“. Ohne "
+"Eintrag gilt die Sprache der Website. Die Texte gibt es auf Deutsch und "
+"Englisch; bei anderen Sprachen erscheinen die englischen."
 
 #: models/newsletter.py
 msgid "Imprint URL"
@@ -2235,7 +2272,6 @@ msgstr "Feed-Check"
 #: templates/cast/plain/styleguide/_transcript.html
 #: templates/cast/plain/styleguide/sections.html
 #: templates/cast/plain/transcript.html templates/cast/styleguide/layout.html
-#: templates/cast/transcript/index.html
 #: templates/cast/vue/styleguide/_transcript.html
 #: templates/cast/vue/styleguide/sections.html wagtail_hooks.py
 msgid "Transcript"
@@ -2317,14 +2353,10 @@ msgstr ""
 
 #: models/theme.py
 msgid ""
-"The theme to use for this site implemented as a template base directory. "
-"It's possible to overwrite this setting for each blog.If you want to use a "
-"custom theme, you have to create a new directory in your template directory "
-"named cast/<your-theme-name>/ and put all required templates in there."
+"How this website looks. Each blog and podcast can choose a theme of its own."
 msgstr ""
-"Das Aussehen dieser Website. Jeder Blog kann ein eigenes haben. Für ein "
-"eigenes Theme lege im Template-Verzeichnis den Ordner cast/<name-des-"
-"themes>/ mit allen nötigen Templates an."
+"Das Aussehen dieser Website. Jeder Blog und Podcast kann ein eigenes Theme "
+"wählen."
 
 #: models/theme.py
 msgid "template base directory"
@@ -3034,6 +3066,10 @@ msgstr "Noch kein Cover vorhanden. Lade deins unter „Neues Cover“ hoch."
 msgid "No cover yet."
 msgstr "Noch kein Cover vorhanden."
 
+#: templates/cast/audio/_more_fields.html
+msgid "More details"
+msgstr "Weitere Angaben"
+
 #: templates/cast/audio/_transcript_status.html
 #: templates/cast/wagtail/episode_transcript_status_panel.html
 msgid "Status could not be refreshed. Reload the page."
@@ -3359,6 +3395,10 @@ msgstr "Seitennavigation"
 msgid "Previous"
 msgstr "Zurück"
 
+#: templates/cast/bootstrap4/post.html templates/cast/plain/post.html
+msgid "Return to blog"
+msgstr "Zurück zum Blog"
+
 #: templates/cast/bootstrap4/post_body.html
 msgid "(click here to comment)"
 msgstr "(hier klicken, um zu kommentieren)"
@@ -3366,6 +3406,10 @@ msgstr "(hier klicken, um zu kommentieren)"
 #: templates/cast/bootstrap4/post_body.html templates/cast/plain/post_body.html
 msgid "View transcript"
 msgstr "Transkript anzeigen"
+
+#: templates/cast/bootstrap4/select_theme.html
+msgid "Select theme"
+msgstr "Theme auswählen"
 
 #: templates/cast/bootstrap4/styleguide/_transcript.html
 #: templates/cast/bootstrap4/transcript.html
@@ -3565,6 +3609,10 @@ msgstr "Sortierung"
 msgid "Filter"
 msgstr "Filter"
 
+#: templates/cast/plain/blog_list_of_posts.html
+msgid "Description"
+msgstr "Beschreibung"
+
 #: templates/cast/plain/gallery_modal.html
 msgid "Close gallery"
 msgstr "Galerie schließen"
@@ -3573,9 +3621,9 @@ msgstr "Galerie schließen"
 msgid "Gallery navigation"
 msgstr "Galerienavigation"
 
-#: templates/cast/plain/post.html
-msgid "Return to blog"
-msgstr "Zurück zum Blog"
+#: templates/cast/plain/select_theme.html
+msgid "Apply"
+msgstr "Übernehmen"
 
 #: templates/cast/plain/styleguide/sections.html
 #: templates/cast/vue/styleguide/sections.html
@@ -4346,9 +4394,10 @@ msgid "Missing audio formats for feeds:"
 msgstr "Fehlende Audioformate für Feeds:"
 
 #: templates/cast/wagtail/episode_feed_status_panel.html
-msgid "Missing audio duration. Feed items will omit itunes:duration."
+msgid "The length of the audio is not known, so podcast apps cannot show it."
 msgstr ""
-"Die Audiodauer fehlt. Feed-Einträge enthalten daher kein itunes:duration."
+"Die Länge des Audios ist nicht bekannt, deshalb können Podcast-Apps sie "
+"nicht anzeigen."
 
 #: templates/cast/wagtail/episode_feed_status_panel.html
 msgid "The episode cover has no alt text."

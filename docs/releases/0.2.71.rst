@@ -137,7 +137,7 @@ Upgrade actions
   again. ``cast.0105`` adds the empty ``Post.automatic_visible_date`` field and
   changes no date (see the fix below). ``cast.0106`` is an exception, too: reverse it
   before you go back (see the entry on galleries above). ``cast.0107`` adds an empty
-  column for the warnings of Voxhelm.
+  column for the warnings of Voxhelm. ``cast.0108`` only updates help texts.
 - Speaker names whose decision was taken back before this release stay in the
   published transcript, because the stored files do not tell them apart from
   other names. *Passages to check* does not show the published name. If you took
@@ -171,6 +171,11 @@ Features
 - New setting ``CAST_FEED_EXPLICIT_TRUE_FALSE``: ``itunes:explicit`` has the values
   ``true`` and ``false`` that Apple names, instead of ``yes``, ``no`` and ``clean``. Off by
   default.
+- New setting :ref:`CAST_AUDIO_UPLOAD_SINGLE_FILE <cast_audio_upload_single_file>`: editors
+  upload audio with one file field that recognizes the format, and what an upload does not
+  need is folded away. Off by default.
+- The podcast page explains description and email: Apple requires the one, the other is
+  public and gets Spotify's confirmation code.
 
 - Themes can serve the pictures a phone shows first from the site itself, small enough for
   phones: the cover of a post, the picture its text begins with and the posters of videos.
@@ -336,6 +341,15 @@ Security and hardening
 
 Fixes
 ~~~~~
+
+- The windows to upload audio and video scroll to the message when the server refuses a file
+  or the title is missing. On a phone the message was far out of sight, and nothing seemed to
+  happen. Run ``collectstatic``.
+- The menu button no longer covers the heading of the lists of audio, video and transcripts on
+  a phone, and their search shows results while you type again.
+- German sites no longer show "Description" and "Submit" in the plain theme, "Return to
+  blog" with Bootstrap 4 and the English note on top of an opened feed. The help texts of the
+  theme and newsletter settings do without names of Django settings and template directories.
 
 - Long transcripts scroll smoothly in Safari. Every line had a hidden, positioned box with the
   name of the speaker, and WebKit went through all of them on each scroll step; the name is now

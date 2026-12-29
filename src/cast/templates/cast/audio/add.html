@@ -33,11 +33,12 @@
       {% csrf_token %}
       {% include "wagtailadmin/shared/non_field_errors.html" %}
       <ul class="fields">
-        {% for field in form %}
+        {% for field in form.main_fields|default:form %}
           <li>
             {% include "wagtailadmin/shared/field.html" %}
           </li>
         {% endfor %}
+        {% include "./_more_fields.html" %}
         <li>
           <button type="submit" class="button button-longrunning" data-clicked-text="{% trans 'Uploading…' %}"><span class="icon icon-spinner"></span><em>{% trans 'Upload' %}</em></button>
         </li>
