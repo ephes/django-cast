@@ -368,9 +368,9 @@ describe("AudioController sources", () => {
     }
   }
 
-  function setupSources() {
+  function setupSources(overrides: Partial<PlayerPayload> = {}) {
     const audio = new SourceAudio();
-    const controller = new AudioController(audio as unknown as HTMLAudioElement, makePayload({ sources }));
+    const controller = new AudioController(audio as unknown as HTMLAudioElement, makePayload({ sources, ...overrides }));
     const failed = vi.fn();
     controller.addEventListener("error", failed);
     const seenByPage = vi.fn();
@@ -417,5 +417,63 @@ describe("AudioController sources", () => {
     await audio.fail(2);
     expect(failed).toHaveBeenCalledTimes(1);
     expect(audio.loaded).toEqual(["/a.m4a"]);
+  });
+
+  describe("when WebKit reports a broken connection as the end", () => {
+    // WebKit cuts the duration down without a "durationchange" event.
+    function breakAt(audio: SourceAudio, position: number) {
+      audio.paused = true;
+      audio.currentTime = audio.duration = position;
+      for (const name of ["timeupdate", "pause", "ended"]) audio.emit(name);
+    }
+
+    function setupPlaying(overrides: Partial<PlayerPayload> = {}) {
+      const media = setupSources({ chapters, ...overrides });
+      void media.controller.play();
+      media.audio.duration = 600;
+      media.audio.emit("durationchange");
+      return media;
+    }
+
+    it.each([600, null])("reports a failure and stays at the position (duration %s)", (duration) => {
+      const { audio, controller, failed } = setupPlaying({ duration, chapters: [...chapters, { start: 500, title: "End" }] });
+      breakAt(audio, 200);
+      expect(failed).toHaveBeenCalledTimes(1);
+      expect(controller.duration).toBe(600);
+      expect(controller.currentChapterIndex).toBe(1);
+      expect(audio.loaded).toEqual(["/a.m4a", "/a.m4a"]);
+      expect(audio.currentTime).toBe(200);
+      void controller.play();
+      expect(audio.loaded).toHaveLength(2);
+    });
+
+    it("keeps the position and stays silent while the connection is still broken", async () => {
+      const { audio, controller, failed } = setupPlaying();
+      breakAt(audio, 200);
+      await audio.fail();
+      await audio.fail();
+      expect(audio.loaded).toEqual(["/a.m4a", "/a.m4a", "/a.mp3"]);
+      expect(audio.play).toHaveBeenCalledTimes(1);
+      expect(failed).toHaveBeenCalledTimes(2);
+      void controller.play();
+      expect(audio.loaded.at(-1)).toBe("/a.m4a");
+      expect(audio.currentTime).toBe(200);
+    });
+
+    it("goes on where the listener has moved in the meantime", () => {
+      const { audio, controller } = setupPlaying();
+      breakAt(audio, 200);
+      controller.seek(230);
+      void controller.play();
+      expect(audio.loaded).toEqual(["/a.m4a", "/a.m4a"]);
+      expect(audio.currentTime).toBe(230);
+    });
+
+    it.each([[590, 600], [300, 300]])("accepts the end at %s seconds of a recording of %s", (position, duration) => {
+      const { audio, failed } = setupPlaying({ duration });
+      breakAt(audio, position);
+      expect(failed).not.toHaveBeenCalled();
+      expect(audio.loaded).toEqual(["/a.m4a"]);
+    });
   });
 });

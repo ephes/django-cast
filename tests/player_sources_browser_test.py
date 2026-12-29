@@ -1,4 +1,4 @@
-"""Playback of the built custom player with missing and damaged audio files, in Chromium and WebKit.
+"""Playback of the built custom player with missing, damaged and interrupted audio files, in Chromium and WebKit.
 
 CAST_RUN_BROWSER=1 uv run pytest tests/player_sources_browser_test.py
 """
@@ -24,6 +24,9 @@ expect = playwright_api.expect
 pytestmark = pytest.mark.skipif(os.environ.get("CAST_RUN_BROWSER") != "1", reason="Opt-in real browser journey")
 
 DURATION = 20
+LONG_DURATION = 600
+MP3_FRAME = bytes.fromhex("fffb9000").ljust(417, b"\0")  # silence, 128 kbit/s
+MP3_BYTES_PER_SECOND = len(MP3_FRAME) * 44100 // 1152
 FAILED = "Playback failed. Try again."
 
 
@@ -38,6 +41,11 @@ def silence() -> bytes:
     return buffer.getvalue()
 
 
+def long_silence() -> bytes:
+    """WebKit reports a broken connection as the end of the recording for MP3 files, not for WAV files."""
+    return MP3_FRAME * (LONG_DURATION * 44100 // 1152)
+
+
 class Site(ThreadingHTTPServer):
     """Serves pages, static files and audio. WebKit only plays audio from a server that knows ranges."""
 
@@ -46,7 +54,10 @@ class Site(ThreadingHTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server_port}"
-        self.files = {"/good.wav": silence(), "/damaged.wav": b"damaged" * 1000}
+        self.files = {"/good.wav": silence(), "/damaged.wav": b"damaged" * 1000, "/long.mp3": long_silence()}
+        # The transfer of "/long.mp3" stops here until the connection breaks.
+        self.pause_at = 200 * MP3_BYTES_PER_SECOND
+        self.broken = threading.Event()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -65,11 +76,11 @@ class Handler(BaseHTTPRequestHandler):
             body = Path(found).read_bytes()
         content_type = mimetypes.guess_type(path)[0] or "text/html; charset=utf-8"
         requested = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        start = int(requested[1]) if requested else 0
         if body is None:
             self.send_response(404)
             body = b"missing"
         elif requested:
-            start = int(requested[1])
             end = min(int(requested[2] or len(body)), len(body) - 1)
             self.send_response(206)
             self.send_header("Content-Range", f"bytes {start}-{end}/{len(body)}")
@@ -81,7 +92,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         try:
-            self.wfile.write(body)
+            if path == "/long.mp3" and not self.server.broken.is_set():
+                sent = max(0, self.server.pause_at - start)
+                self.wfile.write(body[:sent])
+                if len(body) > sent:
+                    self.server.broken.wait(60)
+            else:
+                self.wfile.write(body)
         except OSError:
             pass  # The browser has read enough.
 
@@ -91,6 +108,7 @@ def media_site():
     server = Site()
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield server
+    server.broken.set()
     server.shutdown()
     server.server_close()
 
@@ -119,9 +137,9 @@ def sources(*names: str) -> list[dict[str, str]]:
     return [{"type": "audio/wav", "src": f"/{name}.wav"} for name in names]
 
 
-def open_player(page, site, *names: str, query: str = "") -> None:
+def open_player(page, site, *names: str, query: str = "", **changes: object) -> None:
     payload = {"audioId": 1, "title": "Synthetic episode", "duration": DURATION, "permalink": "/episode/"}
-    payload |= {"sources": sources(*names), "chapters": [], "transcript": None}
+    payload |= {"sources": sources(*names), "chapters": [], "transcript": None} | changes
     html = f"""<!doctype html>{player_script()}
         <script type="application/json" id="payload">{json.dumps(payload)}</script>
         <cast-audio-player data-payload="payload"></cast-audio-player>"""
@@ -172,6 +190,40 @@ def test_player_goes_on_with_the_second_source(page, media_site, broken):
 
     page.locator(".cast-player__play").click()
     expect(page.locator(".cast-player__status")).to_have_text("Paused")
+
+
+def open_long_player(page, site, start: int, **changes: object) -> None:
+    changes = {"duration": LONG_DURATION, "sources": [{"type": "audio/mpeg", "src": "/long.mp3"}]} | changes
+    open_player(page, site, query=f"?t={start}", **changes)
+
+
+@pytest.mark.parametrize(("skip", "duration"), [(0, LONG_DURATION), (5, LONG_DURATION), (5, None)])
+def test_player_continues_after_the_connection_broke(page, media_site, skip, duration):
+    open_long_player(page, media_site, 190, duration=duration)
+    page.locator(".cast-player__play").click()
+    expect_playback(page, after=190)
+    recording = media_site.files.pop("/long.mp3")  # without any answer Chromium would try for half a minute
+    media_site.broken.set()
+    expect_failure(page)
+    stopped = page.evaluate("document.querySelector('cast-audio-player').currentTime")
+    assert 190 < stopped < 205
+
+    media_site.files["/long.mp3"] = recording
+    if skip:
+        page.keyboard.press("ArrowRight")
+    page.locator(".cast-player__play").click()
+    expect_playback(page, after=stopped + skip)
+    assert page.evaluate("document.querySelector('audio').currentTime") < stopped + skip + 5
+
+
+def test_player_stops_without_a_message_at_the_end(page, media_site):
+    media_site.broken.set()  # the whole file comes
+    open_long_player(page, media_site, LONG_DURATION - 5)
+    page.locator(".cast-player__play").click()
+    expect_playback(page, after=LONG_DURATION - 5)
+    page.wait_for_function("document.querySelector('audio').ended", timeout=15000)
+    expect(page.locator(".cast-player__status")).to_have_text("Paused")
+    expect(page.locator(".cast-player__play")).to_have_attribute("aria-label", "Play")
 
 
 @pytest.fixture(params=["plain", "bootstrap4"])

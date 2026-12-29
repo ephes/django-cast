@@ -15,6 +15,10 @@ const CUE_SEEK_EPSILON = 0.01;
 // MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED: the file is missing, unreachable or unreadable.
 const SOURCE_UNUSABLE = 4;
 
+// WebKit says "ended" when the connection breaks during playback. So many seconds
+// before the end of the recording it counts as a failure.
+const ENDING_SECONDS = 15;
+
 function isFiniteNumber(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
@@ -33,6 +37,9 @@ export class AudioController extends EventTarget {
   // Whether the listener wants to hear something. Chromium sets `audio.paused`
   // when a source fails, without a "pause" event.
   private started = false;
+  // The duration the media element has announced. WebKit cuts `audio.duration` down
+  // without a "durationchange" event when the connection breaks.
+  private announcedDuration: number | null = null;
   // Transcript loading state (revision 4): the transcript is fetched lazily on
   // first open, never inlined into the page. `transcriptUrl` is set when the
   // payload carries a `{url}`; `loaded` flips once real cues arrive via
@@ -84,11 +91,7 @@ export class AudioController extends EventTarget {
   }
 
   get duration(): number | null {
-    const nativeDuration = this.audio.duration;
-    if (isFiniteNumber(nativeDuration) && nativeDuration >= 0) {
-      return nativeDuration;
-    }
-    return isFiniteNumber(this.payload.duration) ? this.payload.duration : null;
+    return this.announcedDuration ?? (isFiniteNumber(this.payload.duration) ? this.payload.duration : null);
   }
 
   get paused(): boolean {
@@ -287,6 +290,9 @@ export class AudioController extends EventTarget {
   }
 
   private onDurationChange(): void {
+    if (isFiniteNumber(this.audio.duration)) {
+      this.announcedDuration = this.audio.duration;
+    }
     this.dispatch("durationchange", { duration: this.duration });
     this.refreshIndices(true);
   }
@@ -297,6 +303,14 @@ export class AudioController extends EventTarget {
   }
 
   private onEnded(): void {
+    const length = Math.min(this.duration ?? 0, this.payload.duration ?? Infinity);
+    if (this.currentTime < length - ENDING_SECONDS) {
+      // Without this WebKit cannot leave the part it has and begins at 0:00 again. It asks for the
+      // file at once: if the connection is still broken, onError() goes on from here.
+      this.loadSource(this.sourceIndex);
+      this.dispatch("error", { error: null });
+      return;
+    }
     // Explicit exception to the exclusive-end rule: keep the last cue/chapter
     // highlighted at the very end instead of blanking out.
     const newCue = this.cues.length ? this.cues.length - 1 : -1;

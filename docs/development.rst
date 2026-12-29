@@ -314,7 +314,7 @@ The native player Share dialog can be checked in Chromium with
 ``CAST_RUN_BROWSER=1 uv run pytest tests/native_player_browser_test.py``.
 Run ``just js-build-vite`` first so the check exercises the shipped asset.
 
-``tests/player_sources_browser_test.py`` (missing and damaged audio files) and
+``tests/player_sources_browser_test.py`` (missing, damaged and interrupted audio files) and
 ``tests/comments/comment_browser_test.py`` also run in WebKit after
 ``uv run playwright install webkit``. Without it the WebKit cases are skipped.
 

@@ -194,6 +194,10 @@ again." and the button starts over with the first file. The current file is in t
 attribute of the ``<audio>`` element; there are no ``<source>`` elements. Scripts of a site
 that listen for ``error`` on the ``<audio>`` element get the event only when no file is left.
 
+If the connection breaks during playback, the player shows the same message, and the button
+goes on from that position. Safari reports a broken connection as ``ended`` on the ``<audio>``
+element. The player takes an end more than 15 seconds before the end of the recording for one.
+
 .. _audio_player_language:
 
 Language
