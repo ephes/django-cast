@@ -598,6 +598,13 @@ preserve_source_fingerprint=True)`` to keep approvals; code that replaces file
 bytes in place under the same file name calls
 ``Transcript.mark_artifacts_received()`` before saving.
 
+Voxhelm can report doubts about the voices it told apart. The *Speakers* section
+of the transcript page then shows a warning: the number of voices does not match the
+number of contributors of the episode, or one voice has hardly any speech. It is a
+hint to listen to the samples and blocks nothing. The warning belongs to the files of
+that run, so uploading other files or restoring the previous version removes it.
+Warnings that django-cast does not know, and jobs without this report, show nothing.
+
 Speaker synchronization expects valid JSON objects, with an array under
 Podlove ``transcripts`` or DOTe ``lines`` when that member is present. A
 storage read error, invalid JSON (syntax, encoding, repeated members, nesting

@@ -3731,6 +3731,14 @@ msgid "Speakers"
 msgstr "Sprecher"
 
 #: templates/cast/transcript/_speakers.html
+msgid ""
+"Some speakers may be mixed up. Listen to samples of every voice before you "
+"publish the transcript."
+msgstr ""
+"Einige Sprecher sind vielleicht vertauscht. Höre dir Beispiele jeder Stimme "
+"an, bevor du das Transkript veröffentlichst."
+
+#: templates/cast/transcript/_speakers.html
 msgid "Choose who is speaking. Listen to a sample before saving a name."
 msgstr ""
 "Wähle, wer spricht. Höre dir ein Beispiel an, bevor du einen Namen "
@@ -4470,6 +4478,22 @@ msgid ""
 msgstr ""
 "Angelegt aus Transkript %(transcript_id)s, Sprecherkennung "
 "„%(speaker_label)s“."
+
+#: transcripts/generation_status.py
+msgid ""
+"The number of voices in the recording does not match the number of "
+"contributors of the episode."
+msgstr ""
+"Die Zahl der Stimmen in der Aufnahme passt nicht zur Zahl der Mitwirkenden "
+"der Episode."
+
+#: transcripts/generation_status.py
+msgid ""
+"One voice speaks hardly at all. It is often noise or a part of another "
+"voice, while two people may share one label."
+msgstr ""
+"Eine Stimme spricht fast gar nicht. Oft ist das ein Geräusch oder ein Teil "
+"einer anderen Stimme, während sich zwei Personen eine Bezeichnung teilen."
 
 #: transcripts/generation_status.py
 msgid "Transcript generation is queued."

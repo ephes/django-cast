@@ -11,13 +11,25 @@ from json import JSONDecodeError
 from typing import TYPE_CHECKING
 
 from django.urls import reverse
-from django.utils.translation import gettext as _
+from django.utils.translation import gettext as _, gettext_lazy
 
 from cast.models.transcript_generation import TranscriptGeneration
 
 if TYPE_CHECKING:
     from cast.models.audio import Audio
     from cast.models.transcript import Transcript
+
+
+# The codes of Voxhelm that editors can act on. Voxhelm may send others.
+DIARIZATION_WARNINGS = {
+    "speaker_count_mismatch": gettext_lazy(
+        "The number of voices in the recording does not match the number of contributors of the episode."
+    ),
+    "imbalanced_speaker_clusters": gettext_lazy(
+        "One voice speaks hardly at all. It is often noise or a part of another voice, "
+        "while two people may share one label."
+    ),
+}
 
 
 def transcript_complete(transcript: Transcript) -> bool:
@@ -77,6 +89,19 @@ def get_transcript_generation_status_context(*, audio: Audio) -> dict[str, str |
         "transcript_generation_error": generation.error_message,
         "transcript_generation_transcript_url": transcript_url,
     }
+
+
+def get_diarization_warnings(transcript: Transcript) -> list[str]:
+    """Return what Voxhelm doubts about the voices of this transcript.
+
+    The warnings belong to the files of one run: they do not show for uploaded files
+    or a restored version.
+    """
+    generation = get_transcript_generation(transcript.audio)
+    quality = generation.diarization_quality if generation is not None else None
+    if not quality or quality["source_fingerprint"] != transcript.source_fingerprint:
+        return []
+    return [str(text) for code, text in DIARIZATION_WARNINGS.items() if code in quality["warnings"]]
 
 
 def transcript_voice_counts(transcript: Transcript) -> dict[str, int]:

@@ -50,6 +50,7 @@ from ..storage_errors import (
 )
 from ..transcripts import editing, known_speakers, parsing, podlove, public, services
 from ..transcripts.dote import dote_timestamp_to_ms
+from ..transcripts.generation_status import get_diarization_warnings
 from . import AuthenticatedHttpRequest, transcript_glossary
 from .media import MediaAdminConfig, MediaAdminViews, reindex, reindex_saved
 
@@ -668,6 +669,7 @@ def _edit(request: HttpRequest, transcript: Transcript) -> HttpResponse:
             "transcript_episodes": transcript.audio.episodes.all(),
             "artifact_revision": services.artifact_revision(transcript),
             "form": form,
+            "diarization_warnings": get_diarization_warnings(transcript),
             "speaker_mapping_rows": speaker_mapping_rows,
             "speaker_mapping_form": speaker_mapping_form,
             "speaker_labels": speaker_mapping_context["speaker_labels"],

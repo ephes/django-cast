@@ -1,5 +1,16 @@
-{% load i18n l10n %}
+{% load i18n l10n wagtailadmin_tags %}
 <h2>{% trans "Speakers" %}</h2>
+{% if diarization_warnings %}
+  <div class="help-block help-warning">
+    {% icon name="warning" %}
+    <p>{% trans "Some speakers may be mixed up. Listen to samples of every voice before you publish the transcript." %}</p>
+    <ul>
+      {% for warning in diarization_warnings %}
+        <li>{{ warning }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+{% endif %}
 {% if speaker_mapping_rows %}
   <p>{% trans "Choose who is speaking. Listen to a sample before saving a name." %}</p>
   {% if transcript_audio_sources %}

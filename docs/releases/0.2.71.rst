@@ -130,7 +130,8 @@ Upgrade actions
   a feed with external GUIDs is public, or podcast apps download those episodes
   again. ``cast.0105`` adds the empty ``Post.automatic_visible_date`` field and
   changes no date (see the fix below). ``cast.0106`` is an exception, too: reverse it
-  before you go back (see the entry on galleries above).
+  before you go back (see the entry on galleries above). ``cast.0107`` adds an empty
+  column for the warnings of Voxhelm.
 - Speaker names whose decision was taken back before this release stay in the
   published transcript, because the stored files do not tell them apart from
   other names. *Passages to check* does not show the published name. If you took
@@ -207,6 +208,11 @@ Features
   directory. Use ``--prefix`` with ``--delete`` to clean a single managed directory.
   Filesystem inventories skip directory symlinks and Windows junctions. Keep
   the directory layout stable while running the command.
+
+- The transcript page warns when Voxhelm doubts that it told the voices apart: the number
+  of voices does not match the contributors of the episode, or one voice has hardly any
+  speech. This needs a Voxhelm that reports it, and applies to transcripts generated from
+  now on (:doc:`/media/audio-and-transcripts`).
 
 - Preview transcript generation with ``generate_transcripts --dry-run``,
   including forced retries and active jobs, before submitting to Voxhelm.

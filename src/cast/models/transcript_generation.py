@@ -72,6 +72,9 @@ class TranscriptGeneration(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    # Which transcript Voxhelm had doubts about, and its warning codes:
+    # {"source_fingerprint": "...", "warnings": ["speaker_count_mismatch"]}
+    diarization_quality = models.JSONField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ("-updated_at",)

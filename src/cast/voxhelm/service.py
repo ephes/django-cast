@@ -18,7 +18,7 @@ from cast.models.transcript import Transcript
 from cast.models.transcript_generation import TranscriptGeneration
 from cast.transcripts import parsing
 from cast.transcripts.corrections import refresh_transcript_corrections
-from cast.transcripts.generation_status import get_transcript_generation, transcript_complete
+from cast.transcripts.generation_status import DIARIZATION_WARNINGS, get_transcript_generation, transcript_complete
 from cast.transcripts.services import artifact_revision
 
 from ..file_replacement import StagedFileReplacementGroup, stage_file_replacement
@@ -111,6 +111,20 @@ def validate_json_list_artifact(content: bytes, *, format_name: str, list_key: s
     if not isinstance(items, list):
         raise VoxhelmError(f"Voxhelm {format_name} artifact must include a '{list_key}' list.")
     return items
+
+
+def diarization_warnings(job_payload: dict[str, Any]) -> list[str]:
+    """Return the codes of Voxhelm's doubts about the voices it told apart.
+
+    Older workers do not report any, and a diagnosis must never cost a finished
+    transcript, so everything unexpected counts as no warning.
+    """
+    value: Any = job_payload
+    for key in ("result", "metadata", "diarization", "quality", "warnings"):
+        value = value.get(key) if isinstance(value, dict) else None
+    if not isinstance(value, list):
+        return []
+    return [code for code in DIARIZATION_WARNINGS if code in value]
 
 
 def validate_podlove_artifact(content: bytes) -> None:
@@ -447,6 +461,13 @@ class VoxhelmTranscriptService:
                 transcript=transcript, audio=audio, podlove=podlove, dote=dote, vtt=vtt, speakers=speakers
             )
             self._apply_glossary(transcript=transcript, episode=episode)
+            if generation_id is not None:
+                TranscriptGeneration.objects.using(using).filter(pk=generation_id).update(
+                    diarization_quality={
+                        "source_fingerprint": transcript.source_fingerprint,
+                        "warnings": diarization_warnings(job_payload),
+                    }
+                )
             return TranscriptGenerationResult(
                 transcript=transcript,
                 created=created,
