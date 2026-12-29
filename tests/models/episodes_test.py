@@ -784,7 +784,7 @@ def test_editor_checks_feed_formats_duration_and_cover(admin_client, episode, im
     html = response.content.decode()
     assert "Eligible feeds on publication: MP3" in html
     assert "Missing audio formats for feeds: M4A, OGA, OPUS" in html
-    assert "Missing audio duration." in html
+    assert "The length of the audio is not known" in html
     assert "The episode cover has no alt text." in html
     assert "Ready for all feed formats." not in html
 
