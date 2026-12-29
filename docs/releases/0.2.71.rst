@@ -380,6 +380,9 @@ Fixes
 - The page with the feeds of a podcast lists only the formats that have an episode, the most
   complete feed first. It linked empty feeds.
 - A newsletter that stops before all mails are out is logged as an error.
+- The custom audio player says "Playback failed. Try again." when an audio file is missing or
+  damaged, and tries again when the button is pressed. It showed "Loading…" forever. If there
+  is another format, the player goes on with that one. Run ``collectstatic``.
 
 - Posts and episodes that are published on schedule show the scheduled date and time in
   the feeds, the lists and on their page. They showed the date on which the draft was

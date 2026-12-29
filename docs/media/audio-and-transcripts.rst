@@ -184,6 +184,16 @@ must revalidate it. After checking access and generating the sanitized cues,
 the cached response after at most that short window. Restricted or preview
 responses remain private and uncacheable.
 
+Audio files that do not load
+----------------------------
+
+The player offers the uploaded formats in the order M4A, MP3, OGA, Opus and starts with the
+first one. If that file is missing, damaged or not supported by the browser, the player goes
+on with the next one at the same position. When none is left, it says "Playback failed. Try
+again." and the button starts over with the first file. The current file is in the ``src``
+attribute of the ``<audio>`` element; there are no ``<source>`` elements. Scripts of a site
+that listen for ``error`` on the ``<audio>`` element get the event only when no file is left.
+
 .. _audio_player_language:
 
 Language

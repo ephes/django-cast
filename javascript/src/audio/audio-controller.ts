@@ -12,6 +12,9 @@ import type { Chapter, Cue, PlayerPayload } from "./types";
 // (start is inclusive, end exclusive).
 const CUE_SEEK_EPSILON = 0.01;
 
+// MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED: the file is missing, unreachable or unreadable.
+const SOURCE_UNUSABLE = 4;
+
 function isFiniteNumber(value: number | null | undefined): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
@@ -26,6 +29,10 @@ export class AudioController extends EventTarget {
   private chapterIndex = -1;
   private pendingFrame?: { cancel?: () => void };
   private destroyed = false;
+  private sourceIndex = 0;
+  // Whether the listener wants to hear something. Chromium sets `audio.paused`
+  // when a source fails, without a "pause" event.
+  private started = false;
   // Transcript loading state (revision 4): the transcript is fetched lazily on
   // first open, never inlined into the page. `transcriptUrl` is set when the
   // payload carries a `{url}`; `loaded` flips once real cues arrive via
@@ -51,18 +58,20 @@ export class AudioController extends EventTarget {
     this.loaded = isInlineTranscript(payload.transcript);
 
     this.boundListeners = [
-      ["play", () => this.dispatch("play")],
-      ["pause", () => this.dispatch("pause")],
+      ["play", () => this.onStarted(true)],
+      ["pause", () => this.onStarted(false)],
       ["timeupdate", () => this.scheduleFrame()],
       ["durationchange", () => this.onDurationChange()],
       ["seeking", () => this.dispatch("seeking", { currentTime: this.currentTime })],
       ["seeked", () => this.onSeeked()],
       ["ended", () => this.onEnded()],
-      ["error", () => this.onError()],
+      ["error", (event) => this.onError(event)],
     ];
     for (const [name, listener] of this.boundListeners) {
       this.audio.addEventListener(name, listener);
     }
+
+    this.loadSource(0);
 
     // Establish initial indices from the (possibly 0) current time.
     this.refreshIndices(false);
@@ -120,12 +129,18 @@ export class AudioController extends EventTarget {
   // ---- transport ------------------------------------------------------------
 
   async play(): Promise<void> {
+    if (this.audio.error) {
+      // The media element does not recover by itself: start over with the first source.
+      this.loadSource(0);
+    }
     try {
       await this.audio.play();
     } catch (error) {
       // A play() interrupted by a pause()/load rejects with AbortError; that is
-      // not a real failure and must be swallowed.
-      if ((error as DOMException)?.name !== "AbortError") {
+      // not a real failure and must be swallowed. NotSupportedError says that the
+      // source is unusable: the media element reports that as "error", too, and
+      // onError() knows whether another source is left. WebKit rejects first.
+      if (!["AbortError", "NotSupportedError"].includes((error as DOMException)?.name)) {
         this.dispatch("error", { error });
       }
     }
@@ -266,6 +281,11 @@ export class AudioController extends EventTarget {
     this.dispatch("timeupdate", { currentTime: this.currentTime, duration: this.duration });
   }
 
+  private onStarted(started: boolean): void {
+    this.started = started;
+    this.dispatch(started ? "play" : "pause");
+  }
+
   private onDurationChange(): void {
     this.dispatch("durationchange", { duration: this.duration });
     this.refreshIndices(true);
@@ -285,7 +305,33 @@ export class AudioController extends EventTarget {
     this.dispatch("pause");
   }
 
-  private onError(): void {
+  // The sources go to the `src` attribute one after the other. With <source>
+  // children the media element reports no error when none of them works, and
+  // WebKit does not even go on to the second one.
+  private loadSource(index: number): void {
+    const source = this.payload.sources[index];
+    if (!source) {
+      return;
+    }
+    const position = this.currentTime;
+    this.sourceIndex = index;
+    this.audio.src = source.src;
+    if (position > 0) {
+      this.audio.currentTime = position;
+    }
+  }
+
+  private onError(event: Event): void {
+    const next = this.sourceIndex + 1;
+    if (this.audio.error?.code === SOURCE_UNUSABLE && next < this.payload.sources.length) {
+      // Not a failure yet, so listeners of the page on the media element must not see it.
+      event.stopImmediatePropagation();
+      this.loadSource(next);
+      if (this.started) {
+        void this.play();
+      }
+      return;
+    }
     this.dispatch("error", { error: this.audio.error });
   }
 

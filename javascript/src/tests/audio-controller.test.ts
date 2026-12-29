@@ -338,3 +338,84 @@ describe("AudioController events", () => {
     controller.destroy(); // idempotent
   });
 });
+
+describe("AudioController sources", () => {
+  const sources = [{ type: "audio/mp4", src: "/a.m4a" }, { type: "audio/mpeg", src: "/a.mp3" }];
+
+  // Like a browser: a new source clears the error, the position and the pending play().
+  class SourceAudio extends FakeAudio {
+    loaded: string[] = [];
+    rejectPlay?: (reason: Error) => void;
+    override play = vi.fn(() => {
+      this.paused = false;
+      this.emit("play");
+      return new Promise<void>((_, reject) => { this.rejectPlay = reject; });
+    });
+    set src(value: string) {
+      this.loaded.push(value);
+      this.error = null;
+      this.currentTime = 0;
+      this.paused = true;
+    }
+    async fail(code = 4) {
+      this.error = { code } as MediaError;
+      this.paused = true; // as in Chromium
+      // WebKit rejects before the event, Chromium with it.
+      this.rejectPlay?.(new DOMException("", "NotSupportedError"));
+      await Promise.resolve();
+      await Promise.resolve();
+      this.emit("error");
+    }
+  }
+
+  function setupSources() {
+    const audio = new SourceAudio();
+    const controller = new AudioController(audio as unknown as HTMLAudioElement, makePayload({ sources }));
+    const failed = vi.fn();
+    controller.addEventListener("error", failed);
+    const seenByPage = vi.fn();
+    audio.addEventListener("error", seenByPage);
+    return { audio, controller, failed, seenByPage };
+  }
+
+  it("goes on with the next source at the same position", async () => {
+    const { audio, controller, failed, seenByPage } = setupSources();
+    controller.seek(90);
+    void controller.play();
+    await audio.fail();
+    expect(audio.loaded).toEqual(["/a.m4a", "/a.mp3"]);
+    expect(audio.play).toHaveBeenCalledTimes(2);
+    expect(audio.currentTime).toBe(90);
+    expect(failed).not.toHaveBeenCalled();
+    expect(seenByPage).not.toHaveBeenCalled();
+  });
+
+  it("does not start the next source when the listener has paused", async () => {
+    const { audio, controller, failed } = setupSources();
+    void controller.play();
+    controller.pause();
+    await audio.fail();
+    expect(audio.loaded).toEqual(["/a.m4a", "/a.mp3"]);
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    expect(failed).not.toHaveBeenCalled();
+  });
+
+  it("reports the failure of the last source and starts over on the next play", async () => {
+    const { audio, controller, failed, seenByPage } = setupSources();
+    void controller.play();
+    await audio.fail();
+    await audio.fail();
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(seenByPage).toHaveBeenCalledTimes(1);
+    void controller.play();
+    expect(audio.loaded).toEqual(["/a.m4a", "/a.mp3", "/a.m4a"]);
+  });
+
+  it("reports a failure in the middle of a source instead of switching", async () => {
+    const { audio, controller, failed } = setupSources();
+    void controller.play();
+    await audio.fail(2);
+    expect(failed).toHaveBeenCalledTimes(1);
+    expect(audio.loaded).toEqual(["/a.m4a"]);
+  });
+});

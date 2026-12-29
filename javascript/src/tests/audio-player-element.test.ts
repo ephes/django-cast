@@ -52,11 +52,12 @@ beforeEach(() => {
 });
 
 describe("cast-audio-player transport", () => {
-  it("uses preload=none and one source per format", () => {
-    const player = mountPlayer(makePayload({ sources: [{ type: "audio/mp4", src: "/a.m4a" }] }));
+  it("uses preload=none and the first source", () => {
+    const sources = [{ type: "audio/mp4", src: "/a.m4a" }, { type: "audio/mpeg", src: "/a.mp3" }];
+    const player = mountPlayer(makePayload({ sources }));
     const audio = audioOf(player);
     expect(audio.preload).toBe("none");
-    expect(audio.querySelectorAll("source")).toHaveLength(1);
+    expect(audio.getAttribute("src")).toBe("/a.m4a");
   });
 
   it("toggles play/pause label and state", () => {

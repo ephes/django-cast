@@ -167,12 +167,6 @@ export class CastAudioPlayerElement extends HTMLElement {
     // error in Lighthouse runs. Seeks before first play (?t= deep link,
     // scrubbing) set the default playback start position, same as before.
     audio.preload = "none";
-    for (const source of payload.sources) {
-      const sourceEl = el("source");
-      sourceEl.type = source.type;
-      sourceEl.src = source.src;
-      audio.appendChild(sourceEl);
-    }
     this.audioEl = audio;
     this.appendChild(audio);
 
