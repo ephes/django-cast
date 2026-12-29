@@ -1052,9 +1052,7 @@ def test_generate_transcripts_does_not_skip_empty_transcript(mocker, audio):
 
     assert "skipped audio=" not in output.getvalue()
     assert "updated audio=" in output.getvalue()
-    service.generate_for_audio.assert_called_once_with(
-        audio, task_ref=f"cast-audio-{audio.pk}", episode=None, skip_complete=True
-    )
+    service.generate_for_audio.assert_called_once_with(audio, task_ref=None, episode=None, skip_complete=True)
 
 
 @pytest.mark.django_db
@@ -1138,9 +1136,7 @@ def test_generate_transcripts_deduplicates_repeated_episode_id(mocker, episode, 
 
     call_command("generate_transcripts", "--episode-id", episode_id, "--episode-id", episode_id, stdout=StringIO())
 
-    service.generate_for_audio.assert_called_once_with(
-        audio, task_ref=f"cast-audio-{audio.pk}", episode=episode, skip_complete=True
-    )
+    service.generate_for_audio.assert_called_once_with(audio, task_ref=None, episode=episode, skip_complete=True)
 
 
 @pytest.mark.django_db

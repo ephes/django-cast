@@ -9,7 +9,7 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import models
 from django.utils import timezone
-from django.utils.translation import gettext_lazy as _
+from django.utils.translation import gettext, gettext_lazy as _
 from wagtail.models import Site
 
 from .audio import Audio
@@ -155,3 +155,23 @@ class TranscriptGeneration(models.Model):
     @property
     def is_active(self) -> bool:
         return self.status in self.ACTIVE_STATUSES and not self.is_stale
+
+
+def end_generation_of_replaced_audio(audio: Audio, *, using: str) -> str:
+    """End a running transcription whose audio file was replaced, and return the message for editors.
+
+    Whoever works on it notices at the next step that the attempt is over, at the latest before the import.
+    """
+    message = gettext("The audio file was replaced before its transcript was finished. Generate the transcript again.")
+    now = timezone.now()
+    unfinished = (
+        TranscriptGeneration.objects.using(using)
+        .filter(audio_id=audio.pk)
+        .exclude(status=TranscriptGeneration.Status.SUCCEEDED)
+    )
+    # A storage may keep the URL, and Voxhelm answers the same name and URL with the job of the old file.
+    unfinished.update(task_ref=f"cast-audio-{audio.pk}-{now:%Y%m%d%H%M%S%f}")
+    unfinished.filter(status__in=TranscriptGeneration.ACTIVE_STATUSES).update(
+        status=TranscriptGeneration.Status.FAILED, error_message=message, completed_at=now, updated_at=now
+    )
+    return message

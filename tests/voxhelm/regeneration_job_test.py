@@ -3,6 +3,9 @@
 import json
 
 import pytest
+from django.core.files.base import ContentFile
+from django.core.files.storage import FileSystemStorage
+from django.core.management import CommandError, call_command
 from django.db import transaction
 from django.test import TestCase
 
@@ -174,3 +177,43 @@ def test_existing_transcript_without_generation_row_is_transcribed_again(voxhelm
     generate(audio)
 
     assert transcript_text(audio) == "better model"
+
+
+def replace_recording(audio, name):
+    audio = Audio.objects.get(pk=audio.pk)
+    audio.m4a = ContentFile(b"another recording", name=name)
+    audio.save(duration=False, cache_file_sizes=False)
+
+
+def test_a_file_replaced_during_the_submission_does_not_get_the_old_words(voxhelm, audio):
+    voxhelm.on_submit = lambda: replace_recording(audio, "new.m4a")
+    with pytest.raises(VoxhelmError, match="The audio file was replaced"):
+        generate(audio)
+    assert TranscriptGeneration.objects.get(audio=audio).status == "failed"
+    assert not Transcript.objects.exists()
+
+    voxhelm.text = "new recording"
+    assert generate(audio).status == "succeeded"
+    assert transcript_text(audio) == "new recording"
+
+
+@pytest.mark.parametrize("command", [False, True])
+def test_a_file_overwritten_under_its_name_gets_its_own_job(voxhelm, audio, monkeypatch, command):
+    voxhelm.wait_error = "Timed out"
+    if command:
+        with pytest.raises(CommandError):
+            call_command("generate_transcripts", audio_id=[audio.pk])
+    else:
+        assert generate(audio).status == "failed"
+    name = Audio.objects.get(pk=audio.pk).m4a.name
+    monkeypatch.setattr(FileSystemStorage, "save", lambda self, *args, **kwargs: name)
+    replace_recording(audio, "same.m4a")
+    monkeypatch.undo()
+    assert Audio.objects.get(pk=audio.pk).m4a.name == name
+
+    voxhelm.wait_error, voxhelm.text = None, "new recording"
+    if command:
+        call_command("generate_transcripts", audio_id=[audio.pk])
+    else:
+        assert generate(audio).status == "succeeded"
+    assert transcript_text(audio) == "new recording"

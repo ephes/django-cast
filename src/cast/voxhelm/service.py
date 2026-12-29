@@ -15,7 +15,7 @@ from wagtail.models import Site
 
 from cast.models.contributors import ContributorVoiceReference, validate_voice_reference_range
 from cast.models.transcript import Transcript
-from cast.models.transcript_generation import TranscriptGeneration
+from cast.models.transcript_generation import TranscriptGeneration, end_generation_of_replaced_audio
 from cast.transcripts import parsing, webvtt
 from cast.transcripts.corrections import refresh_transcript_corrections
 from cast.transcripts.generation_status import DIARIZATION_WARNINGS, get_transcript_generation, transcript_complete
@@ -548,6 +548,9 @@ class VoxhelmTranscriptService:
                 raise TranscriptGenerationActive(
                     "Transcript generation is already queued or running for this audio; retry after it finishes."
                 )
+            if not task_ref and generation.status != TranscriptGeneration.Status.SUCCEEDED:
+                # The row of an unfinished attempt knows if its job still fits, or if the file was replaced.
+                task_ref = strip_diarized_task_ref(generation.task_ref) or None
             generation.queue_submission(
                 task_ref=task_ref or "",
                 voxhelm_job_id="",
@@ -882,6 +885,13 @@ def _enqueue_audio_transcript_generation(
             site=site,
             requested_by=requested_by,
         )
+        # From now on a replacement of the file ends this attempt; one during the submission could not.
+        audio_format, file = next(iter(audio.uploaded_audio_files))
+        same_file = (
+            type(audio)._base_manager.using(generation._state.db).filter(pk=audio.pk, **{audio_format: file.name})
+        )
+        if not same_file.exists():
+            raise VoxhelmError(end_generation_of_replaced_audio(audio, using=generation._state.db or "default"))
     using = generation._state.db or "default"
     attempt_id = str(generation.attempt_id)
     generation_id = generation.pk

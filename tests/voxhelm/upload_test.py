@@ -198,6 +198,68 @@ def test_a_replaced_file_is_uploaded(voxhelm, audio, generate):
     audio.mp3.delete(save=False)
 
 
+def replace_recording(audio, name="new.m4a"):
+    audio = Audio.objects.get(pk=audio.pk)
+    audio.m4a = ContentFile(b"another recording", name=name)
+    audio.save(duration=False, cache_file_sizes=False)
+
+
+def test_a_file_replaced_before_the_worker_starts_ends_the_transcription(
+    voxhelm, audio, generate, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        generation = enqueue_audio_transcript_generation(audio=audio).generation
+    replace_recording(audio)
+
+    work(generation)
+
+    assert (generation.status, voxhelm.requests) == (Status.FAILED, [])
+    assert "The audio file was replaced" in generation.error_message
+    assert generate(audio).voxhelm_job_id == "job-1"
+
+
+def test_a_file_replaced_during_the_transcription_does_not_get_the_old_words(voxhelm, audio, generate):
+    generation = generate(audio)
+    voxhelm.succeed()
+    replace_recording(audio)
+
+    work(generation)
+
+    assert generation.status == Status.FAILED
+    assert not Transcript.objects.filter(audio=audio).exists()
+    assert generate(audio).voxhelm_job_id == "job-2"
+
+
+def test_a_file_replaced_while_the_command_waits_does_not_get_the_old_words(voxhelm, audio, monkeypatch):
+    original = VoxhelmClient.wait_for_job
+
+    def replaced(self, job_id):
+        voxhelm.succeed()
+        replace_recording(audio)
+        return original(self, job_id)
+
+    monkeypatch.setattr(VoxhelmClient, "wait_for_job", replaced)
+    with pytest.raises(VoxhelmError):
+        VoxhelmTranscriptService().generate_for_audio(audio)
+
+    assert TranscriptGeneration.objects.get(audio=audio).status == Status.FAILED
+    assert not Transcript.objects.filter(audio=audio).exists()
+
+
+@pytest.mark.parametrize("change", ["title", "another format"])
+def test_the_transcription_goes_on_if_its_file_stays(voxhelm, audio, generate, change):
+    generation = generate(audio)
+    voxhelm.succeed()
+    changed = Audio.objects.get(pk=audio.pk)
+    if change == "title":
+        changed.title = "changed"
+    else:
+        changed.opus = ContentFile(b"the same recording", name="new.opus")
+    changed.save(duration=False, cache_file_sizes=False)
+
+    assert work(generation).status == Status.SUCCEEDED
+
+
 def test_generating_again_transcribes_again(voxhelm, audio, generate):
     generation = generate(audio)
     voxhelm.succeed()

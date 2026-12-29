@@ -53,9 +53,10 @@ including title and file names. Submitting the confirmation claims the row for
 writing (PostgreSQL row lock; on SQLite the database write lock) and then
 compares the current item, and the current user's delete permission, with that
 fingerprint. For an audio the fingerprint also covers the posts and episodes
-that the page lists because they use it: published, scheduled or only in their
-unpublished changes. If another editor replaced the media, changed the title or
-its files, or used the audio in another post, or if the confirmation is missing
+that the page lists because they use it, and how: published, scheduled or only in
+their unpublished changes, in the text or as the podcast audio. If another editor
+replaced the media, changed the title or its files, used the audio in another post
+or published a draft that uses it, or if the confirmation is missing
 or older than 24 hours, nothing is deleted: the page shows the current item
 again with a fresh confirmation (HTTP 409). A user who lost delete permission gets a 404. A concurrent edit
 either commits before the check, and is then compared, or waits until the
@@ -584,7 +585,9 @@ runs, and gives up after ``CAST_VOXHELM_POLL_TIMEOUT``. If the worker is
 restarted meanwhile, the next queued look goes on. Only an upload
 (``CAST_VOXHELM_UPLOAD_AUDIO``) occupies the worker until it is done; if the worker is killed
 during it, the generation counts as interrupted after ``CAST_VOXHELM_STALE_AFTER`` and can be
-started again. A backend that cannot defer
+started again. If somebody replaces the audio file in the meantime, the generation fails with
+a message and imports nothing, because the text belongs to the old recording. Adding another
+format changes nothing. A backend that cannot defer
 tasks, such as the immediate one, waits for the job in a single task.
 
 .. code-block:: bash

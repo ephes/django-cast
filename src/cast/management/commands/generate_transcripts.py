@@ -69,9 +69,7 @@ class Command(BaseCommand):
 
         for target in targets:
             audio = target.audio
-            task_ref = f"cast-audio-{audio.pk}"
-            if options["force"]:
-                task_ref = f"{task_ref}-{uuid4().hex[:8]}"
+            task_ref = f"cast-audio-{audio.pk}-{uuid4().hex[:8]}" if options["force"] else None
 
             try:
                 result = service.generate_for_audio(

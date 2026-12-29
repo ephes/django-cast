@@ -523,11 +523,14 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
         self._save_and_review_voice_samples(*args, **kwargs)
 
     def _save_and_review_voice_samples(self, *args: Any, **kwargs: Any) -> None:
-        """Save the row and withdraw the approval of voice samples if an audio file changed.
+        """Save the row, withdraw the approval of voice samples and end a transcription if an audio file changed.
 
         A source-range sample only stores times, so in another cut it points at
         other speech. It needs a new approval when a stored file is replaced, or
         when Voxhelm would get another file than before.
+
+        A transcription ends only if the file it works with is gone: otherwise the
+        words of the old recording would end up at the new one.
         """
         kwargs, using = normalize_model_save_arguments(self, args, kwargs)
         update_fields = kwargs.get("update_fields")
@@ -552,6 +555,11 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
             if before is None:
                 return
             after = before | {name: getattr(self, name).name for name in saved_formats}
+            source = next((name for name in self.audio_formats if before[name]), None)
+            if source is not None and (source in uploads or before[source] != after[source]):
+                from .transcript_generation import end_generation_of_replaced_audio
+
+                end_generation_of_replaced_audio(self, using=using)
             replaced = any(
                 before[name] and after[name] and (name in uploads or before[name] != after[name])
                 for name in saved_formats
