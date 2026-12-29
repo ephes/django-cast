@@ -3348,7 +3348,8 @@ msgstr "Speichern"
 msgid "Generate transcript"
 msgstr "Transkript erzeugen"
 
-#: templates/cast/audio/list.html templates/cast/video/list.html
+#: templates/cast/audio/list.html templates/cast/photos/post.html
+#: templates/cast/video/list.html
 msgid "Title"
 msgstr "Titel"
 
@@ -3755,6 +3756,103 @@ msgstr "Fehlerseiten"
 msgid "Hosts and Guests"
 msgstr "Hosts und Gäste"
 
+#: templates/cast/photos/done.html
+msgid "Your post is published"
+msgstr "Dein Beitrag ist veröffentlicht"
+
+#: templates/cast/photos/done.html
+msgid "Your draft is saved"
+msgstr "Dein Entwurf ist gespeichert"
+
+#: templates/cast/photos/done.html
+msgid "Only people who may edit can see it. You can publish it in the editor."
+msgstr ""
+"Ihn sieht nur, wer hier bearbeiten darf. Veröffentlichen kannst du ihn im "
+"Editor."
+
+#: templates/cast/photos/done.html
+msgid "Only people who may edit can see it. Somebody else has to publish it."
+msgstr ""
+"Ihn sieht nur, wer hier bearbeiten darf. Veröffentlichen muss ihn jemand "
+"anderes."
+
+#: templates/cast/photos/done.html
+msgid "View post"
+msgstr "Beitrag ansehen"
+
+#: templates/cast/photos/done.html
+msgid "View draft"
+msgstr "Entwurf ansehen"
+
+#: templates/cast/photos/done.html
+msgid "Edit post"
+msgstr "Beitrag bearbeiten"
+
+#: templates/cast/photos/done.html
+msgid "Post more photos"
+msgstr "Weitere Fotos posten"
+
+#: templates/cast/photos/post.html wagtail_hooks.py
+msgid "Post photos"
+msgstr "Fotos posten"
+
+#: templates/cast/photos/post.html
+msgid ""
+"You are not allowed to write in any blog. An administrator can change this."
+msgstr "Du darfst in keinem Blog schreiben. Ein Administrator kann das ändern."
+
+#: templates/cast/photos/post.html views/photos.py
+msgid "You are not allowed to upload images. An administrator can change this."
+msgstr "Du darfst keine Bilder hochladen. Ein Administrator kann das ändern."
+
+#: templates/cast/photos/post.html
+msgid ""
+"This page needs JavaScript. You can also add the photos one by one in the "
+"page editor."
+msgstr ""
+"Diese Seite braucht JavaScript. Du kannst die Fotos auch einzeln im "
+"Seiteneditor hinzufügen."
+
+#: templates/cast/photos/post.html
+msgid "Blog"
+msgstr "Blog"
+
+#: templates/cast/photos/post.html
+msgid "Collection for the photos"
+msgstr "Sammlung für die Fotos"
+
+#: templates/cast/photos/post.html
+msgid "Choose photos"
+msgstr "Fotos auswählen"
+
+#: templates/cast/photos/post.html
+msgid "Photos, sorted by the time they were taken"
+msgstr "Fotos, sortiert nach Aufnahmezeit"
+
+#: templates/cast/photos/post.html
+msgid "Without a title, the post gets today’s date."
+msgstr "Ohne Titel bekommt der Beitrag das heutige Datum."
+
+#: templates/cast/photos/post.html templates/cast/transcript/_passages.html
+#: templates/cast/transcript/_voice_samples.html
+msgid "Text"
+msgstr "Text"
+
+#: templates/cast/photos/post.html
+msgid "Progress of all photos"
+msgstr "Fortschritt aller Fotos"
+
+#: templates/cast/photos/post.html
+msgid "You can save drafts in this blog. Somebody else has to publish them."
+msgstr ""
+"Du kannst in diesem Blog Entwürfe speichern. Veröffentlichen muss sie jemand "
+"anderes."
+
+#: templates/cast/photos/post.html templates/cast/transcript/preview.html
+#: templates/cast/wagtail/confirm_regenerate_transcript.html
+msgid "Cancel"
+msgstr "Abbrechen"
+
 #: templates/cast/plain/_filter_form.html
 msgid "Ordering"
 msgstr "Sortierung"
@@ -3968,11 +4066,6 @@ msgstr "Alle Passagen"
 #: templates/cast/transcript/_passages.html
 msgid "Time"
 msgstr "Zeit"
-
-#: templates/cast/transcript/_passages.html
-#: templates/cast/transcript/_voice_samples.html
-msgid "Text"
-msgstr "Text"
 
 #: templates/cast/transcript/_passages.html
 msgid "Suggestion"
@@ -4305,11 +4398,6 @@ msgid "Save text"
 msgstr "Text speichern"
 
 #: templates/cast/transcript/preview.html
-#: templates/cast/wagtail/confirm_regenerate_transcript.html
-msgid "Cancel"
-msgstr "Abbrechen"
-
-#: templates/cast/transcript/preview.html
 msgid "Change speaker"
 msgstr "Sprecher ändern"
 
@@ -4634,7 +4722,7 @@ msgstr "Erneut erzeugen…"
 msgid "Upload replacement files"
 msgstr "Ersatzdateien hochladen"
 
-#: templates/cast/wagtail/episode_transcript_status_panel.html
+#: templates/cast/wagtail/episode_transcript_status_panel.html views/photos.py
 msgid "Try again"
 msgstr "Erneut versuchen"
 
@@ -5087,6 +5175,177 @@ msgstr "Die Testmail konnte nicht gesendet werden: %(error)s"
 #, python-format
 msgid "A test mail was sent to %(email)s."
 msgstr "Eine Testmail wurde an %(email)s gesendet."
+
+#: views/photos.py
+#, python-format
+msgid "%s photos chosen"
+msgstr "%s Fotos ausgewählt"
+
+#: views/photos.py
+msgid "1 photo chosen"
+msgstr "1 Foto ausgewählt"
+
+#: views/photos.py
+#, python-format
+msgid "%s photos still uploading"
+msgstr "Noch %s Fotos werden hochgeladen"
+
+#: views/photos.py
+msgid "1 photo still uploading"
+msgstr "Noch 1 Foto wird hochgeladen"
+
+#: views/photos.py
+#, python-format
+msgid "%s photos uploaded"
+msgstr "%s Fotos hochgeladen"
+
+#: views/photos.py
+msgid "1 photo uploaded"
+msgstr "1 Foto hochgeladen"
+
+#: views/photos.py
+#, python-format
+msgid "%s photos had already been chosen"
+msgstr "%s Fotos waren schon ausgewählt"
+
+#: views/photos.py
+msgid "1 photo had already been chosen"
+msgstr "1 Foto war schon ausgewählt"
+
+#: views/photos.py
+#, python-format
+msgid "%s photos are missing"
+msgstr "%s Fotos fehlen"
+
+#: views/photos.py
+msgid "1 photo is missing"
+msgstr "1 Foto fehlt"
+
+#: views/photos.py
+msgid "Add more photos"
+msgstr "Weitere Fotos hinzufügen"
+
+#: views/photos.py
+#, python-format
+msgid "Remove %s"
+msgstr "%s entfernen"
+
+#: views/photos.py
+#, python-format
+msgid "%s was removed"
+msgstr "%s wurde entfernt"
+
+#: views/photos.py
+msgid "waiting"
+msgstr "wartet"
+
+#: views/photos.py
+msgid "uploading"
+msgstr "wird hochgeladen"
+
+#: views/photos.py
+msgid "uploaded"
+msgstr "hochgeladen"
+
+#: views/photos.py
+msgid "not uploaded"
+msgstr "nicht hochgeladen"
+
+#: views/photos.py
+msgid "The connection was interrupted."
+msgstr "Die Verbindung wurde unterbrochen."
+
+#: views/photos.py
+msgid "The server could not store the photo."
+msgstr "Der Server konnte das Foto nicht speichern."
+
+#: views/photos.py
+msgid ""
+"You are not allowed to do this in this blog. An administrator can change "
+"this."
+msgstr "Das darfst du in diesem Blog nicht. Ein Administrator kann das ändern."
+
+#: views/photos.py
+msgid ""
+"You have been logged out. Log in again in another tab, then try again here."
+msgstr ""
+"Du wurdest abgemeldet. Melde dich in einem anderen Tab wieder an und "
+"versuche es dann hier noch einmal."
+
+#: views/photos.py
+msgid "Log in in a new tab"
+msgstr "In einem neuen Tab anmelden"
+
+#: views/photos.py
+msgid "Publish"
+msgstr "Veröffentlichen"
+
+#: views/photos.py
+#, python-format
+msgid "Publish without %s photos"
+msgstr "Ohne %s Fotos veröffentlichen"
+
+#: views/photos.py
+msgid "Publish without 1 photo"
+msgstr "Ohne 1 Foto veröffentlichen"
+
+#: views/photos.py
+msgid "Save as draft"
+msgstr "Als Entwurf speichern"
+
+#: views/photos.py
+#, python-format
+msgid "Save without %s photos"
+msgstr "Ohne %s Fotos speichern"
+
+#: views/photos.py
+msgid "Save without 1 photo"
+msgstr "Ohne 1 Foto speichern"
+
+#: views/photos.py
+msgid "The post will be published as soon as all photos are uploaded."
+msgstr "Der Beitrag wird veröffentlicht, sobald alle Fotos hochgeladen sind."
+
+#: views/photos.py
+msgid "The draft will be saved as soon as all photos are uploaded."
+msgstr "Der Entwurf wird gespeichert, sobald alle Fotos hochgeladen sind."
+
+#: views/photos.py
+msgid "Some photos are missing, so nothing has been saved yet."
+msgstr "Es fehlen Fotos, deshalb ist noch nichts gespeichert."
+
+#: views/photos.py
+msgid "One moment, the post is being saved …"
+msgstr "Einen Moment, der Beitrag wird gespeichert …"
+
+#: views/photos.py
+msgid "Choose at least one photo first."
+msgstr "Wähle zuerst mindestens ein Foto aus."
+
+#: views/photos.py
+msgid ""
+"There was no answer from the server. Your photos and your text are still "
+"here. Try again; the post will not be created twice."
+msgstr ""
+"Der Server hat nicht geantwortet. Deine Fotos und dein Text sind noch da. "
+"Versuche es noch einmal. Der Beitrag wird nicht doppelt angelegt."
+
+#: views/photos.py
+msgid "Add several photos"
+msgstr "Mehrere Fotos hinzufügen"
+
+#: views/photos.py
+#, python-format
+msgid "%s photos added to the gallery"
+msgstr "%s Fotos zur Galerie hinzugefügt"
+
+#: views/photos.py
+msgid "1 photo added to the gallery"
+msgstr "1 Foto zur Galerie hinzugefügt"
+
+#: views/photos.py
+msgid "This photo is no longer in the library."
+msgstr "Dieses Foto ist nicht mehr in der Bibliothek."
 
 #: views/transcript.py
 msgid "New transcript"

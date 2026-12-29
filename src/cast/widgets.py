@@ -1,4 +1,4 @@
-"""Wagtail chooser widgets and telepath adapters for Audio and Video.
+"""Wagtail chooser widgets and telepath adapters for Audio and Video, and the adapter for galleries.
 
 Provides ``AdminVideoChooser`` and ``AdminAudioChooser`` widgets used in
 Wagtail's StreamField editor to let editors select media items via a
@@ -15,12 +15,14 @@ from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 from wagtail.admin.staticfiles import versioned_static
 from wagtail.admin.widgets import BaseChooser, BaseChooserAdapter
+from wagtail.blocks.list_block import ListBlockAdapter
 
 try:
     from wagtail.admin.telepath import register
 except ImportError:  # pragma: no cover - Wagtail 7.0 fallback, removed in Wagtail 8
     from wagtail.telepath import register
 
+from .blocks import CaptionedGalleryBlock
 from .models import Audio, Video
 
 
@@ -150,3 +152,22 @@ class AudioChooserAdapter(BaseChooserAdapter):
 
 
 register(AudioChooserAdapter(), AdminAudioChooser)
+
+
+class GalleryBlockAdapter(ListBlockAdapter):
+    """Wagtail's list of blocks with a button that uploads several photos at once."""
+
+    js_constructor = "cast.blocks.GalleryBlock"
+
+    @cached_property
+    def media(self) -> forms.Media:
+        return super().media + forms.Media(
+            js=[
+                versioned_static("cast/js/wagtail/photo-upload.js"),
+                versioned_static("cast/js/wagtail/gallery-upload.js"),
+            ],
+            css={"all": [versioned_static("cast/css/photos.css")]},
+        )
+
+
+register(GalleryBlockAdapter(), CaptionedGalleryBlock)

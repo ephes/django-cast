@@ -72,6 +72,12 @@ Four menu items are added to the Wagtail admin sidebar for managing media and po
 Each menu item is permission-aware and only appears for users with the
 appropriate permissions on the respective model.
 
+Post photos
+-----------
+
+**Post photos** makes a post of many photos at once and is meant for phones (:ref:`post_photos`). It appears for
+users who may write in a blog and upload images.
+
 Contributors Management
 ------------------------
 
@@ -149,6 +155,8 @@ enabling the audio and video chooser modals when editing StreamField
 content blocks. The windows have one tab to search and one to upload, and open
 with the upload while there is nothing to choose. Editors need the permission to choose
 audio or video (:ref:`media_permissions`); without it the window says so.
+
+Galleries have a button that uploads several photos at once (:ref:`post_photos`).
 
 Page Link Caching
 ------------------

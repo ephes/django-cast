@@ -17,6 +17,11 @@ Upgrade actions
   may load a media file, add ``VideoRendition.file`` there first. To go back to an earlier release, run
   ``python manage.py migrate cast 0109`` first: without it that release cannot delete a video that has a
   converted version. This removes the list of the converted versions, and their files stay in the storage.
+- ``cast.0111`` adds the table for the page *Post photos* (see Features). Run ``collectstatic``: the page and the
+  editor load new scripts. If a menu of your own lists the items it shows, add ``photos``. If your code
+  exports or deletes the data of a user or site table by table, ``cast.UploadReceipt`` is new there and need not be
+  exported. To go back to an earlier release, run ``python manage.py migrate cast 0110`` first: without it that
+  release cannot delete a user, a post or an image that has such a receipt.
 - Turn on ``CAST_VOXHELM_UPLOAD_AUDIO`` (see Features) only after all web processes and workers run
   this release. A transcript that waits for its upload has no Voxhelm job yet, and an earlier
   worker cannot upload: it marks the generation as failed. For the same reason, ask editors not to
@@ -191,6 +196,11 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- *Post photos* in the menu of the CMS makes a post of many photos at once, in a few taps on a
+  phone (:ref:`post_photos`). The photos upload while you write, sorted by the time they were taken. After an
+  interruption only the missing ones are sent again, and nothing is stored twice. The post is published or saved as a
+  draft, depending on the permissions.
+- Galleries in the page editor have a button that uploads several photos at once.
 - Uploaded videos can be converted in the background: visitors get an MP4 that every browser plays,
   in at most Full HD with 30 frames per second and without the place, and the uploaded file
   stays as it is. The page of a video in the CMS shows the state. This is off until you set

@@ -1,0 +1,364 @@
+/* The page "Post photos" and the upload of several photos in a gallery of the page editor.
+   The colors are those of the Wagtail admin, so they follow its light and dark theme. */
+.cast-photos {
+    --cast-gap: 0.5rem;
+    max-width: 46rem;
+    padding-top: 1rem;
+    color: var(--w-color-text-context);
+    font-size: 1rem;
+}
+
+.cast-photos [hidden] {
+    display: none !important;
+}
+
+.cast-photos p {
+    margin: 0;
+}
+
+.cast-photos__field,
+.cast-photos__pick,
+.cast-photos__summary,
+.cast-photos__list,
+.cast-photos__problems {
+    margin: 0 0 1.25rem;
+}
+
+.cast-photos__field label {
+    display: block;
+    margin-bottom: 0.375rem;
+    color: var(--w-color-text-label);
+    font-weight: 600;
+}
+
+/* A smaller font makes phones zoom into the field. */
+.cast-photos__field :is(input, textarea, select) {
+    width: 100%;
+    max-width: none;
+    min-height: 3rem;
+    font-size: max(1rem, 16px);
+}
+
+.cast-photos__field textarea {
+    field-sizing: content;
+    min-height: 7rem;
+    max-height: 60vh;
+}
+
+.cast-photos__help {
+    margin-top: 0.375rem !important;
+    color: var(--w-color-text-meta);
+    font-size: 0.875rem;
+}
+
+.cast-photos__pick {
+    position: relative;
+}
+
+/* Invisible, but reachable with the keyboard and for screen readers. */
+.cast-photos__input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+}
+
+.cast-photos__picker {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    min-height: 6rem;
+    padding: 1rem;
+    border: 2px dashed var(--w-color-border-button-outline-default);
+    border-radius: 0.5rem;
+    color: var(--w-color-text-button-outline-default);
+    font-size: 1.125rem;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+}
+
+.cast-photos__picker .icon {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+
+.cast-photos__picker:hover {
+    background: var(--w-color-surface-button-outline-hover, transparent);
+    border-style: solid;
+}
+
+.cast-photos__input:focus-visible + .cast-photos__picker {
+    outline: 3px solid var(--w-color-focus);
+    outline-offset: 2px;
+}
+
+.cast-photos--locked :is(.cast-photos__picker, .cast-photos__remove) {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.cast-photos progress {
+    display: block;
+    width: 100%;
+    height: 0.375rem;
+    margin-top: 0.5rem;
+    overflow: hidden;
+    appearance: none;
+    border: 0;
+    border-radius: 0.1875rem;
+    background: var(--w-color-border-furniture);
+}
+
+.cast-photos progress::-webkit-progress-bar {
+    background: var(--w-color-border-furniture);
+}
+
+/* A browser drops a rule with a selector that it does not know, so these are two. */
+.cast-photos progress::-webkit-progress-value {
+    background: var(--w-color-secondary);
+}
+
+.cast-photos progress::-moz-progress-bar {
+    background: var(--w-color-secondary);
+}
+
+.cast-photos__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(6.5rem, 30%), 1fr));
+    gap: var(--cast-gap);
+    padding: 0;
+    list-style: none;
+}
+
+.cast-photos__list:empty {
+    display: none;
+}
+
+.cast-photos__tile {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 0.375rem;
+    background: var(--w-color-surface-field-inactive);
+}
+
+.cast-photos__tile canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: opacity 0.2s;
+}
+
+.cast-photos__tile:not([data-state='done']) canvas {
+    opacity: 0.55;
+}
+
+.cast-photos__name {
+    padding: 0.25rem;
+    font-size: 0.75rem;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+
+.cast-photos__tile canvas:not([hidden]) + .cast-photos__name {
+    visibility: hidden;
+}
+
+.cast-photos__tile progress {
+    position: absolute;
+    inset: auto 0.5rem 0.5rem;
+    width: auto;
+    margin: 0;
+}
+
+.cast-photos__tile:not([data-state='uploading']) progress {
+    display: none;
+}
+
+.cast-photos__tile[data-state='failed'] {
+    outline: 3px solid var(--w-color-critical-100);
+    outline-offset: -3px;
+}
+
+.cast-photos__mark {
+    position: absolute;
+    inset: auto auto 0.375rem 0.375rem;
+    display: none;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    color: #fff;
+    font-weight: 700;
+    line-height: 1.5rem;
+    text-align: center;
+}
+
+.cast-photos__tile[data-state='done'] .cast-photos__mark {
+    display: block;
+    background: #007d7e;
+}
+
+.cast-photos__tile[data-state='done'] .cast-photos__mark::before {
+    content: '✓';
+}
+
+.cast-photos__tile[data-state='failed'] .cast-photos__mark {
+    display: block;
+    background: #bf1e2b;
+}
+
+.cast-photos__tile[data-state='failed'] .cast-photos__mark::before {
+    content: '!';
+}
+
+/* The button is larger than what it shows, so that a thumb hits it. */
+.cast-photos__remove {
+    position: absolute;
+    inset: 0 0 auto auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-end;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0.25rem;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.cast-photos__remove span {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 70%);
+    color: #fff;
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    text-align: center;
+}
+
+.cast-photos__remove:focus-visible {
+    outline: 3px solid var(--w-color-focus);
+    outline-offset: -3px;
+}
+
+.cast-photos__problems {
+    padding: 0.75rem 1rem;
+    border-inline-start: 0.25rem solid var(--w-color-critical-100);
+    background: var(--w-color-surface-field-inactive);
+}
+
+.cast-photos__problems ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cast-photos__problems :is(li, p) {
+    margin-bottom: 0.5rem;
+    overflow-wrap: anywhere;
+}
+
+.cast-photos__problems strong {
+    display: block;
+}
+
+/* What has the focus must not end up below the buttons. */
+#main:has(#cast-photos) {
+    scroll-padding-bottom: 12rem;
+}
+
+/* The thumb reaches it without scrolling. */
+.cast-photos__bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding: 0.75rem 0 calc(0.75rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--w-color-border-furniture);
+    background: var(--w-color-surface-page);
+}
+
+.cast-photos__buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--cast-gap);
+}
+
+.cast-photos__bar > progress {
+    margin: 0 0 0.75rem;
+}
+
+.cast-photos__notice,
+.cast-photos__bar > .cast-photos__help {
+    margin: 0 0 0.75rem !important;
+}
+
+.cast-photos__notice {
+    color: var(--w-color-text-error);
+    font-weight: 600;
+}
+
+.cast-photos .button {
+    display: inline-flex;
+    flex: 1 1 auto;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    min-height: 3rem;
+    height: auto;
+    padding: 0.625rem 1.25rem;
+    font-size: 1rem;
+    line-height: 1.3;
+    text-align: center;
+    white-space: normal;
+}
+
+.cast-photos__problems .button,
+.cast-photos__wait .button {
+    flex: none;
+}
+
+.cast-photos__wait {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3rem;
+}
+
+.cast-photos__title {
+    margin-bottom: 0.75rem !important;
+    font-size: 1.5rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+}
+
+.cast-photos--done .cast-photos__buttons {
+    margin-top: 1.5rem;
+}
+
+.cast-gallery-upload {
+    margin-top: 1rem;
+}
+
+.cast-gallery-upload p {
+    margin: 0.5rem 0;
+}
+
+.cast-gallery-upload .cast-photos__problems:empty {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cast-photos__tile canvas {
+        transition: none;
+    }
+}

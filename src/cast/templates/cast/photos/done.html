@@ -1,0 +1,28 @@
+{% extends "wagtailadmin/base.html" %}
+{% load i18n wagtailadmin_tags %}
+{% block titletag %}{{ post.get_admin_display_title }}{% endblock %}
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% versioned_static 'cast/css/photos.css' %}">
+{% endblock %}
+{% block content %}
+  {% if post.live %}{% trans "Your post is published" as title %}{% else %}{% trans "Your draft is saved" as title %}{% endif %}
+  {% include "wagtailadmin/shared/header.html" with title=title icon="success" %}
+  <div class="nice-padding">
+    <div class="cast-photos cast-photos--done">
+      <p class="cast-photos__title">{{ post.get_admin_display_title }}</p>
+      {% if not post.live %}
+        <p>{% if can_publish %}{% trans "Only people who may edit can see it. You can publish it in the editor." %}{% else %}{% trans "Only people who may edit can see it. Somebody else has to publish it." %}{% endif %}</p>
+      {% endif %}
+      <div class="cast-photos__buttons">
+        {% if post.live and url %}
+          <a class="button" href="{{ url }}">{% trans "View post" %}</a>
+        {% elif not post.live %}
+          <a class="button" href="{% url 'wagtailadmin_pages:view_draft' post.pk %}">{% trans "View draft" %}</a>
+        {% endif %}
+        <a class="button button-secondary" href="{% url 'wagtailadmin_pages:edit' post.pk %}">{% trans "Edit post" %}</a>
+        <a class="button button-secondary" href="{% url 'cast-photos:index' %}">{% trans "Post more photos" %}</a>
+      </div>
+    </div>
+  </div>
+{% endblock %}

@@ -20,7 +20,7 @@ from django.db import transaction
 from django.db.models import F, Model, QuerySet
 from django.http import HttpRequest
 from django.urls import include, path, re_path, reverse
-from django.utils.html import escape, escapejs, format_html
+from django.utils.html import escape, escapejs, format_html, json_script
 from django.utils.translation import get_language, gettext_lazy as _
 from taggit.models import Tag
 from wagtail import hooks
@@ -28,7 +28,10 @@ from wagtail.admin.action_menu import ActionMenuItem
 from wagtail.admin.menu import MenuItem
 from wagtail.admin.panels import FieldPanel
 from wagtail.documents.rich_text import DocumentLinkHandler
+from wagtail.images import get_image_model
+from wagtail.images.models import Image
 from wagtail.models import Page
+from wagtail.permissions import page_permission_policy
 from wagtail.rich_text.pages import PageLinkHandler
 from wagtail.snippets.models import register_snippet
 from wagtail.snippets.permissions import user_can_access_snippets
@@ -38,12 +41,20 @@ from wagtail.snippets.views.snippets import (
     SnippetViewSet,
 )
 
-from . import appsettings
-from .admin_urls import audio, contributors, newsletter, transcript, video, voxhelm
+from . import (
+    appsettings,
+    widgets,  # noqa: F401 -- registers the telepath adapters of blocks and choosers
+)
+from .admin_urls import audio, contributors, newsletter, photos, transcript, video, voxhelm
 from .artwork_chooser import ArtworkChooserViewSet, artwork_chooser_viewset
 from .forms import GroupAudioPermissionFormSet, GroupTranscriptPermissionFormSet, GroupVideoPermissionFormSet
 from .image_operations import TransformColorspaceToSrgbOperation
-from .media_permissions import audio_permission_policy, transcript_permission_policy, video_permission_policy
+from .media_permissions import (
+    audio_permission_policy,
+    get_image_permission_policy,
+    transcript_permission_policy,
+    video_permission_policy,
+)
 from .models import (
     Audio,
     Contributor,
@@ -58,6 +69,7 @@ from .newsletter.sending import blog_for_post
 from .transcripts.generation_status import get_transcript_generation_status_context
 from .transcripts.glossary import has_common_words
 from .views.newsletter_admin import user_can_send_newsletter
+from .views.photos import photo_script_options
 from .views.voxhelm import VoxhelmSettingsEditView, user_can_generate_transcript_for_episode
 from .voxhelm import voxhelm_configured
 
@@ -90,6 +102,7 @@ def register_admin_urls() -> list:
         path("transcript/", include((transcript, "cast-transcript"), namespace="cast-transcript")),
         path("voxhelm/", include((voxhelm, "cast-voxhelm"), namespace="cast-voxhelm")),
         path("newsletter/", include((newsletter, "cast-newsletter"), namespace="cast-newsletter")),
+        path("photos/", include((photos, "cast-photos"), namespace="cast-photos")),
     ]
 
 
@@ -137,6 +150,35 @@ def register_video_permissions_panel() -> type:
 def register_transcript_permissions_panel() -> type:
     """Offer the transcript permissions per collection in the group form."""
     return GroupTranscriptPermissionFormSet
+
+
+class PhotosMenuItem(MenuItem):
+    """Admin sidebar menu item for posting photos, visible to users who may upload images and add pages."""
+
+    def is_shown(self, request: HttpRequest) -> bool:
+        return (
+            get_image_model() is Image
+            and get_image_permission_policy().user_has_permission(request.user, "add")
+            and page_permission_policy.user_has_permission(request.user, "add")
+        )
+
+
+@hooks.register("register_admin_menu_item")
+def register_photos_menu_item() -> PhotosMenuItem:
+    """Register the page for posting photos right behind the pages."""
+    return PhotosMenuItem(
+        _("Post photos"),
+        reverse("cast-photos:index"),
+        name="photos",
+        icon_name="image",
+        order=110,
+    )
+
+
+@hooks.register("insert_editor_js")
+def editor_js_gallery_upload() -> str:
+    """Tell the galleries of the page editor how to upload several photos at once."""
+    return json_script(photo_script_options(), "cast-gallery-upload") if get_image_model() is Image else ""
 
 
 class VideoMenuItem(MenuItem):

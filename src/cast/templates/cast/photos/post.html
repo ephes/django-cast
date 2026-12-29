@@ -1,0 +1,105 @@
+{% extends "wagtailadmin/base.html" %}
+{% load i18n wagtailadmin_tags %}
+{% block titletag %}{% trans "Post photos" %}{% endblock %}
+{% block extra_css %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% versioned_static 'cast/css/photos.css' %}">
+{% endblock %}
+{% block extra_js %}
+  {{ block.super }}
+  {{ options|json_script:"cast-photos-options" }}
+  <script src="{% versioned_static 'cast/js/wagtail/photo-upload.js' %}" defer></script>
+  <script src="{% versioned_static 'cast/js/wagtail/photo-post.js' %}" defer></script>
+{% endblock %}
+{% block content %}
+  {% trans "Post photos" as title %}
+  {% include "wagtailadmin/shared/header.html" with title=title icon="image" %}
+  {# The page editor gets a new token here, too, whether or not the person may write in a blog. #}
+  <div data-photos-token>{% csrf_token %}</div>
+  <div class="nice-padding">
+    {% if not blogs %}
+      <p class="help-block help-warning">{% trans "You are not allowed to write in any blog. An administrator can change this." %}</p>
+    {% elif not collections %}
+      <p class="help-block help-warning">{% trans "You are not allowed to upload images. An administrator can change this." %}</p>
+    {% else %}
+      <noscript><p class="help-block help-warning">{% trans "This page needs JavaScript. You can also add the photos one by one in the page editor." %}</p></noscript>
+      <form id="cast-photos" class="cast-photos" autocomplete="off">
+        {% if blogs|length == 1 %}
+          <input type="hidden" data-photos-blog value="{{ blogs.0.id|stringformat:'d' }}" data-can-publish="{{ blogs.0.can_publish|yesno:'true,false' }}">
+        {% else %}
+          <div class="cast-photos__field">
+            <label for="cast-photos-blog">{% trans "Blog" %}</label>
+            <select id="cast-photos-blog" data-photos-blog>
+              {% for blog in blogs %}
+                <option value="{{ blog.id|stringformat:'d' }}" data-can-publish="{{ blog.can_publish|yesno:'true,false' }}">{{ blog.title }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        {% endif %}
+        {% if collections|length == 1 %}
+          <input type="hidden" data-photos-collection value="{{ collections.0.pk|stringformat:'d' }}">
+        {% else %}
+          <div class="cast-photos__field">
+            <label for="cast-photos-collection">{% trans "Collection for the photos" %}</label>
+            <select id="cast-photos-collection" data-photos-collection>
+              {% for collection in collections %}<option value="{{ collection.pk|stringformat:'d' }}">{{ collection.name }}</option>{% endfor %}
+            </select>
+          </div>
+        {% endif %}
+
+        <div class="cast-photos__pick">
+          <input class="cast-photos__input" type="file" id="cast-photos-input" multiple accept="{{ options.accept }}" data-photos-input>
+          <label class="cast-photos__picker" for="cast-photos-input">
+            {% icon name="image" %}
+            <span data-photos-picker data-first="{% trans 'Choose photos' %}">{% trans "Choose photos" %}</span>
+          </label>
+        </div>
+
+        <div class="cast-photos__summary" data-photos-summary hidden>
+          <p data-photos-count></p>
+        </div>
+        <ul class="cast-photos__list" data-photos-list aria-label="{% trans 'Photos, sorted by the time they were taken' %}"></ul>
+        <template data-photos-tile>
+          <li class="cast-photos__tile">
+            <canvas role="img" hidden></canvas>
+            <span class="cast-photos__name" aria-hidden="true"></span>
+            <span class="cast-photos__state w-sr-only"></span>
+            <progress max="1" value="0" aria-hidden="true"></progress>
+            <span class="cast-photos__mark" aria-hidden="true"></span>
+            <button type="button" class="cast-photos__remove"><span aria-hidden="true">×</span></button>
+          </li>
+        </template>
+        <div class="cast-photos__problems" role="alert" data-photos-problems hidden>
+          <ul data-photos-reasons></ul>
+          <p><a href="{{ options.login_url }}" target="_blank" rel="noopener" data-photos-login>{{ options.texts.log_in }}</a></p>
+          <button type="button" class="button button-secondary" data-photos-retry>{{ options.texts.retry }}</button>
+        </div>
+
+        <div class="cast-photos__field">
+          <label for="cast-photos-title">{% trans "Title" %}</label>
+          <input type="text" id="cast-photos-title" maxlength="{{ title_max_length|stringformat:'d' }}" placeholder="{{ default_title }}" aria-describedby="cast-photos-title-help" data-photos-title>
+          <p class="cast-photos__help" id="cast-photos-title-help">{% trans "Without a title, the post gets today’s date." %}</p>
+        </div>
+        <div class="cast-photos__field">
+          <label for="cast-photos-text">{% trans "Text" %}</label>
+          <textarea id="cast-photos-text" rows="4" data-photos-text></textarea>
+        </div>
+
+        <p class="w-sr-only" role="status" data-photos-live></p>
+        <div class="cast-photos__bar">
+          <progress max="1" value="0" data-photos-total hidden aria-label="{% trans 'Progress of all photos' %}"></progress>
+          <p class="cast-photos__notice" role="alert" data-photos-notice hidden></p>
+          <p class="cast-photos__help" data-photos-draft-only hidden>{% trans "You can save drafts in this blog. Somebody else has to publish them." %}</p>
+          <div class="cast-photos__buttons">
+            <button type="button" class="button" data-photos-publish>{{ options.texts.publish }}</button>
+            <button type="button" class="button button-secondary" data-photos-draft>{{ options.texts.draft }}</button>
+          </div>
+          <div class="cast-photos__wait" data-photos-wait hidden>
+            <p role="status" data-photos-wait-text></p>
+            <button type="button" class="button button-secondary" data-photos-cancel>{% trans "Cancel" %}</button>
+          </div>
+        </div>
+      </form>
+    {% endif %}
+  </div>
+{% endblock %}

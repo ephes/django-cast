@@ -357,6 +357,7 @@ Code Organization
     │   ├── index_pages.py          # Blog, Podcast, Season
     │   ├── audio.py, video.py, gallery.py, transcript.py
     │   ├── video_rendition.py      # Converted version of a video
+    │   ├── upload_receipt.py       # Keeps repeated uploads from storing anything twice
     │   ├── contributors.py, snippets.py, itunes.py, moderation.py
     │   ├── theme.py, voxhelm_settings.py, transcript_generation.py
     │   ├── transcript_glossary.py   # Glossary entries and transcript corrections

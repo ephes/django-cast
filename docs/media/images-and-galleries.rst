@@ -33,6 +33,41 @@ to accept these photos, or leave them out to refuse them.
 Templates of your own must not link ``image.file.url``, because that is the HEIC.
 ``{% image %}`` creates a JPEG by itself.
 
+.. _post_photos:
+
+Many photos from a phone
+------------------------
+
+*Post photos* in the menu of the CMS turns the photos of a day into a post: choose them all at once,
+write a title and a few words, and publish. The page is made for the phone. Whoever uses it often
+adds it to the home screen, with *Share > Add to Home Screen* on an iPhone.
+
+- The photos start to upload as soon as they are chosen, while the person is still writing. Publishing
+  does not have to wait: the post appears once the last photo has arrived. The browser has to stay open
+  until then.
+- They are sorted by the time they were taken. A single photo becomes an image, several become a gallery.
+- After an interruption only the photos that are missing are sent again. Nothing is stored twice, not
+  even if the answer of the server got lost: every photo and every post has a key, which
+  ``UploadReceipt`` remembers for a week.
+- A post without a title is called after the day. The title may be the same every time, because the page
+  finds an address that is free.
+- A photo that is taken out again is deleted from the library if the person may delete it. The photos of
+  a page that was closed before the post was saved stay in the library.
+- Chrome and Firefox cannot show HEIC. Such a photo has only its name there until the post is saved.
+
+The same permissions apply as everywhere in Wagtail. The page offers the blogs and podcasts in which the
+person may add pages, and a draft where they may not publish. For the photos their group needs the permissions to
+add and to choose images in a collection, under *Settings > Groups*. The menu item is there for everybody
+who may do both. The photos go through the checks of all uploads, and lose the place they were taken at.
+
+In the page editor every gallery has the button *Add several photos*. It adds the photos below the ones
+that are there.
+
+If :ref:`CAST_RENDITION_TASK_BACKEND <cast_rendition_task_backend>` names a worker, it makes the smaller
+versions of each photo while the others are still uploading. Without a worker the upload of each photo
+takes longer instead, so that the post itself is published quickly. Both need Wagtail's own image model.
+With an image model of its own a site does not get the menu item.
+
 .. _upload_gps_privacy:
 
 Upload GPS privacy

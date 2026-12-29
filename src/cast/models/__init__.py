@@ -23,6 +23,7 @@ from .transcript import (
 )
 from .transcript_generation import TranscriptGeneration
 from .transcript_glossary import TranscriptGlossaryTerm, get_podcast_transcript_language
+from .upload_receipt import UploadReceipt
 from .video import Video, get_video_dimensions
 from .video_rendition import VideoRendition
 from .voxhelm_settings import VoxhelmSettings
@@ -60,6 +61,7 @@ __all__ = [
     "TranscriptSpeakerMapping",
     "TranscriptSpeakerSample",
     "TranscriptVoiceReferenceCandidate",
+    "UploadReceipt",
     "Video",
     "VideoRendition",
     "VoxhelmSettings",
