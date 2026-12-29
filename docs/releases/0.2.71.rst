@@ -345,6 +345,8 @@ Fixes
   ``/media/``. Feeds with complete addresses and all GUIDs stay as they are.
 - Links to pages and documents in the description of a blog or podcast work in its feeds.
   They had no address there.
+- The filter for tags works for tags with umlauts and other letters outside of ASCII. It
+  showed all posts.
 - The page with the feeds of a podcast lists only the formats that have an episode, the most
   complete feed first. It linked empty feeds.
 - A newsletter that stops before all mails are out is logged as an error.

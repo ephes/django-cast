@@ -284,6 +284,14 @@ class TestPostFilterset:
         assert another_post not in filterset.qs
         assert filterset.qs.count() == 1
 
+    def test_posts_are_filtered_by_a_tag_with_an_umlaut(self, client, post, another_post):
+        post.tags.add("Bücher")
+        post.save()
+
+        response = client.get(post.blog.url, {"tag_facets": "bücher"})
+
+        assert [found.pk for found in response.context["object_list"]] == [post.pk]
+
     def test_tag_facet_counts_reflect_category_filtered_queryset(self, post, another_post):
         # given two posts in different categories, each carrying a different tag
         til = PostCategory.objects.create(name="Today I Learned", slug="til")

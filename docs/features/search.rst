@@ -79,7 +79,8 @@ Facet Behavior
   - ``date_facets`` must be exactly ASCII ``YYYY-MM`` with year 0001–9999
     and month 01–12. Prefixes, suffixes, whitespace and lookalike digits
     are invalid form values; input is never cleaned into another month.
-  - ``tag_facets`` and ``category_facets`` must pass Django slug validation.
+  - ``tag_facets`` and ``category_facets`` must be slugs. Letters outside of ASCII are
+    allowed, because the slug of a tag such as "Bücher" is ``bücher``.
 
 - Facet links preserve unrelated query parameters, including repeated values and
   their order. Selecting a facet replaces only that facet's values and removes

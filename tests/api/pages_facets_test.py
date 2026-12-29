@@ -727,6 +727,7 @@ def test_valid_date_facet(value, expected):
     "value, expected",
     [
         ("valid-slug", "valid-slug"),
+        ("bücher", "bücher"),
         ("invalid slug!", ""),
         ("has spaces", ""),
         ("", ""),

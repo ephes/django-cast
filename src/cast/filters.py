@@ -153,9 +153,12 @@ def valid_date_facet(value: str) -> str:
 
 
 def valid_slug_facet(value: str) -> str:
-    """Return a tag or category facet from a request, or an empty string if it is no slug."""
+    """Return a tag or category facet from a request, or an empty string if it is no slug.
+
+    Tags keep the letters of their name, so the slug of "Bücher" is ``bücher``.
+    """
     try:
-        validators.validate_slug(value)
+        validators.validate_unicode_slug(value)
     except ValidationError:
         return ""
     return value
