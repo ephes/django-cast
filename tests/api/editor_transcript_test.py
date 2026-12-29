@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from cast.api.editor import media as editor_media
+from cast.api.editor.media import audio_files_revision
 from cast.api.editor.transcripts import generation_payload
 from cast.devdata import create_transcript
 from cast.models import (
@@ -121,7 +122,7 @@ class TestEpisodeTranscriptGenerate:
         expected_task_ref = build_audio_task_ref(audio.pk, diarization_enabled=True, diarization_speaker_count=2)
         assert data["enqueued"] is True
         assert data["episode"] == {"id": episode.pk}
-        assert data["audio"] == {"id": audio.pk}
+        assert data["audio"] == {"id": audio.pk, "files_revision": audio_files_revision(audio)}
         assert data["generation"]["status"] == "queued"
         assert data["generation"]["active"] is True
         assert data["generation"]["task_ref"] == expected_task_ref
@@ -430,5 +431,5 @@ def test_transcript_read_requires_choose_but_not_change(scoped_editor_audio, pod
     api_client.force_authenticate(user=actor)
     response = api_client.get(transcript_url(episode))
     assert response.status_code == 200, response.content
-    assert response.json()["audio"] == {"id": audio.pk}
+    assert response.json()["audio"] == {"id": audio.pk, "files_revision": audio_files_revision(audio)}
     assert api_client.post(transcript_url(episode)).status_code == 403

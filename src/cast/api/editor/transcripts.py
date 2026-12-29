@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import uuid4
 
 from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, ValidationError as DjangoValidationError
 from django.db import router, transaction
@@ -13,9 +14,10 @@ from django.utils.translation import gettext
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
-from wagtail.models import Site
+from wagtail.models import Page, Site
 
 from ... import appsettings
+from ...file_replacement import claim_row_write
 from ...media_permissions import audio_permission_policy
 from ...media_validation import validate_transcript_upload
 from ...models import Audio, Episode, Transcript, TranscriptGeneration
@@ -36,7 +38,7 @@ from ...voxhelm import (
     voxhelm_configured,
 )
 from .errors import EditorFlatError, EditorNotFound, EditorPermissionDenied, EditorValidationError
-from .media import lock_audio, refuse_public_audio
+from .media import audio_files_revision, lock_audio, refuse_other_files, refuse_public_audio
 from .views import EditorAPIView, EpisodeEditorMixin
 
 
@@ -169,6 +171,17 @@ def submitted_artifacts(request: Request) -> dict[str, bytes]:
     raise EditorValidationError({"transcript": [error]})
 
 
+def submitted_source(request: Request) -> tuple[str, str]:
+    """The audio and its files that the submitted transcript was made from."""
+    fields = ("audio", "base_files_revision")
+    missing = [name for name in fields if not request.data.get(name)]
+    if missing:
+        message = "Name the audio that the transcript was made from."
+        raise EditorValidationError({name: [{"code": "required", "message": message}] for name in missing})
+    audio_id, files_revision = (str(request.data[name]) for name in fields)
+    return audio_id, files_revision
+
+
 def store_finished_transcript(
     audio: Audio, artifacts: dict[str, bytes], *, base_revision: Any, using: str
 ) -> tuple[bool, bool]:
@@ -194,6 +207,7 @@ def store_finished_transcript(
         now = timezone.now()
         generations.filter(status__in=TranscriptGeneration.ACTIVE_STATUSES).update(
             status=TranscriptGeneration.Status.FAILED,
+            attempt_id=uuid4(),
             error_message=gettext("Somebody sent a finished transcript instead."),
             completed_at=now,
             updated_at=now,
@@ -223,8 +237,10 @@ class EpisodeTranscriptView(EpisodeEditorMixin, EditorAPIView):
 
     required_scopes = {"GET": None, "POST": "write", "PUT": "write"}
 
-    def _target(self, request: Request, pk: int, *, denied_message: str) -> tuple[Episode, Episode, Any, Site | None]:
-        episode = self._get_episode(pk, request.user, denied_message=denied_message)
+    def _target(
+        self, request: Request, pk: int, *, denied_message: str, for_update: bool = False
+    ) -> tuple[Episode, Episode, Any, Site | None]:
+        episode = self._get_episode(pk, request.user, denied_message=denied_message, for_update=for_update)
         # The latest revision carries the draft's podcast audio and contributor assignments,
         # matching the Wagtail "Generate transcript" action.
         draft = episode_from_latest_revision(episode)
@@ -243,7 +259,7 @@ class EpisodeTranscriptView(EpisodeEditorMixin, EditorAPIView):
     ) -> dict:
         return {
             "episode": {"id": episode.pk},
-            "audio": {"id": audio.pk} if audio is not None else None,
+            "audio": {"id": audio.pk, "files_revision": audio_files_revision(audio)} if audio is not None else None,
             "configuration": configuration_payload(draft=draft, audio=audio, site=site),
             "generation": generation_payload(generation),
             "transcript": transcript_payload(_transcript_or_none(audio), episode=episode, user=request.user),
@@ -260,16 +276,34 @@ class EpisodeTranscriptView(EpisodeEditorMixin, EditorAPIView):
             self._payload(request, episode=episode, draft=draft, audio=audio, site=site, generation=generation)
         )
 
-    def put(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> Response:
-        episode, draft, audio, site = self._target(request, pk, denied_message="You cannot edit this draft.")
-        if audio is None:
+    def _put_target(
+        self, request: Request, pk: int, *, for_update: bool = False
+    ) -> tuple[Episode, Episode, Any, Site | None]:
+        target = self._target(request, pk, denied_message="You cannot edit this draft.", for_update=for_update)
+        if target[2] is None:
             raise EditorValidationError(
                 {"podcast_audio": [{"code": "required", "message": "Set podcast_audio before sending a transcript."}]}
             )
+        return target
+
+    def put(self, request: Request, *args: Any, pk: int, **kwargs: Any) -> Response:
+        episode, _draft, audio, _site = self._put_target(request, pk)
+        audio_id, files_revision = submitted_source(request)
         artifacts = submitted_artifacts(request)
         using = router.db_for_write(Audio, instance=audio)
         with transaction.atomic(using=using):
+            # Reading the file takes a while, and an editor may choose another audio meanwhile. First
+            # the page and then the audio, as when a page is saved. SQLite needs a write for its lock.
+            claim_row_write(Page, episode.pk, using=using)
+            episode, draft, audio, site = self._put_target(request, pk, for_update=True)
+            if audio_id != str(audio.pk):
+                raise EditorFlatError(
+                    "audio_changed",
+                    "The episode has another audio than the one that the transcript was made from.",
+                    status_code=status.HTTP_409_CONFLICT,
+                )
             current_audio = lock_audio(request, audio.pk, using=using)
+            refuse_other_files(current_audio, files_revision)
             created, changed = store_finished_transcript(
                 current_audio, artifacts, base_revision=request.data.get("base_revision", ""), using=using
             )

@@ -155,7 +155,7 @@ def cleanup_new_media_object(obj: Any, field_names: tuple[str, ...]) -> bool:
     return True
 
 
-def _rename_uncommitted_files(instance: Any, field_names: tuple[str, ...]) -> None:
+def rename_uncommitted_files(instance: Any, field_names: tuple[str, ...]) -> None:
     for field_name in field_names:
         field = getattr(instance, field_name)
         if field and not field._committed:
@@ -182,7 +182,7 @@ def ingest_upload(form: Any, *, policy: IngestPolicy, using: str | None = None) 
     relations, and synchronous derivations either commit together or roll back.
     """
     instance = form.instance
-    _rename_uncommitted_files(instance, policy.file_fields)
+    rename_uncommitted_files(instance, policy.file_fields)
     _, using = normalize_model_save_arguments(instance, (), {"using": using})
     probe_budget = nullcontext() if policy.probe_seconds is None else media_probe_budget(policy.probe_seconds)
     is_replacement = instance.pk is not None

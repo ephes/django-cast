@@ -4,9 +4,12 @@ import json
 import threading
 import time
 from datetime import timedelta
+from subprocess import CompletedProcess
 from types import SimpleNamespace
 
 import pytest
+from django.core.cache import cache
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import close_old_connections, connection, transaction
 from django.urls import reverse
@@ -14,6 +17,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from cast.api.editor import transcripts as editor_transcripts
+from cast.api.editor.media import audio_files_revision
 from cast.models import Audio, Contributor, EpisodeContributor, Transcript, TranscriptGeneration
 from cast.transcripts.versions import read_previous
 from cast.voxhelm.service import StaleTranscriptAttempt, VoxhelmTranscriptService
@@ -40,9 +44,33 @@ def transcript_url(episode) -> str:
     return reverse("cast:api:editor_episode_transcript", kwargs={"pk": episode.pk})
 
 
+def source(audio) -> dict[str, object]:
+    """What a program remembers of the recording that its transcript was made from."""
+    if audio is None:
+        return {"audio": 1, "base_files_revision": "unknown"}
+    return {"audio": audio.pk, "base_files_revision": audio_files_revision(Audio.objects.get(pk=audio.pk))}
+
+
 def put(client, episode, content=WEBVTT, *, name="episode.vtt", **data):
     upload = SimpleUploadedFile(name, content if isinstance(content, bytes) else content.encode())
-    return client.put(transcript_url(episode), {"transcript": upload, **data}, format="multipart")
+    data = {"transcript": upload, **source(episode.podcast_audio), **data}
+    return client.put(transcript_url(episode), data, format="multipart")
+
+
+def choose_another_audio(episode) -> Audio:
+    """What an editor does in Wagtail: a new version of the draft with a second recording."""
+    other = Audio(user=episode.podcast_audio.user, title="Second cut", mp3=ContentFile(b"second", "second.mp3"))
+    other.save(duration=False)
+    draft = episode.get_latest_revision_as_object()
+    draft.podcast_audio = other
+    draft.save_revision()
+    return other
+
+
+def replace_file(audio, content=b"a new cut", name="new.mp3") -> None:
+    audio = Audio.objects.get(pk=audio.pk)
+    audio.mp3 = ContentFile(content, name)
+    audio.save(duration=False)
 
 
 def stored(episode) -> Transcript:
@@ -216,6 +244,7 @@ class TestPutTranscript:
             put(client, draft, base_revision="")
         settings.CAST_VOXHELM_STALE_AFTER = 1
         generation = TranscriptGeneration.objects.create(audio=draft.podcast_audio, task_ref="a", status="running")
+        attempt = generation.attempt_id
         long_ago = timezone.now() - timedelta(hours=1)
         TranscriptGeneration.objects.update(started_at=long_ago, updated_at=long_ago)
 
@@ -226,6 +255,7 @@ class TestPutTranscript:
         generation.refresh_from_db()
         assert generation.status == "failed"
         assert generation.error_message == "Somebody sent a finished transcript instead."
+        assert generation.attempt_id != attempt  # a late answer about it finds nothing to bring back
         service = VoxhelmTranscriptService(client=SimpleNamespace(download_artifact=mocker.Mock(return_value=b"{}")))
         job = {"id": "1", "state": "succeeded"}
         mocker.patch("cast.voxhelm.service.require_artifact_path", return_value="path")
@@ -276,7 +306,7 @@ class TestPutTranscript:
 
     @pytest.mark.parametrize("files", [[], ["other"], ["transcript", "other"]], ids=["none", "misnamed", "two"])
     def test_needs_exactly_one_file(self, client, draft, files):
-        data = {name: SimpleUploadedFile("a.vtt", WEBVTT.encode()) for name in files}
+        data = {name: SimpleUploadedFile("a.vtt", WEBVTT.encode()) for name in files} | source(draft.podcast_audio)
         response = client.put(transcript_url(draft), {"base_revision": "", **data}, format="multipart")
         assert response.status_code == 400
         assert response.json()["errors"]["transcript"][0]["code"] == "required"
@@ -299,6 +329,153 @@ class TestPutTranscript:
         assert put(api_client, page, base_revision="").status_code == 201
         Audio.objects.filter(pk=audio.pk).update(user=user)
         assert put(api_client, page, base_revision="").json()["code"] == "permission_denied"
+
+
+@pytest.mark.django_db
+class TestOnlyForItsRecording:
+    """A transcript is for the recording that it was made from, whatever the episode has by now."""
+
+    CODE = (409, "audio_changed")
+
+    @staticmethod
+    def answer(response):
+        return response.status_code, response.json()["code"]
+
+    def test_the_answers_name_the_recording(self, client, draft):
+        audio = client.get(reverse("cast:api:editor_media_audio_detail", args=[draft.podcast_audio_id])).json()
+        assert client.get(transcript_url(draft)).json()["audio"] == {
+            "id": audio["id"],
+            "files_revision": audio["files_revision"],
+        }
+        named = {"audio": audio["id"], "base_files_revision": audio["files_revision"]}
+        assert put(client, draft, base_revision="", **named).json()["audio"]["id"] == audio["id"]
+
+    @pytest.mark.parametrize("field", ["audio", "base_files_revision"])
+    @pytest.mark.parametrize("empty", [False, True])
+    def test_a_program_has_to_name_it(self, client, draft, field, empty):
+        data = {"transcript": SimpleUploadedFile("a.vtt", WEBVTT.encode()), **source(draft.podcast_audio)}
+        if empty:
+            data[field] = ""
+        else:
+            del data[field]
+        response = client.put(transcript_url(draft), data, format="multipart")
+        assert response.status_code == 400
+        assert {name: errors[0]["code"] for name, errors in response.json()["errors"].items()} == {field: "required"}
+        assert not Transcript.objects.exists()
+
+    def test_repeating_it_after_the_episode_got_another_audio(self, client, draft):
+        sent = source(draft.podcast_audio)
+        assert put(client, draft, base_revision="", **sent).status_code == 201
+        other = choose_another_audio(draft)
+        assert self.answer(put(client, draft, base_revision="", **sent)) == self.CODE
+        # The other audio with the files of the first one is no recording that anybody has.
+        assert self.answer(put(client, draft, base_revision="", **sent | {"audio": other.pk})) == self.CODE
+        assert Transcript.objects.get().audio_id == sent["audio"]
+        assert put(client, draft, base_revision="", **source(other)).status_code == 201
+
+    @pytest.mark.parametrize("change", ["another audio", "another file", "no audio"])
+    def test_a_change_while_the_file_is_read(self, client, draft, mocker, change):
+        read = editor_transcripts.submitted_artifacts
+
+        def change_meanwhile(request):
+            if change == "another audio":
+                choose_another_audio(draft)
+            elif change == "another file":
+                replace_file(draft.podcast_audio)
+            else:
+                page = draft.get_latest_revision_as_object()
+                page.podcast_audio = None
+                page.save_revision(clean=False)
+            return read(request)
+
+        mocker.patch.object(editor_transcripts, "submitted_artifacts", side_effect=change_meanwhile)
+        response = put(client, draft, base_revision="")
+        if change == "no audio":
+            assert response.status_code == 400
+            assert list(response.json()["errors"]) == ["podcast_audio"]
+        else:
+            assert self.answer(response) == self.CODE
+        assert not Transcript.objects.exists()
+
+    def test_a_file_that_was_replaced_twice_under_its_name(
+        self, client, draft, mocker, django_capture_on_commit_callbacks
+    ):
+        """As in the CMS and in the API, where the third file has the name of the first one, which is deleted."""
+        mocker.patch("cast.models.audio.run_media_probe", return_value=CompletedProcess([], 0, stdout=b"9.000000\n"))
+        url = reverse("cast:api:editor_media_audio_detail", args=[draft.podcast_audio_id])
+        revisions = []
+        for cut in (b"one", b"two", b"three"):
+            file = SimpleUploadedFile("episode.mp3", b"ID3\x04\x00\x00\x00\x00\x00\x00" + cut, "audio/mpeg")
+            cache.clear()  # the reservation of the upload before
+            with django_capture_on_commit_callbacks(execute=True):
+                response = client.patch(url, {"mp3": file}, format="multipart")
+            assert response.status_code == 200, response.content
+            revisions.append(response.json()["files_revision"])
+        assert len(set(revisions)) == 3
+        sent = source(draft.podcast_audio) | {"base_files_revision": revisions[0]}
+        assert self.answer(put(client, draft, base_revision="", **sent)) == self.CODE
+        assert not Transcript.objects.exists()
+
+    def test_the_storage_is_not_asked(self, client, draft, mocker):
+        mocker.patch("django.core.files.storage.FileSystemStorage.size", side_effect=RuntimeError("bucket is away"))
+        url = reverse("cast:api:editor_media_audio_detail", args=[draft.podcast_audio_id])
+        assert client.get(url).json()["files_revision"] == source(draft.podcast_audio)["base_files_revision"]
+
+    def test_other_changes_of_the_audio_and_the_episode_do_not_matter(self, client, draft):
+        sent = source(draft.podcast_audio)
+        client.patch(
+            reverse("cast:api:editor_media_audio_detail", args=[sent["audio"]]),
+            {"title": "By hand", "chaptermarks": "00:00:01 Intro"},
+        )
+        page = draft.get_latest_revision_as_object()
+        page.title = "By hand"
+        page.save_revision()
+        assert put(client, draft, base_revision="", **sent).status_code == 201
+
+
+def wait_until_locked(pids):
+    """Return as soon as the request of the other thread waits for a row of this transaction."""
+    deadline = time.monotonic() + 10
+    with connection.cursor() as cursor:
+        while time.monotonic() < deadline:
+            cursor.execute("SELECT pg_stat_clear_snapshot()")  # else a transaction sees the first look again
+            cursor.execute("SELECT wait_event_type FROM pg_stat_activity WHERE pid = ANY(%s)", [pids])
+            if cursor.fetchone() == ("Lock",):
+                return
+            time.sleep(0.02)
+    pytest.fail("The request never waited for the edit")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(connection.vendor != "postgresql", reason="PostgreSQL row-lock semantics")
+@pytest.mark.parametrize("change", [choose_another_audio, lambda draft: replace_file(draft.podcast_audio)])
+def test_postgres_waits_for_another_recording_and_refuses(pg_editor_actors, podcast, audio, change):
+    admin_user, _blog = pg_editor_actors
+    draft = EpisodeFactory(parent=podcast, title="Draft", slug="draft", podcast_audio=audio, live=False)
+    draft.save_revision(user=admin_user)
+    client = APIClient()
+    client.force_authenticate(user=admin_user)
+    sent = source(audio)
+    responses, pids = [], []
+
+    def send():
+        close_old_connections()
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT pg_backend_pid()")
+                pids.append(cursor.fetchone()[0])
+            responses.append(put(client, draft, base_revision="", **sent))
+        finally:
+            close_old_connections()
+
+    thread = threading.Thread(target=send)
+    with transaction.atomic():
+        change(draft)
+        thread.start()
+        wait_until_locked(pids)
+    thread.join(timeout=20)
+    assert [(response.status_code, response.json()["code"]) for response in responses] == [(409, "audio_changed")]
+    assert not Transcript.objects.exists()
 
 
 @pytest.mark.django_db(transaction=True)
@@ -337,16 +514,7 @@ def test_postgres_waits_for_an_edit_by_hand_and_keeps_it(pg_editor_actors, podca
         else:
             Audio.objects.filter(pk=audio.pk).update(title="By hand")
         thread.start()
-        deadline = time.monotonic() + 10
-        with connection.cursor() as cursor:
-            while time.monotonic() < deadline:
-                cursor.execute("SELECT pg_stat_clear_snapshot()")  # else a transaction sees the first look again
-                cursor.execute("SELECT wait_event_type FROM pg_stat_activity WHERE pid = ANY(%s)", [pids])
-                if cursor.fetchone() == ("Lock",):
-                    break
-                time.sleep(0.02)
-            else:
-                pytest.fail("The request never waited for the edit")
+        wait_until_locked(pids)
     thread.join(timeout=20)
 
     assert [(response.status_code, response.json()["code"]) for response in responses] == [(409, "revision_conflict")]
