@@ -381,7 +381,8 @@ the first picture of the text is visible at once, because no player or cover sta
 - Every address carries a signature, so that only pictures named on a page are served. As with
   the files in the storage, whoever knows the address of a picture on a restricted page can load it.
 - If the storage does not answer, the browser is sent to the address of the storage. A broken
-  original leaves the page as it would be without these pictures. Both are logged and tried again.
+  original leaves the page as it would be without these pictures; the other posters of the page
+  keep their size. Both are logged and tried again after ten minutes.
 
 Python code finds the same in ``cast.page_pictures``: ``picture_address()``, ``poster_address()``,
 ``phone_picture()``, ``small_posters()`` and ``place_pictures()``.

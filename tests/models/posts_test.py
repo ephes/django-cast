@@ -1,13 +1,18 @@
 from datetime import timedelta
+from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image as PillowImage
+from wagtail.images.models import Image
 
 from cast.models import Audio, Contributor, ContributorLink, EpisodeContributor
 from cast.models.contributors import ContributorLinkSelect
@@ -914,6 +919,33 @@ class TestPostModel:
         poster_url = post.get_cover_image_poster_url(request=Request(), blog=None)
 
         assert poster_url == mock_rendition.url
+
+    @pytest.mark.parametrize("damage", ["truncated", "missing"])
+    def test_post_with_a_broken_cover_is_shown_without_it(self, client, post_with_audio, image, damage, settings):
+        settings.CAST_AUDIO_PLAYER = "podlove"
+        cache.clear()
+        post = post_with_audio
+        content = BytesIO()
+        PillowImage.effect_noise((200, 200), 50).save(content, "JPEG")
+        image.file.save("cover.jpg", ContentFile(content.getvalue()[:2000]), save=False)
+        Image.objects.filter(pk=image.pk).update(file=image.file.name)
+        if damage == "missing":
+            image.file.storage.delete(image.file.name)
+        post.cover_image = Image.objects.get(pk=image.pk)
+        post.save()
+
+        response = client.get(post.get_url(), {"template_base_dir": "plain"})
+
+        assert response.status_code == 200
+        assert 'property="og:title"' in response.content.decode()
+        assert 'property="og:image"' not in response.content.decode()
+        assert "podlove-facade-waveform" in response.content.decode()
+        assert post.get_cover_image_poster_url(request=None, blog=None) == ""
+
+    def test_contributor_with_a_broken_avatar_has_none(self, image):
+        cache.clear()
+        image.file.storage.delete(image.file.name)
+        assert Contributor(display_name="Ada", avatar=image).get_avatar_rendition_url() == ""
 
     def test_podlove_poster_rendition_spec_is_valid_webp(self):
         from wagtail.images.models import Filter

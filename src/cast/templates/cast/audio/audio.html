@@ -1,6 +1,5 @@
 {% load i18n %}
 {% load static %}
-{% load wagtailimages_tags %}
 {% load cast_audio_player %}
 {% cast_audio_player_mode as audio_player_mode %}
 {% if page.pk %}
@@ -29,13 +28,12 @@
         {% endif %}
       >
         {% if podlove_load_mode == "facade" %}{# Lists show cover_image_url instead of making another rendition. #}
-          <div class="podlove-player-container podlove-facade{% if page.cover_image and not page.cover_image_url or blog.cover_image %} podlove-facade-has-cover{% endif %}">
+          {% cast_facade_cover page blog as cover %}
+          <div class="podlove-player-container podlove-facade{% if cover %} podlove-facade-has-cover{% endif %}">
             <div class="podlove-facade-inner">
               <div class="podlove-facade-header">
-                {% if page.cover_image and not page.cover_image_url %}
-                  {% image page.cover_image fill-400x400 alt=page.cover_alt_text class="podlove-facade-cover" %}
-                {% elif blog.cover_image %}
-                  {% image blog.cover_image fill-400x400 alt=blog.cover_alt_text class="podlove-facade-cover" %}
+                {% if cover %}
+                  <img src="{{ cover.rendition.url }}" alt="{{ cover.alt }}" width="{{ cover.rendition.width }}" height="{{ cover.rendition.height }}" class="podlove-facade-cover">
                 {% elif page.cover_image_url %}
                   <img src="{{ page.cover_image_url }}" alt="{{ page.cover_alt_text_display|default:'' }}" width="120" height="120" class="podlove-facade-cover" loading="lazy">
                 {% else %}

@@ -8,6 +8,7 @@ from django.utils.html import json_script
 from .. import appsettings
 from ..player import build_player_payload
 from ..player_texts import CUSTOM_PLAYER_TEXTS, PODLOVE_LOADER_TEXTS, translated_texts_json
+from ..renditions import get_rendition_or_none
 
 register = template.Library()
 
@@ -62,3 +63,15 @@ def cast_custom_player(context: dict[str, Any], audio: Any, post: Any, transport
         "transport_share": transport_share,
         "compact_on_phones": appsettings.CAST_AUDIO_PLAYER_COMPACT_ON_PHONES,
     }
+
+
+@register.simple_tag
+def cast_facade_cover(page: Any, blog: Any) -> dict[str, Any] | None:
+    """The cover on the start button of the Podlove player: that of the post, else that of its blog.
+
+    A post in a list has a ``cover_image_url`` instead. A broken cover counts as none.
+    """
+    source = page if getattr(page, "cover_image", None) and not getattr(page, "cover_image_url", "") else blog
+    image = getattr(source, "cover_image", None)
+    rendition = get_rendition_or_none(image, "fill-400x400") if image else None
+    return {"rendition": rendition, "alt": source.cover_alt_text} if rendition else None

@@ -24,6 +24,7 @@ from PIL import Image
 from wagtail.images import get_image_model
 
 from .models import Video
+from .renditions import get_rendition_or_none
 
 if TYPE_CHECKING:
     from .models import Post
@@ -112,20 +113,30 @@ def poster_address(video: Video) -> str:
     return _own_address("poster", video.pk, video.poster)
 
 
-def _poster_size(video: Video) -> tuple[int, int]:
-    """The sides of the poster, so that the text below does not move when it arrives."""
+def _poster_size(video: Video) -> tuple[int, ...]:
+    """The sides of the poster, so that the text below does not move when it arrives.
+
+    They are 0 if the poster cannot be read. Without an answer from the storage there are none.
+    """
     key = cache_key("poster-size", video.pk, file_name(video.poster))
     size = cache.get(key)
     if size is None:
+        failed: tuple[int, ...] = ()
         try:
-            with video.poster.open("rb") as file, Image.open(file) as source:
-                size = source.size
-                if source.getexif().get(_EXIF_ORIENTATION, 1) >= 5:  # a quarter turn
-                    size = size[1], size[0]
-        except Exception:  # Every storage has errors of its own. The page works without the size.
+            with video.poster.open("rb") as file:
+                file.read(1)  # Some storages answer only now. What fails from here on is the picture.
+                file.seek(0)
+                failed = (0, 0)
+                with Image.open(file) as source:
+                    size = source.size
+                    if source.getexif().get(_EXIF_ORIENTATION, 1) >= 5:  # a quarter turn
+                        size = size[1], size[0]
+        except Exception as error:  # Every storage has errors of its own. The page works without the size.
             logger.warning("Could not read the poster of video %s", video.pk, exc_info=True)
-            cache.set(key, (0, 0), _RETRY_SECONDS)
-            return 0, 0
+            if isinstance(error, FileNotFoundError):
+                failed = (0, 0)
+            cache.set(key, failed, _RETRY_SECONDS)
+            return failed
         cache.set(key, size, CACHE_SECONDS)
     return size
 
@@ -139,18 +150,6 @@ def _resolve(values: Iterable[Any], model: Any) -> list[Any]:
     return [item for item in objects if item is not None]
 
 
-def _phone_copy(image: Any) -> str:
-    failed = cache_key("phone-picture-failed", image.pk, file_name(image.file))
-    if cache.get(failed):
-        return ""
-    try:
-        return picture_address(image.get_rendition(PHONE_PICTURE_SPEC))
-    except Exception:  # A broken original or a storage that does not answer: the page shows what it has.
-        logger.warning("Could not create the phone picture of image %s", image.pk, exc_info=True)
-        cache.set(failed, True, _RETRY_SECONDS)
-        return ""
-
-
 def phone_picture(page: "Post") -> str:
     """The address of a small copy of the picture the text of a post begins with, or ""."""
     for section in page.body:
@@ -161,7 +160,8 @@ def phone_picture(page: "Post") -> str:
             # A GIF may move and an SVG scales, which the copy would not.
             if not image or image[0].file.name.lower().endswith((".gif", ".svg")):
                 return ""
-            return _phone_copy(image[0])
+            rendition = get_rendition_or_none(image[0], PHONE_PICTURE_SPEC)
+            return picture_address(rendition) if rendition else ""
     return ""
 
 
@@ -174,7 +174,7 @@ def small_posters(page: "Post") -> dict[str, Poster]:
     """The small posters by the address of the original without its query, for the videos in the text of a post."""
     values = [block.value for section in page.body for block in section.value if block.block_type == "video"]
     posters = {}
-    readable = True
+    answers = True
     for video in _resolve(values, Video):
         if not video.poster:
             continue
@@ -182,8 +182,8 @@ def small_posters(page: "Post") -> dict[str, Poster]:
         if address == original:
             continue  # The site does not include the addresses, so nothing changes.
         # A storage that did not answer once is not asked again for this page.
-        size = _poster_size(video) if readable else (0, 0)
-        readable = bool(size[0])
+        size = _poster_size(video) if answers else ()
+        answers = bool(size)
         posters[_without_query(original)] = Poster(address, *size)
     return posters
 

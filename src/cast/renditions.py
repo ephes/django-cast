@@ -1,16 +1,40 @@
+import logging
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import Literal, NewType, cast, get_args
 
+from django.core.cache import cache
 from django.utils.functional import SimpleLazyObject
 from wagtail.images.models import AbstractImage, AbstractRendition
 
 from . import appsettings
 
+logger = logging.getLogger(__name__)
+
 Width = NewType("Width", int)
 Height = NewType("Height", int)
+
+_RETRY_SECONDS = 10 * 60
+
+
+def get_rendition_or_none(image: AbstractImage, filter_spec: str) -> AbstractRendition | None:
+    """Return the rendition for a page that works without it, ``None`` if it cannot be created.
+
+    A failure is logged and remembered for a while, so that not every view tries it again.
+    """
+    digest = sha256(f"{image.file.name}:{filter_spec}".encode()).hexdigest()
+    failed = f"cast:rendition-failed:{image.pk}:{digest}"
+    if cache.get(failed):
+        return None
+    try:
+        return image.get_rendition(filter_spec)
+    except Exception:  # A broken original raises many errors, and every storage has errors of its own.
+        logger.warning("Could not create the rendition %s of image %s", filter_spec, image.pk, exc_info=True)
+        cache.set(failed, True, _RETRY_SECONDS)
+        return None
 
 
 @dataclass

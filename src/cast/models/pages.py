@@ -30,7 +30,7 @@ from wagtail.admin.forms import WagtailAdminPageForm
 from wagtail.admin.panels import FieldPanel, InlinePanel, MultiFieldPanel
 from wagtail.api import APIField
 from wagtail.fields import StreamField
-from wagtail.images.models import Image, Rendition
+from wagtail.images.models import AbstractRendition, Image, Rendition
 from wagtail.models import Page, PageManager, Revision, Site
 from wagtail.search import index
 
@@ -47,6 +47,7 @@ from cast.post_media import (
 )
 from cast.presenters import render_post_description
 from cast.publication import PublicationRejected, PublicationViolation, episode_audio_violation
+from cast.renditions import get_rendition_or_none
 from cast.robots import apply_blog_robots_header
 from cast.teaser import post_teaser
 from cast.wagtail_panels import EpisodeFeedStatusPanel, EpisodeTranscriptStatusPanel, VisibleDatePanel
@@ -600,18 +601,21 @@ class Post(Page):
         # no cover image set
         return {"cover_image_url": "", "cover_alt_text": ""}
 
-    def get_social_cover_image_context(self, *, request: HttpRequest, blog: Optional["Blog"]) -> dict[str, str | int]:
+    def _get_cover_rendition(self, filter_spec: str, blog: Optional["Blog"]) -> AbstractRendition | None:
+        """The cover of the post, else that of its blog. A broken one counts as none."""
         cover_image = self.cover_image
         if cover_image is None and blog is not None:
             cover_image = blog.cover_image
-        if cover_image is None:
+        return get_rendition_or_none(cast(Image, cover_image), filter_spec) if cover_image else None
+
+    def get_social_cover_image_context(self, *, request: HttpRequest, blog: Optional["Blog"]) -> dict[str, str | int]:
+        rendition = self._get_cover_rendition(SOCIAL_COVER_RENDITION_SPEC, blog)
+        if rendition is None:
             return {
                 "social_cover_image_url": "",
                 "social_cover_image_width": "",
                 "social_cover_image_height": "",
             }
-        cover_image = cast(Image, cover_image)
-        rendition = cover_image.get_rendition(SOCIAL_COVER_RENDITION_SPEC)
         cover_url = rendition.url
         if hasattr(request, "build_absolute_uri"):
             cover_url = request.build_absolute_uri(cover_url)
@@ -622,13 +626,9 @@ class Post(Page):
         }
 
     def get_cover_image_poster_url(self, *, request: HttpRequest | None, blog: Optional["Blog"]) -> str:
-        cover_image = self.cover_image
-        if cover_image is None and blog is not None:
-            cover_image = blog.cover_image
-        if cover_image is None:
+        rendition = self._get_cover_rendition(PODLOVE_POSTER_RENDITION_SPEC, blog)
+        if rendition is None:
             return ""
-        cover_image = cast(Image, cover_image)
-        rendition = cover_image.get_rendition(PODLOVE_POSTER_RENDITION_SPEC)
         poster_url = rendition.url
         if request is not None and hasattr(request, "build_absolute_uri"):
             poster_url = request.build_absolute_uri(poster_url)

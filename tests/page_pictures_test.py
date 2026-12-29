@@ -11,6 +11,7 @@ from django.urls import include, path, reverse
 from PIL import Image as PillowImage, ImageCms
 
 from cast import page_pictures
+from cast.models import Video
 from cast.page_pictures import Poster, phone_picture, picture_address, place_pictures, poster_address, small_posters
 from cast.views.page_pictures import poster as poster_view
 from tests.urls import urlpatterns as test_urlpatterns
@@ -213,7 +214,7 @@ def test_a_silent_storage_is_asked_once_for_a_page(user, monkeypatch):
 
     def no_answer(video):
         asked.append(video.pk)
-        return 0, 0
+        return ()
 
     monkeypatch.setattr("cast.page_pictures._poster_size", no_answer)
     posters = small_posters(page(*(("video", video) for video in videos)))
@@ -221,6 +222,45 @@ def test_a_silent_storage_is_asked_once_for_a_page(user, monkeypatch):
     assert asked == [1]
     # The storage signs the address anew when the block is rendered.
     assert 'poster="/bilder/poster/1/' in place_pictures('<video poster="/1.jpg?sig=other">', posters=posters)
+
+
+@with_addresses
+@pytest.mark.django_db
+@pytest.mark.parametrize("damage", ["unreadable", "missing"])
+def test_a_broken_poster_leaves_the_size_of_the_others(user, damage):
+    videos = [Video.objects.create(user=user, title=title) for title in ("broken", "good")]
+    videos[0].poster.save("broken.jpg", ContentFile(b"not a picture"))
+    videos[1].poster.save("good.jpg", jpeg((300, 200)))
+    if damage == "missing":
+        videos[0].poster.storage.delete(videos[0].poster.name)
+
+    blocks = page(*(("video", video.pk) for video in videos))
+    for _ in range(2):  # the second time from the cache
+        assert [poster[1:] for poster in small_posters(blocks).values()] == [(0, 0), (300, 200)]
+
+
+@with_addresses
+@pytest.mark.django_db
+def test_a_storage_that_fails_while_reading_is_not_asked_again(user, monkeypatch):
+    videos = [Video.objects.create(user=user, title=title) for title in ("first", "second")]
+    asked = []
+
+    class Silent(io.BytesIO):
+        def read(self, *args):
+            raise TimeoutError
+
+    for video in videos:
+        video.poster.save("photo.jpg", jpeg((300, 200)))
+
+    def open_poster(name, mode="rb"):
+        asked.append(name)
+        return Silent()
+
+    monkeypatch.setattr(videos[0].poster.storage, "open", open_poster)
+    blocks = page(*(("video", video.pk) for video in videos))
+    for _ in range(2):
+        assert [poster[1:] for poster in small_posters(blocks).values()] == [(0, 0), (0, 0)]
+    assert asked == [videos[0].poster.name]
 
 
 @with_addresses

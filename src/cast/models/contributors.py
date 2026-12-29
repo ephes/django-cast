@@ -20,6 +20,7 @@ from wagtail.snippets.models import register_snippet
 
 from ..form_widgets import PrivateClearableFileInput
 from ..media_derivation import normalize_model_save_arguments
+from ..renditions import get_rendition_or_none
 from ..transcripts.glossary import letters_key, normalize_phrase
 
 CONTRIBUTOR_ROLE_HOST = "host"
@@ -144,7 +145,8 @@ class Contributor(ClusterableModel):
     def _compute_avatar_rendition_url(self) -> str:
         if self.avatar is None:
             return ""
-        return self.avatar.get_rendition(self.AVATAR_RENDITION_FILTER).url
+        rendition = get_rendition_or_none(self.avatar, self.AVATAR_RENDITION_FILTER)
+        return rendition.url if rendition else ""
 
 
 def validate_contributor_variants(display_name: str, text: str) -> list[str]:

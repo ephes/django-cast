@@ -290,6 +290,11 @@ Security and hardening
 Fixes
 ~~~~~
 
+- A post whose cover cannot be read, because the file is damaged or gone, is shown without
+  the picture for social media and the player. The page answered with an error 500, and so did
+  one with a broken avatar of a contributor. The failure is logged and tried again after ten
+  minutes.
+
 - Posts and episodes that are published on schedule show the scheduled date and time in
   the feeds, the lists and on their page. They showed the date on which the draft was
   created, so podcast apps sorted a new episode below older ones, and some did not
