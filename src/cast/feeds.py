@@ -49,6 +49,8 @@ ITUNES_EXPLICIT_VALUES = {1: "yes", 2: "no", 3: "clean"}
 
 def itunes_explicit(value: int) -> str:
     """Return the ``itunes:explicit`` text for a stored choice, independent of the active language."""
+    if appsettings.CAST_FEED_EXPLICIT_TRUE_FALSE:
+        return "true" if value == 1 else "false"
     return ITUNES_EXPLICIT_VALUES.get(value, str(value))
 
 
@@ -177,6 +179,7 @@ class RepositoryMixin(Feed):
             render_detail=True,
             escape_html=False,
             repository=repository,
+            body_only=appsettings.CAST_FEED_BODY_ONLY,
         )
         return item.description
 
@@ -654,26 +657,29 @@ class PodcastFeed(RepositoryMixin):
     """
 
     audio_format: str
-    mime_type: str
     object: Podcast
     request: HtmxHttpRequest
     is_podcast: bool = True
 
     def items(self) -> list[Post]:
         # Both repository modes (and injected contexts) share this admission step.
-        return [
-            post
-            for post in super().items()
-            if (audio := cast(Episode, post).podcast_audio) is not None and getattr(audio, self.audio_format)
-        ]
+        return [post for post in super().items() if self.enclosure_format(post)]
 
     def set_audio_format(self, audio_format: str) -> None:
-        format_to_mime = Audio.mime_lookup
-        if audio_format not in format_to_mime:
+        if audio_format not in Audio.mime_lookup:
             raise Http404("unknown audio format")
-        else:
-            self.audio_format = audio_format
-            self.mime_type = format_to_mime[audio_format]
+        self.audio_format = audio_format
+
+    def enclosure_format(self, item: Post) -> str:
+        """Return the format of the file this feed offers for an episode, or an empty string to leave it out."""
+        audio = cast(Episode, item).podcast_audio
+        if audio is None:
+            return ""
+        if getattr(audio, self.audio_format):
+            return self.audio_format
+        if appsettings.CAST_FEED_ALL_EPISODES:
+            return next((name for name, _file in audio.uploaded_audio_files), "")
+        return ""
 
     def get_object(self, request: HttpRequest, *args: Any, **kwargs: Any) -> Podcast:
         self.set_audio_format(kwargs["audio_format"])
@@ -716,13 +722,13 @@ class PodcastFeed(RepositoryMixin):
 
     def item_enclosure_url(self, item: Post) -> str:
         # RSS needs a complete address; a local media storage only has the path.
-        return self._absolute_for_request(item.get_enclosure_url(self.audio_format))
+        return self._absolute_for_request(item.get_enclosure_url(self.enclosure_format(item)))
 
     def item_enclosure_length(self, item: Post) -> int:
-        return item.get_enclosure_size(self.audio_format)
+        return item.get_enclosure_size(self.enclosure_format(item))
 
-    def item_enclosure_mime_type(self, _item: Post) -> str:
-        return self.mime_type
+    def item_enclosure_mime_type(self, item: Post) -> str:
+        return Audio.mime_lookup[self.enclosure_format(item)]
 
     def item_keywords(self, item: Post) -> str:
         return item.keywords

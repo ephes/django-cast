@@ -100,6 +100,9 @@ CAST_SETTING_REGISTRY: dict[str, CastSetting] = {
     # Validated by the cast.E015 system check (an alias in settings.TASKS).
     "CAST_RENDITION_TASK_BACKEND": CastSetting("default", str),
     "CAST_FEED_ITUNES_SUMMARY": CastSetting(True, bool),
+    "CAST_FEED_ALL_EPISODES": CastSetting(False, bool),
+    "CAST_FEED_BODY_ONLY": CastSetting(False, bool),
+    "CAST_FEED_EXPLICIT_TRUE_FALSE": CastSetting(False, bool),
     # Validated by the cast.E011 system check (None or a positive int).
     "CAST_BLOG_FEED_ITEM_LIMIT": CastSetting(None),
     "CAST_PODLOVE_PLAYER_THEMES": CastSetting({}, dict),
@@ -179,6 +182,9 @@ if TYPE_CHECKING:
     CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB: bool
     CAST_RENDITION_TASK_BACKEND: str
     CAST_FEED_ITUNES_SUMMARY: bool
+    CAST_FEED_ALL_EPISODES: bool
+    CAST_FEED_BODY_ONLY: bool
+    CAST_FEED_EXPLICIT_TRUE_FALSE: bool
     CAST_BLOG_FEED_ITEM_LIMIT: int | None
     CAST_PODLOVE_PLAYER_THEMES: dict[str, Any]
     CAST_AUDIO_PLAYER: str

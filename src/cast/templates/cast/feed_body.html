@@ -1,0 +1,9 @@
+{% load wagtailcore_tags %}
+{% comment %}The content of a post for feeds, see CAST_FEED_BODY_ONLY. Feed readers show title, date and author themselves.{% endcomment %}
+{% for block in page.body %}
+  {% if block.block_type != "detail" or render_detail %}
+    {% for block in block.value %}
+      {% include_block block %}
+    {% endfor %}
+  {% endif %}
+{% endfor %}

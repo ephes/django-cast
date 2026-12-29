@@ -1423,6 +1423,7 @@ def test_podcast_feed_item_description_repository_none(mocker):
         render_detail=True,
         escape_html=False,
         repository=None,
+        body_only=False,
     )
 
 

@@ -17,7 +17,8 @@ Each blog and podcast has a dedicated feed detail page at ``<slug>/feed/``
   corresponding key is set in ``CAST_FOLLOW_LINKS``)
 - **Podcast feeds** table with the audio formats (MP3, M4A, OGA, OPUS) that have
   an episode, in both RSS and Atom, the feed with the most episodes first (for
-  podcasts only)
+  podcasts only). With :ref:`CAST_FEED_ALL_EPISODES <cast_feed_all_episodes>` the
+  MP3 feed always comes first, because it is the one to submit to directories
 
 The navbar RSS icon links to this page instead of the raw XML feed. Custom
 themes without a ``feed_detail.html`` template automatically fall back to the
@@ -62,7 +63,9 @@ Blog feeds are available in RSS and Atom formats, automatically generated from y
 - RSS 2.0 feed at ``<slug>/feed/rss.xml``
 - Atom 1.0 feed at ``<slug>/feed/atom.xml``
 - Feed fields populated from Blog model: title, description, author
-- Automatic inclusion of post content (overview and detail sections)
+- Automatic inclusion of post content (overview and detail sections). Set
+  ``CAST_FEED_BODY_ONLY`` to leave out title, note about comments, date and author,
+  which most themes put before the text (:doc:`/reference/settings`)
 
 Blog RSS item GUIDs are based on the post UUID with ``isPermaLink="false"``, so
 they are stable across slug and URL changes. Feed readers that subscribed before
@@ -87,7 +90,11 @@ Podcast feeds extend blog feeds with additional podcast-specific features:
 - Chapter marks support for enhanced navigation
 - Transcript URLs included in feeds (WebVTT and DOTE formats)
 
-Each RSS/Atom format feed omits episodes whose audio has no file name in that
+A site whose episodes come in different formats can set
+:ref:`CAST_FEED_ALL_EPISODES <cast_feed_all_episodes>`: every feed then lists all
+episodes, each with the file it has. Submit the MP3 feed to podcast directories.
+
+Without that setting, each RSS/Atom format feed omits episodes whose audio has no file name in that
 format. For example, an MP3-only episode remains in the MP3 subscription and is absent
 from the M4A subscription. A missing format does not break the entire feed;
 Wagtail view restrictions continue to exclude private episodes. Selection uses
@@ -168,7 +175,8 @@ Additional metadata for podcast feeds:
   valid entries.
   With the guided podcast form (:ref:`guided_podcast_form`) editors choose them
   from Apple's list instead, and saving without a change keeps a stored legacy value.
-- **Explicit Content**: Content rating flag
+- **Explicit Content**: Content rating flag, as ``yes``, ``no`` or ``clean``, or as
+  ``true`` or ``false`` with ``CAST_FEED_EXPLICIT_TRUE_FALSE`` (:doc:`/reference/settings`)
 - **Podcast Type**: Optional ``episodic`` or ``serial`` channel ordering value
   emitted as ``itunes:type`` only when explicitly configured.
 - **Episode Enclosures**: Audio files with proper MIME types and complete addresses,

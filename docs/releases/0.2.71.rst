@@ -161,6 +161,17 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- Every podcast feed can list all episodes, whatever the format of their audio. A podcast
+  that started with MP3 and went on with M4A had no complete feed. With the new setting
+  :ref:`CAST_FEED_ALL_EPISODES <cast_feed_all_episodes>` an episode without a file in
+  the format of the feed is listed with the one it has; addresses and GUIDs stay the same.
+  Off by default.
+- New setting ``CAST_FEED_BODY_ONLY``: the entries of the feeds start with the text of the
+  post, without title, note about comments, date and author. Off by default.
+- New setting ``CAST_FEED_EXPLICIT_TRUE_FALSE``: ``itunes:explicit`` has the values
+  ``true`` and ``false`` that Apple names, instead of ``yes``, ``no`` and ``clean``. Off by
+  default.
+
 - Themes can serve the pictures a phone shows first from the site itself, small enough for
   phones: the cover of a post, the picture its text begins with and the posters of videos.
   A site opts in with ``cast.picture_urls`` (:ref:`page_pictures`). The themes of

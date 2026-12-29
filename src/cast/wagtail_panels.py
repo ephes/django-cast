@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from wagtail.admin.panels import FieldPanel, Panel
 
+from cast import appsettings
 from cast.transcripts.generation_status import get_transcript_generation_status_context, transcript_voice_counts
 
 
@@ -105,6 +106,8 @@ class EpisodeFeedStatusPanel(Panel):
             episode = self.instance
             audio = episode.podcast_audio
             present = [name for name, _ in audio.uploaded_audio_files] if audio else []
+            if present and appsettings.CAST_FEED_ALL_EPISODES:
+                present = Audio.audio_formats  # every feed takes the file there is
             context.update(
                 restricted=excluded_from_public_feeds(episode),
                 available_formats=[name.upper() for name in present],

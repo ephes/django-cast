@@ -34,8 +34,12 @@ def render_post_description(
     escape_html: bool = True,
     remove_newlines: bool = True,
     repository: PostDetailContext | None = None,
+    body_only: bool = False,
 ) -> str:
-    """Render a post body for feeds, API fields, and compatibility callers."""
+    """Render a post body for feeds, API fields, and compatibility callers.
+
+    ``body_only`` leaves out what a theme puts around the content, such as title, date and author.
+    """
     htmx_request = cast(HtmxHttpRequest, request)
     if repository is None:
         repository = post.get_repository(htmx_request, {})
@@ -48,6 +52,8 @@ def render_post_description(
         render_for_feed=render_for_feed,
         local_template_name="post_body.html",
     )
+    if body_only:
+        response.template_name = "cast/feed_body.html"
     if render_for_feed:
         # Feed readers cannot resolve root-relative internal page links.
         with PageLinkHandlerWithCache.absolute_urls():

@@ -18,7 +18,8 @@ from cast.site_lookup import get_site_specific_unrestricted_page_or_404
 def get_podcast_feed_urls(blog: Blog, request: HttpRequest | None = None) -> list[dict[str, str]]:
     """Return a list of dicts with format, format_label, rss_url, atom_url for the feeds that list an episode.
 
-    The feed with the most episodes comes first, else the order is that of ``Audio.audio_formats``.
+    The feed with the most episodes comes first, else the order is that of ``Audio.audio_formats``. If every feed
+    lists all episodes, the MP3 feed comes first even without an MP3 file: it is the one to submit to directories.
     """
     # Count leaves out NULL, the filter leaves out the empty name of a missing file.
     episodes = feed_posts(blog, is_podcast=True, request=request).aggregate(
@@ -27,6 +28,8 @@ def get_podcast_feed_urls(blog: Blog, request: HttpRequest | None = None) -> lis
             for audio_format in Audio.audio_formats
         }
     )
+    if appsettings.CAST_FEED_ALL_EPISODES and any(episodes.values()):
+        episodes["mp3"] = sum(episodes.values())
     feeds = []
     for audio_format in sorted(filter(episodes.get, Audio.audio_formats), key=episodes.__getitem__, reverse=True):
         feeds.append(

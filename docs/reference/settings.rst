@@ -1076,6 +1076,54 @@ feed when your clients do not need the duplicate.
 
     CAST_FEED_ITUNES_SUMMARY = False
 
+.. _cast_feed_all_episodes:
+
+CAST_FEED_ALL_EPISODES
+======================
+
+Whether every podcast feed lists all episodes that have an audio file. Defaults
+to ``False``: the feed of a format leaves out episodes without a file in that
+format, so a podcast that starts with MP3 and goes on with M4A has no complete
+feed.
+
+With ``True``, an episode without a file in the format of the feed is listed with
+the one it has, in the order MP3, M4A, OGA, Opus, with its real type and size.
+Addresses and GUIDs stay the same, and so does every entry that a feed already
+has; the feeds only gain the missing episodes. Apple Podcasts accepts MP3 and M4A
+in one feed. The MP3 feed, ``<slug>/feed/podcast/mp3/rss.xml``, is the one to
+submit to podcast directories.
+
+Turning the setting off again removes those episodes from the feeds.
+
+.. code-block:: python
+
+    CAST_FEED_ALL_EPISODES = True
+
+CAST_FEED_BODY_ONLY
+===================
+
+Whether the entries of all feeds contain only the text of the post. Defaults to
+``False``: the theme's ``post_body.html`` renders them, and in most themes title, a
+note about comments, date and author come before the text, although podcast apps
+and feed readers show these themselves. With ``True``, ``cast/feed_body.html`` renders
+the blocks of the post for every theme; a project can override that template.
+
+.. code-block:: python
+
+    CAST_FEED_BODY_ONLY = True
+
+CAST_FEED_EXPLICIT_TRUE_FALSE
+=============================
+
+Whether podcast feeds write ``itunes:explicit`` as ``true`` or ``false``, the values
+that Apple's documentation names. Defaults to ``False``, which writes the older
+``yes``, ``no`` and ``clean``. With ``True``, "yes" becomes ``true``, "no" and "clean"
+become ``false``.
+
+.. code-block:: python
+
+    CAST_FEED_EXPLICIT_TRUE_FALSE = True
+
 CAST_BLOG_FEED_ITEM_LIMIT
 =========================
 
