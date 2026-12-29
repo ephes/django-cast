@@ -15,8 +15,9 @@ Each blog and podcast has a dedicated feed detail page at ``<slug>/feed/``
 - **Blog RSS and Atom feed** links (for all blogs)
 - **Platform links** — Apple Podcasts, Spotify, YouTube (for podcasts, when the
   corresponding key is set in ``CAST_FOLLOW_LINKS``)
-- **Podcast feeds** table with all four audio formats (MP3, M4A, OGA, OPUS) in
-  both RSS and Atom (for podcasts only)
+- **Podcast feeds** table with the audio formats (MP3, M4A, OGA, OPUS) that have
+  an episode, in both RSS and Atom, the feed with the most episodes first (for
+  podcasts only)
 
 The navbar RSS icon links to this page instead of the raw XML feed. Custom
 themes without a ``feed_detail.html`` template automatically fall back to the

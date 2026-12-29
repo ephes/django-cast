@@ -1,3 +1,4 @@
+import json
 import re
 from types import SimpleNamespace
 from typing import cast
@@ -27,6 +28,7 @@ from cast.blocks import (
 )
 from cast.models import Audio, Gallery, Video
 from cast.renditions import IMAGE_TYPE_TO_SLOTS, Height, Width
+from tests.factories import PostFactory
 
 
 @pytest.mark.parametrize(
@@ -798,6 +800,29 @@ def test_cast_image_chooser_block_render_missing_image_returns_empty():
     missing_pk = 999999
     assert not Image.objects.filter(pk=missing_pk).exists()
     assert block.render(missing_pk, context={"repository": EmptyImageRepository()}) == ""
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("block_in", ["overview", "detail"])
+@pytest.mark.parametrize("player", ["podlove", "custom"])
+@pytest.mark.parametrize("media_type", ["audio", "video"])
+def test_deleted_media_leaves_the_pages_up(client, blog, audio, video, settings, media_type, player, block_in):
+    settings.CAST_AUDIO_PLAYER = player
+    media = {"audio": audio, "video": video}[media_type]
+    blocks = [{"type": "paragraph", "value": "<p>Still here</p>"}, {"type": media_type, "value": media.pk}]
+    post = PostFactory(
+        owner=blog.owner,
+        parent=blog,
+        title="post",
+        slug="post",
+        body=json.dumps([{"type": block_in, "value": blocks}]),
+    )
+    media.delete()
+
+    for page in (post, blog):
+        response = client.get(page.get_url())
+        assert response.status_code == 200
+        assert ("Still here" in response.content.decode()) == (page == post or block_in == "overview")
 
 
 def test_gallery_block_get_prep_value_drops_empty_slots():

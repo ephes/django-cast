@@ -31,6 +31,7 @@
   <div class="nice-padding">
     <form action="{% block action %}{% url 'castaudio:add' %}{% endblock %}" method="POST" enctype="multipart/form-data" novalidate>
       {% csrf_token %}
+      {% include "wagtailadmin/shared/non_field_errors.html" %}
       <ul class="fields">
         {% for field in form %}
           <li>

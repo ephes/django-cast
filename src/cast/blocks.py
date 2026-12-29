@@ -571,6 +571,11 @@ class RepositoryChooserBlock(ChooserGetPrepValueMixin, ChooserBlock):
     def from_repository_to_python(self, repository: Any, value: int) -> Model:
         raise NotImplementedError
 
+    def render(self, value: Any, context: Any = None) -> str:
+        """Leave out an audio or a video that was deleted after the post was written."""
+        media = self.from_repository_to_python(get_repository(context), value)
+        return "" if media is None else super().render(media, context=context)
+
     def get_context(self, value: int, parent_context: Any = None) -> dict[str, Any]:
         resolved_value = self.from_repository_to_python(get_repository(parent_context), value)
         return super().get_context(resolved_value, parent_context=parent_context)

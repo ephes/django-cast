@@ -156,7 +156,7 @@ def test_failed_mail_is_recorded_and_only_it_is_retried(
 
 
 def test_sending_stops_after_repeated_failures_and_resumes(
-    newsletter_settings, post, subscribe_to, queue, retry, flaky_backend
+    newsletter_settings, post, subscribe_to, queue, retry, flaky_backend, caplog
 ):
     addresses = [f"reader{number}@example.org" for number in range(MAX_CONSECUTIVE_FAILURES + 3)]
     for address in addresses:
@@ -171,6 +171,8 @@ def test_sending_stops_after_repeated_failures_and_resumes(
     assert issue.error_message == (
         f"Stopped after {MAX_CONSECUTIVE_FAILURES} failed mails in a row. Last error: ConnectionError"
     )
+    [logged] = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+    assert logged == f"Newsletter issue {issue.pk} was not sent: {issue.error_message}"
     assert (counts["failed"], counts["pending"], counts["sent"]) == (MAX_CONSECUTIVE_FAILURES, 3, 0)
     # A broken connection is dropped after every failure, and once more at the end.
     assert flaky_backend.closed == MAX_CONSECUTIVE_FAILURES + 1

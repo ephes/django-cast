@@ -42,7 +42,11 @@ class TestFeedDetailForPodcast:
         response = client.get(url)
         assert response.status_code == 200
 
-    def test_feed_detail_contains_all_format_feed_urls(self, client, podcast):
+    def test_feed_detail_contains_all_format_feed_urls(self, client, podcast, audio, body):
+        for audio_format in Audio.audio_formats:
+            setattr(audio, audio_format, f"cast_audio/episode.{audio_format}")
+        audio.save()
+        EpisodeFactory(owner=podcast.owner, parent=podcast, title="e", slug="e", podcast_audio=audio, body=body)
         url = reverse("cast:feed_detail", kwargs={"slug": podcast.slug})
         response = client.get(url)
         content = response.content.decode()
@@ -270,9 +274,20 @@ class TestFeedDetailTemplateFallback:
 
 
 class TestGetPodcastFeedUrls:
-    def test_returns_correct_structure(self, podcast):
+    def test_lists_only_feeds_with_episodes_and_the_most_complete_one_first(self, podcast, user, body):
+        assert get_podcast_feed_urls(podcast) == []
+        for number, formats in enumerate((["mp3"], ["mp3", "m4a"], ["opus"])):
+            files = {audio_format: f"cast_audio/{number}.{audio_format}" for audio_format in formats}
+            audio = Audio.objects.create(user=user, title=str(number), **files)
+            slug = f"episode-{number}"
+            live = "opus" not in formats
+            EpisodeFactory(
+                owner=user, parent=podcast, title=slug, slug=slug, podcast_audio=audio, body=body, live=live
+            )
+
         feeds = get_podcast_feed_urls(podcast)
-        assert len(feeds) == len(Audio.audio_formats)
+
+        assert [feed["format"] for feed in feeds] == ["mp3", "m4a"]
         for feed in feeds:
             assert "format" in feed
             assert "format_label" in feed

@@ -199,9 +199,11 @@ class TestPlainThemePages:
         assert_plain_page(
             response.content.decode(),
             title=f"Subscribe – {podcast.title}",
-            main_text="Podcast Feeds",
+            main_text="<h2>Feeds</h2>",
             robots="index, follow",
         )
+        # No episode, no podcast feed to list.
+        assert "Podcast Feeds" not in response.content.decode()
 
     def test_language_follows_the_active_language(self, client, post):
         with translation.override("de"):

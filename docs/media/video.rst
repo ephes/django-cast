@@ -66,6 +66,8 @@ How It Works
    fields.
 2. If a poster already exists or the class attribute ``calc_poster`` is
    ``False``, the step is skipped.
+   When an editor replaces the video file, the generated poster of the old
+   video is replaced too. A poster that an editor uploaded stays.
 3. ``FFprobe`` is used to detect the original video dimensions (width and
    height), including portrait orientation handling.
 4. ``FFmpeg`` extracts a single frame at the timestamp given by

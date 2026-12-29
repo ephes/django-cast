@@ -252,6 +252,7 @@ class TestAudioAdd:
 
         assert response.status_code == 200
         assert response.context["form"].non_field_errors() == ["Another audio or video upload is already in progress."]
+        assert "Another audio or video upload is already in progress." in response.content.decode()
         assert not Audio.objects.filter(title="Locked audio").exists()
 
     @pytest.mark.parametrize(
@@ -393,6 +394,7 @@ class TestAudioEdit:
 
         assert response.status_code == 200
         assert response.context["form"].non_field_errors() == ["Another audio or video upload is already in progress."]
+        assert "Another audio or video upload is already in progress." in response.content.decode()
         audio_urls.audio.refresh_from_db()
         assert audio_urls.audio.m4a.name == old_name
 
@@ -676,6 +678,7 @@ class TestAudioChooserUpload:
         assert response.context["uploadform"].non_field_errors() == [
             "Another audio or video upload is already in progress."
         ]
+        assert "Another audio or video upload is already in progress." in response.json()["html"]
         assert not Audio.objects.filter(title="Locked chooser audio").exists()
 
     def test_post_upload_audio(self, admin_client, m4a_audio, settings):

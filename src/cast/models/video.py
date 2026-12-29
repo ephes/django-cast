@@ -2,6 +2,7 @@ import json
 import logging
 import math
 import os
+import re
 import subprocess
 import tempfile
 from fractions import Fraction
@@ -26,6 +27,10 @@ logger = logging.getLogger(__name__)
 
 MAX_POSTER_SIDE = 8192
 MAX_POSTER_PIXELS = 16_777_216
+GENERATED_POSTER_PREFIX = "poster_"
+# mkstemp adds eight characters, the storage a suffix if the name is taken. Uploads through the forms and the
+# API get a hyphen; older ones and those through the Django admin can look the same in rare cases.
+GENERATED_POSTER_NAME = re.compile(GENERATED_POSTER_PREFIX + r"[a-z0-9_]{8}(_[A-Za-z0-9]+)?\.jpg")
 
 
 class VideoQuerySet(SearchableQuerySetMixin, models.QuerySet):
@@ -140,7 +145,7 @@ class Video(CollectionMember, index.Indexed, TimeStampedModel):
 
     def _create_poster(self) -> None:
         """Moved into own method to make it mockable in tests."""
-        fp, tmp_path = tempfile.mkstemp(prefix="poster_", suffix=".jpg")
+        fp, tmp_path = tempfile.mkstemp(prefix=GENERATED_POSTER_PREFIX, suffix=".jpg")
         try:
             os.close(fp)
             logger.info("video=%s poster phase=probe", self.pk)

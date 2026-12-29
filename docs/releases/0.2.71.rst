@@ -294,6 +294,16 @@ Fixes
   the picture for social media and the player. The page answered with an error 500, and so did
   one with a broken avatar of a contributor. The failure is logged and tried again after ten
   minutes.
+- Deleting an audio that a post still contains leaves a gap in the text. The page of the post
+  answered with an error 500, with the Podlove player also the list of the blog.
+- Uploading a new file for a video creates a new poster. The still of the old video stayed.
+  A poster that an editor uploaded stays.
+- The forms for audio, video and transcripts, and the upload in the choosers, say why an upload
+  was refused: a file that cannot be read, another upload in progress or a change by somebody
+  else. They only said that there were errors.
+- The page with the feeds of a podcast lists only the formats that have an episode, the most
+  complete feed first. It linked empty feeds.
+- A newsletter that stops before all mails are out is logged as an error.
 
 - Posts and episodes that are published on schedule show the scheduled date and time in
   the feeds, the lists and on their page. They showed the date on which the draft was

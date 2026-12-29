@@ -351,6 +351,8 @@ def send_issue(issue_id: int) -> None:
             return
         _deliver(issue, mailing)
     except (NewsletterError, SendingAborted) as error:
+        # Nobody waits for the task, so the log has to tell. These texts name no address.
+        logger.error("Newsletter issue %s was not sent: %s", issue_id, error)
         _finish(issue, error=str(error))
         return
     except Exception as error:

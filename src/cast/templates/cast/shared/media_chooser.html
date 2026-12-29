@@ -37,6 +37,7 @@
       <section id="tab-upload" class="w-tabs__panel" role="tabpanel" aria-labelledby="tab-label-upload" data-w-tabs-target="panel">
         <form class="media-upload" action="{% block upload_url %}{% endblock %}" method="POST" enctype="multipart/form-data" novalidate>
           {% csrf_token %}
+          {% include "wagtailadmin/shared/non_field_errors.html" with form=uploadform %}
           <ul class="fields">
             {% for field in uploadform %}
               {% if field.is_hidden %}

@@ -12,6 +12,7 @@ import logging
 import math
 import subprocess
 from datetime import time
+from pathlib import Path
 from typing import IO, Any, NoReturn, cast
 
 from django import forms
@@ -48,6 +49,7 @@ from .models import (
     get_template_base_dir_choices,
 )
 from .models.contributors import ContributorVoiceReference
+from .models.video import GENERATED_POSTER_NAME
 from .transcripts import known_speakers, parsing
 from .transcripts.corrections import STATE_APPROVED, STATE_REJECTED
 from .transcripts.dote import dote_timestamp_to_ms
@@ -88,6 +90,11 @@ class VideoUploadValidationMixin:
 
     def save(self, commit: bool = True) -> Video:
         video = super().save(commit=False)  # type: ignore[misc]
+        changed = self.changed_data  # type: ignore[attr-defined]
+        generated = GENERATED_POSTER_NAME.fullmatch(Path(video.poster.name or "").name)
+        if "original" in changed and "poster" not in changed and generated:
+            # The new video gets a still of its own. Only the name goes: the save retires the old file.
+            video.poster.name = None
         if commit:
             save_video_with_derivations(video)
             self._save_m2m()  # type: ignore[attr-defined]

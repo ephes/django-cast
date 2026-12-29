@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import pytest
 from django.core.cache import cache
+from django.core.files.base import ContentFile
 from django.urls import reverse
 
 from cast.file_replacement import FileFieldReplacementGuard
@@ -205,6 +206,7 @@ class TestVideoAdd:
 
         assert response.status_code == 200
         assert response.context["form"].non_field_errors() == ["Another audio or video upload is already in progress."]
+        assert "Another audio or video upload is already in progress." in response.content.decode()
         assert not Video.objects.filter(title="Locked video").exists()
 
     def test_post_add_video(self, admin_client, minimal_mp4):
@@ -304,6 +306,7 @@ class TestVideoEdit:
 
         assert response.status_code == 200
         assert response.context["form"].non_field_errors() == ["Another audio or video upload is already in progress."]
+        assert "Another audio or video upload is already in progress." in response.content.decode()
         video_urls.video.refresh_from_db()
         assert video_urls.video.original.name == old_name
 
@@ -314,6 +317,30 @@ class TestVideoEdit:
 
         assert response.status_code == 200
         assert response.context["form"].non_field_errors() == ["Video probing failed."]
+
+    @pytest.mark.parametrize("old_poster", ["poster_ab12_xyz.jpg", "chosen.jpg", "poster_summer-0123456789ab.jpg"])
+    def test_new_video_file_gets_a_new_still(
+        self, admin_client, video_urls, minimal_mp4, mocker, django_capture_on_commit_callbacks, old_poster
+    ):
+        def create(video):
+            video.poster.save("poster_new.jpg", ContentFile(b"new"), save=False)
+
+        mocker.patch.object(Video, "_create_poster", create)
+        video = video_urls.video
+        video.poster.save(old_poster, ContentFile(b"old"))
+        old_name = video.poster.name
+
+        with django_capture_on_commit_callbacks(execute=True):
+            response = admin_client.post(video_urls.edit, {"title": "new", "original": minimal_mp4})
+
+        assert response.status_code == 302
+        video.refresh_from_db()
+        chosen = old_poster != "poster_ab12_xyz.jpg"
+        assert (video.poster.name == old_name) == chosen
+        assert video.poster.storage.exists(old_name) == chosen
+        with video.poster.open() as file:
+            assert file.read() == (b"old" if chosen else b"new")
+        video.poster.delete(save=False)
 
     def test_post_edit_video_original(self, admin_client, video_urls, minimal_mp4, django_capture_on_commit_callbacks):
         old_name = video_urls.video.original.name
