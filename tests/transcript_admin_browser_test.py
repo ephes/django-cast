@@ -109,8 +109,20 @@ def test_transcript_admin_journey(client, pg_editor_actors, request, settings, l
             expect(page.locator(".cast-known-speaker-segments tbody tr")).to_have_count(50)
             page.get_by_role("button", name="Save segment decisions", exact=True).click()
             expect(page.locator(".cast-known-speaker-segments tbody tr")).to_have_count(50)
+            # Paging asks before it drops a decision; staying keeps it, leaving drops it.
+            decision = page.get_by_role("combobox", name="Resolution 00:00", exact=True)
+            decision.select_option(label="Host")
+            questions = []
+            page.once("dialog", lambda dialog: (questions.append(dialog.type), dialog.dismiss()))
+            page.get_by_role("link", name="Next", exact=True).click(no_wait_after=True)
+            expect(decision).to_have_value("speaker:Host")
+            page.wait_for_timeout(300)
+            assert questions == ["beforeunload"]
+            expect(page.locator("select[name=known_speaker_segment_0]")).to_be_visible()
+            page.once("dialog", lambda dialog: (questions.append(dialog.type), dialog.accept()))
             page.get_by_role("link", name="Next", exact=True).click()
             expect(page.locator("select[name=known_speaker_segment_50]")).to_be_visible()
+            assert questions == ["beforeunload"] * 2
             page.locator("#id_speaker_0").select_option(label="Host (Host)")
             page.get_by_role("button", name="Save speaker mappings", exact=True).click()
             page.get_by_role("link", name="Preview", exact=True).click()

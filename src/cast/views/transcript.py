@@ -794,7 +794,6 @@ transcript_admin_config = MediaAdminConfig(
     added_message=_("Transcript: {0} added."),
     add_error_message=_("Transcript: {0} could not be saved due to errors."),
     deleted_message=_("Transcript '{0}' deleted."),
-    chooser_upload_error_message=_("The transcript could not be saved due to errors."),
     message_arg=_transcript_message_arg,
     ingest_policy=lambda: TRANSCRIPT_POLICY,
     upload_in_progress_message=_("Another upload is already in progress."),

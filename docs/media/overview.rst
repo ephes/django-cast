@@ -17,6 +17,7 @@ Media handling features:
 
 The Wagtail audio and video lists and their choosers show the newest files first.
 When files share a creation time, the file with the higher ID appears first.
+A click on **Title** sorts the lists by title, a second click by date again.
 Search results use the search backend's relevance order.
 
 Media Types
@@ -231,6 +232,9 @@ Audio Features
 
 Chapter Marks
 ~~~~~~~~~~~~~
+
+Editors write one chapter per line, ``HH:MM:SS Title``, into the audio form. Blank
+lines are ignored. Write the hours as well: ``05:30`` means five hours and 30 minutes.
 
 Chapter synchronization treats start times as identity and updates the title,
 link, and image, including clearing optional URLs. Empty and null URLs are
@@ -535,6 +539,9 @@ new input immediately invalidates previous results, including during the search
 debounce. Closing or replacing a modal, or advancing to another chooser step,
 retires its event handlers, timers and pending requests. Late responses cannot
 publish results or upload errors into another chooser.
+
+The pagination links are Wagtail's own. The scripts read the page from the ``p``
+parameter of the address.
 
 Upload fields are resolved within their form, including prefixed field names.
 Each upload form admits one pending submission and disables its submit controls.

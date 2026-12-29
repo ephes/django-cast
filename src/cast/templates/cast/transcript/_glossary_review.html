@@ -49,7 +49,7 @@
   {% if glossary_review.current and not glossary_review.needs_episode %}
     {% if transcript_audio_sources and glossary_review.groups or transcript_audio_sources and glossary_review.replacements or transcript_audio_sources and glossary_review.rejected %}
       <div class="cast-speaker-audio">
-        <audio controls preload="metadata" data-cast-glossary-audio>
+        <audio controls preload="metadata" aria-label="{% trans 'Audio' %}: {% trans 'Spelling corrections' %}" data-cast-glossary-audio>
           {% for source in transcript_audio_sources %}
             <source src="{{ source.url }}" type="{{ source.mimeType }}" />
           {% endfor %}

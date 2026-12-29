@@ -11,7 +11,7 @@
             </select>
             <button class="button button-secondary" type="submit">{% trans "Filter" %}</button>
           </form>
-          <form action="{{ request.get_full_path }}#segment-review" method="POST" novalidate>
+          <form action="{{ request.get_full_path }}#segment-review" method="POST" novalidate{% if known_speaker_review_form.errors %} data-cast-unsaved{% endif %}>
             {% csrf_token %}
 <input type="hidden" name="artifact_revision" value="{{ artifact_revision }}">
             {% for hidden_field in known_speaker_review_form.hidden_fields %}

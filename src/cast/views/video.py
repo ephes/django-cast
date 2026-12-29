@@ -70,7 +70,6 @@ video_admin_config = MediaAdminConfig(
     updated_message=_("Video file '{0}' updated"),
     update_error_message=_("The media could not be saved due to errors."),
     deleted_message=_("Video '{0}' deleted."),
-    chooser_upload_error_message=_("The video could not be saved due to errors."),
     file_missing_message=_("The file could not be found. Please change the source or delete the video file"),
     message_arg=_video_message_arg,
     ingest_policy=lambda: admin_policy(("original", "poster")),

@@ -2,6 +2,7 @@
 
 import os
 import re
+from datetime import timedelta
 
 import pytest
 from django.urls import reverse
@@ -26,6 +27,10 @@ def test_media_chooser_streamfield_journey(
     media.title = "Synthetic chooser medium"
     media.save(update_fields=["title"])
     reindex(media)
+    # An older medium for the second page of the window.
+    older = type(media).objects.create(user=media.user, title="Older chooser medium")
+    type(media).objects.filter(pk=older.pk).update(created=media.created - timedelta(days=1))
+    monkeypatch.setattr("cast.views.media.CHOOSER_PAGINATION", 1)
     # Exercise a supported optional chooser so a cleared block can be saved.
     block = Post._meta.get_field("body").stream_block.child_blocks["overview"].child_blocks[media_type]
     monkeypatch.setattr(block.field, "required", False)
@@ -75,6 +80,12 @@ def test_media_chooser_streamfield_journey(
             widgets.first.locator("[data-chooser-action-choose], .action-choose").last.click()
             modal = page.locator(".modal-body")
             expect(modal.locator("form.media-search")).to_be_visible()
+            choices = modal.locator("a.media-choice")
+            expect(choices).to_have_text([media.title])
+            modal.locator(".pagination .next a").click()
+            expect(choices).to_have_text([older.title])
+            modal.locator(".pagination .prev a").click()
+            expect(choices).to_have_text([media.title])
             with page.expect_response(lambda response: "q=Synthetic" in response.url and response.status == 200):
                 modal.locator("#id_q").fill("Synthetic")
             expect(page.locator("body > #id_q")).to_have_value("editor sentinel")
@@ -99,7 +110,7 @@ def test_media_chooser_streamfield_journey(
             expect(page.locator(".tippy-box [data-chooser-action-clear]")).to_be_hidden()
             expect(widgets.first).to_have_class(re.compile(r"\bblank\b"))
             expect(widgets.first.locator(".title")).to_have_text("")
-            expect(widgets.first.locator("[data-chooser-edit-link]")).not_to_have_attribute("href")
+            expect(widgets.first.locator("[data-chooser-edit-link]")).not_to_have_attribute("href", re.compile(".*"))
             assert page.evaluate("window.mediaChanges") == [str(media.pk), ""]
             child = widgets.first.locator("xpath=ancestor::*[@data-streamfield-child][1]")
             child.locator('[data-streamfield-action="DUPLICATE"]').evaluate("el => el.click()")

@@ -4,7 +4,7 @@
           <p>{% trans "Choose who is speaking. Listen to a sample before saving a name." %}</p>
           {% if transcript_audio_sources %}
             <div class="cast-speaker-audio">
-              <audio controls preload="metadata" data-cast-speaker-audio>
+              <audio controls preload="metadata" aria-label="{% trans 'Audio' %}: {% trans 'Speakers' %}" data-cast-speaker-audio>
                 {% for source in transcript_audio_sources %}
                   <source src="{{ source.url }}" type="{{ source.mimeType }}" />
                 {% endfor %}
@@ -14,7 +14,7 @@
           {% if not contributor_assignments %}
             <p>{% trans "Add contributors to the episode, or enter a name for this transcript only." %}</p>
           {% endif %}
-          <form action="{% url 'cast-transcript:edit' transcript.id %}" method="POST" novalidate>
+          <form action="{% url 'cast-transcript:edit' transcript.id %}" method="POST" novalidate{% if speaker_mapping_form.errors %} data-cast-unsaved{% endif %}>
             {% csrf_token %}
 
             {% for hidden_field in speaker_mapping_form.hidden_fields %}

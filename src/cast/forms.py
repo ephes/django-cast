@@ -210,13 +210,13 @@ class ChapterMarksField(forms.CharField):
     def to_python(self, value: str | None) -> list[ChapterMark]:  # type: ignore[override]
         if value is None:
             return []
-        if len(value) > 262_144 or sum(bool(line) for line in value.split("\n")) > 1000:
+        if len(value) > 262_144 or sum(bool(line.strip()) for line in value.split("\n")) > 1000:
             raise ValidationError(_("Chapter input exceeds 1000 chapters or 262144 characters"), code="invalid")
         chaptermarks: list[ChapterMark] = []
         starts: set[time] = set()
         for line in value.split("\n"):
-            if len(line) == 0:
-                # skip empty lines
+            if not line.strip():
+                # skip empty lines; browsers end lines with CRLF, so a "\r" is left of them
                 continue
             mark = parse_chaptermark_line(line)
             if mark.start in starts:
@@ -235,7 +235,12 @@ class AudioForm(BaseCollectionMemberForm):
     files via ffprobe.
     """
 
-    chaptermarks = ChapterMarksField(label=_("Chaptermarks"), widget=forms.Textarea, required=False)
+    chaptermarks = ChapterMarksField(
+        label=_("Chaptermarks"),
+        widget=forms.Textarea,
+        required=False,
+        help_text=_("One chapter per line, with hours, minutes and seconds: 00:05:30 Title"),
+    )
     permission_policy = audio_permission_policy
 
     class Meta:
@@ -697,10 +702,13 @@ class KnownSpeakerSegmentReviewForm(forms.Form):
             segment = segments[position]
             field_name = f"known_speaker_segment_{position}"
             self.segment_field_names[field_name] = position
+            time_label = parsing.format_sample_timestamp(parsing.parse_timestamp_seconds(segment.get("start")))
             field = forms.ChoiceField(
                 label=_("Resolution"),
                 choices=choices,
                 required=False,
+                # The table shows no label; the time tells the 50 fields of a page apart.
+                widget=forms.Select(attrs={"aria-label": f"{_('Resolution')} {time_label}".strip()}),
             )
             field.initial = self._initial_value(segment)
             self.fields[field_name] = field

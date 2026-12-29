@@ -29,7 +29,7 @@
   <h2>{% trans "Transcript preview" %}</h2>
   <p>{% blocktrans count counter=unnamed %}{{ counter }} passage without a name{% plural %}{{ counter }} passages without a name{% endblocktrans %}</p>
   <p class="passage-help">{% trans "Click a passage to correct its text. Enter saves, Escape cancels. Click a time to listen." %}</p>
-  <div class="passage-player"><audio controls preload="metadata" id="passage-audio">{% for source in transcript_audio_sources %}<source src="{{ source.url }}" type="{{ source.mimeType }}">{% endfor %}</audio></div>
+  <div class="passage-player"><audio controls preload="metadata" id="passage-audio" aria-label="{% trans 'Audio' %}">{% for source in transcript_audio_sources %}<source src="{{ source.url }}" type="{{ source.mimeType }}">{% endfor %}</audio></div>
   {% for passage in passage_page %}
     <section class="transcript-passage">
       {% ifchanged passage.speaker %}<h3>{{ passage.speaker|default:_("No name") }}</h3>{% endifchanged %}

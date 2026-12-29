@@ -7,6 +7,7 @@
 {% block extra_js %}
   {{ block.super }}
   {{ form.media.js }}
+  <script src="{% versioned_static 'cast/js/wagtail/unsaved-forms.js' %}"></script>
 
   {% url 'wagtailadmin_tag_autocomplete' as autocomplete_url %}
   <script>

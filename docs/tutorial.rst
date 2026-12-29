@@ -178,7 +178,7 @@ Creating Your First Episode
 
    - Go to Settings → Audio in admin
    - Find your audio file
-   - Add chapter marks with timestamps
+   - Add one chapter mark per line, for example ``00:05:30 Interview``
 
 7. **Publish Episode**
 

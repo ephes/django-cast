@@ -1631,6 +1631,8 @@ passages that applying leaves without a name, after confident suggestions, the
 guest rule and editor decisions. Resolve them before publishing: a theme that
 groups consecutive passages under one speaker heading, such as Django Chat's,
 shows an unnamed passage under the previous speaker's name. ``All passages`` includes confident suggestions too. Choices are ``As suggested``, ``No name`` and speaker names.
+Every form on the transcript page saves only itself. The browser asks before
+paging, filtering, or saving another form drops choices that are not saved yet.
 Saving preserves the current filter/page and changes only submitted decisions
 on that page. Other pages and omitted fields retain their decisions. The
 artifact revision check still refuses concurrent replacement. This avoids

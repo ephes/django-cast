@@ -549,9 +549,7 @@ class TestVideoChooserUpload:
         assert r.status_code == 200
 
         # make sure error is reported
-        messages = list(r.context["messages"])
-        assert len(messages) == 1
-        assert str(messages[0]).rstrip() == "The video could not be saved due to errors."
+        assert r.context["uploadform"].errors["original"][0] in r.json()["html"]
 
     def test_post_upload_video(self, admin_client, minimal_mp4):
         upload_url = reverse("castvideo:chooser_upload")

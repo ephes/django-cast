@@ -106,7 +106,6 @@ audio_admin_config = MediaAdminConfig(
     update_error_message=_("The media could not be saved due to errors."),
     after_update=_warn_about_withdrawn_voice_samples,
     deleted_message=_("Audio '{0}' deleted."),
-    chooser_upload_error_message=_("The audio could not be saved due to errors."),
     file_missing_message=_("The file could not be found. Please change the source or delete the audio file"),
     message_arg=_audio_message_arg,
     ingest_policy=lambda: admin_policy(AUDIO_FILE_FIELDS),

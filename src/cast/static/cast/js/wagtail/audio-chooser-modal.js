@@ -80,7 +80,9 @@ AUDIO_CHOOSER_MODAL_ONLOAD_HANDLERS = {
             });
             $('.pagination a', context).on('click.castMediaChooser', function(e) {
                 e.preventDefault();
-                setPage(this.getAttribute('data-page'));
+                // Wagtail names the page only in the address; "Previous" on the first page has none.
+                var page = new URLSearchParams(this.search).get('p');
+                if (page) setPage(page);
             });
         }
 

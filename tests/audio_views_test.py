@@ -1,5 +1,6 @@
 import subprocess
 from datetime import timedelta
+from html import unescape
 from pathlib import Path
 from unittest.mock import patch
 
@@ -657,7 +658,7 @@ class TestAudioChooserUpload:
         r = admin_client.post(upload_url, post_data)
 
         assert r.status_code == 200
-        assert r.context["message"] == "The audio could not be saved due to errors."
+        assert r.context["uploadform"].errors["m4a"][0] in unescape(r.json()["html"])
         assert r.json()["error_required"] == "This field is required."  # the window asks for the title again
 
     def test_post_upload_audio_refuses_concurrent_upload(self, admin_client, admin_user, m4a_audio):

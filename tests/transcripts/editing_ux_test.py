@@ -1,8 +1,11 @@
 """Regressions for the Wagtail transcript editing journey."""
 
+import re
 from types import SimpleNamespace
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.template.loader import render_to_string
 from django.urls import reverse
 
 from cast.devdata import create_transcript
@@ -301,6 +304,77 @@ def test_segment_review_filter_shows_passages_without_a_speaker(admin_client, ep
     assert response.context["review_filter"] == "unnamed"
     assert list(response.context["known_speaker_review_form"].segment_field_names.values()) == [1, 2, 4]
     assert 'value="unnamed" selected' in response.content.decode()
+
+
+def test_transcript_pages_name_every_field_and_player(admin_client, episode):
+    from tests.transcripts.known_speaker_apply_helpers import make_transcript
+
+    transcript = make_transcript(
+        episode.podcast_audio,
+        podlove={"transcripts": [{"start_ms": 0, "text": "Passage", "speaker": "Speaker 1"}]},
+        speakers={
+            "segments": [
+                {"start": 65, "speaker": None, "speaker_uncertain": True},
+                {"start": None, "speaker": None, "speaker_uncertain": True},
+            ]
+        },
+    )
+    url = reverse("cast-transcript:edit", args=(transcript.pk,))
+    content = admin_client.get(url).content.decode()
+    selects = re.findall(r'<select name="known_speaker_segment_[^>]*>', content)
+    assert ['aria-label="Resolution 01:05"' in selects[0], 'aria-label="Resolution"' in selects[1]] == [True, True]
+    preview = admin_client.get(reverse("cast-transcript:preview", args=(transcript.pk,))).content.decode()
+    glossary = render_to_string(
+        "cast/transcript/_glossary_review.html",
+        {
+            "transcript": transcript,
+            "transcript_audio_sources": [{"url": "/audio.m4a", "mimeType": "audio/mp4"}],
+            "glossary_review": {"current": True, "rejected": [{}]},
+        },
+    )
+    players = re.findall(r"<audio [^>]*>", content + glossary + preview)
+    assert [re.search(r'aria-label="([^"]*)"', player).group(1) for player in players] == [
+        "Audio: Speakers",
+        "Audio: Spelling corrections",
+        "Audio",
+    ]
+
+
+def test_transcript_page_warns_about_unsaved_forms(admin_client, episode):
+    # javascript/src/tests/unsaved-forms.test.ts covers the script.
+    transcript = create_transcript(audio=episode.podcast_audio, podlove={"transcripts": [{"speaker": "Speaker 1"}]})
+    content = admin_client.get(reverse("cast-transcript:edit", args=(transcript.pk,))).content.decode()
+    assert "cast/js/wagtail/unsaved-forms.js" in content
+
+
+def test_transcript_page_marks_refused_forms_as_unsaved(admin_client, episode):
+    from cast.transcripts.services import artifact_revision
+    from tests.transcripts.known_speaker_apply_helpers import make_transcript
+
+    transcript = make_transcript(
+        episode.podcast_audio,
+        podlove={"transcripts": [{"start_ms": 0, "text": "Passage", "speaker": "Speaker 1"}]},
+        speakers={"segments": [{"start": 0, "speaker": None, "speaker_uncertain": True}]},
+    )
+    url = reverse("cast-transcript:edit", args=(transcript.pk,))
+
+    def marked(response):
+        """The forms that the page marks as unsaved, by the name of one of their fields."""
+        forms = re.findall(r"<form ([^>]*)>(.*?)</form>", response.content.decode(), re.DOTALL)
+        names = ("speaker_0", "known_speaker_segment_0", "podlove")
+        return [
+            name for tag, body in forms for name in names if "data-cast-unsaved" in tag and f'name="{name}"' in body
+        ]
+
+    page = admin_client.get(url)
+    assert marked(page) == []
+    mapping = {name: page.context["speaker_mapping_form"][name].value() or "" for name in ("action", "speaker_0")}
+    assert marked(admin_client.post(url, {**mapping, "speaker_display_name_0": "Speaker 1"})) == ["speaker_0"]
+    review = {"action": "review-known-speakers", "artifact_revision": artifact_revision(transcript)}
+    assert marked(admin_client.post(url, {**review, "known_speaker_segment_0": "speaker:Gone"})) == [
+        "known_speaker_segment_0"
+    ]
+    assert marked(admin_client.post(url, {"podlove": SimpleUploadedFile("bad.json", b"{")})) == ["podlove"]
 
 
 @pytest.mark.parametrize("state", [None, "queued", "running", "failed", "succeeded", "interrupted"])

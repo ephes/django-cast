@@ -12,12 +12,16 @@ type Request = {
   error: (response: { status: number }, status: string, error: string) => void;
   abort: ReturnType<typeof vi.fn>;
 };
+// The links of wagtailadmin/shared/pagination_nav.html: the page is only in the address, and
+// "Previous" on the first page has no address. tests/audio_video_views_test.py checks the template.
+const pagination = `<nav class="pagination"><ul><li class="prev"><a>Previous</a></li>
+  <li class="next"><a href="?q=old&p=2">Next</a></li></ul></nav>`;
 function markup(name: string, extra = "") {
   return `<div class="modal"><div class="modal-body" data-owner="${name}">
     <form class="media-search" action="/search/${name}"><input id="id_q" value="${name}">
       <select id="collection_chooser_collection_id"><option>${name}</option><option>B</option></select></form>
     <div id="search-results"><a class="media-choice" href="/chosen/${name}">choose</a>
-      <div class="pagination"><a href="?p=2" data-page="2">next</a></div></div>
+      ${pagination}</div>
     <a class="suggested-tag" href="#">tag-${name}</a>
     <section id="upload-${name}"><form class="media-upload" action="/upload/${name}">
       <li><div class="field-content"><input id="id_media-chooser-upload-title" name="media-chooser-upload-title" value="Title"></div></li>
@@ -52,7 +56,7 @@ describe.each(["audio", "video"])("%s chooser modal", (type) => {
     const b = mount(type, "b");
     b.body.find(".media-search").trigger("submit");
     expect(requests[0].data).toEqual({ q: "b", collection_id: "b" });
-    requests[0].success('<a class="media-choice" href="/chosen/result">result</a><div class="pagination"><a data-page="3" href="?p=3">next</a></div>');
+    requests[0].success('<a class="media-choice" href="/chosen/result">result</a><nav class="pagination"><a href="?q=b&p=3">next</a></nav>');
     expect(a.body.find("#search-results").text()).toContain("choose");
     b.body.find(".pagination a").trigger("click");
     expect(requests[1].data).toEqual({ p: "3", q: "b", collection_id: "b" });
@@ -67,6 +71,14 @@ describe.each(["audio", "video"])("%s chooser modal", (type) => {
     requests[4].success("chosen");
     expect(b.modal.loadResponseText).toHaveBeenCalledExactlyOnceWith("chosen");
     expect(a.modal.loadUrl).not.toHaveBeenCalled();
+  });
+  it("pages with the links of Wagtail and ignores the one without an address", () => {
+    const { body } = mount(type, "a");
+    body.find(".pagination .prev a").trigger("click");
+    expect(requests).toHaveLength(0);
+    body.find(".pagination .next a").trigger("click");
+    expect(requests).toHaveLength(1);
+    expect(requests[0].data).toEqual({ p: "2", q: "a", collection_id: "a" });
   });
   it("aborts superseded results and ignores late responses", () => {
     const { body } = mount(type, "a");
@@ -88,7 +100,7 @@ describe.each(["audio", "video"])("%s chooser modal", (type) => {
     vi.advanceTimersByTime(250);
     expect(requests).toHaveLength(2);
     body.find("#id_q").trigger("input");
-    body.find(".pagination a").trigger("click");
+    body.find(".pagination .next a").trigger("click");
     vi.advanceTimersByTime(250);
     expect(requests).toHaveLength(3);
     body.find("#id_q").trigger("input");

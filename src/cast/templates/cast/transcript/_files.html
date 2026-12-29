@@ -1,5 +1,5 @@
 {% load i18n l10n %}
-<details id="files"{% if form.errors %} open{% endif %}><summary>{% trans "Files" %}</summary>        <form action="{% url 'cast-transcript:edit' transcript.id %}" method="POST" enctype="multipart/form-data" novalidate>
+<details id="files"{% if form.errors %} open{% endif %}><summary>{% trans "Files" %}</summary>        <form action="{% url 'cast-transcript:edit' transcript.id %}" method="POST" enctype="multipart/form-data" novalidate{% if form.errors %} data-cast-unsaved{% endif %}>
           {% csrf_token %}
           {% include "wagtailadmin/shared/non_field_errors.html" %}
           <ul class="fields">

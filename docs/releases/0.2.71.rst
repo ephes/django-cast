@@ -313,6 +313,17 @@ Fixes
 - The forms for audio, video and transcripts, and the upload in the choosers, say why an upload
   was refused: a file that cannot be read, another upload in progress or a change by somebody
   else. They only said that there were errors.
+- The windows to choose an audio or a video show the next page again. *Next* and the page
+  numbers always loaded page 1, so only the search found anything but the newest ten files.
+  The column heads no longer lead out of the editor, and a refused upload no longer leaves its
+  message for the next admin page.
+- The lists of audio and video sort by title when an editor clicks the column head, and the
+  search in the lists of audio, video and transcripts counts the matches of all pages.
+- The transcript page asks before paging, filtering or saving another of its forms drops
+  choices that are not saved yet. They were lost without a word. The choices of the passages
+  and the audio players have names for screen readers.
+- Blank lines between chapter marks no longer make the audio form refuse everything. The
+  field says how to write a chapter: ``00:05:30 Title``.
 - The page with the feeds of a podcast lists only the formats that have an episode, the most
   complete feed first. It linked empty feeds.
 - A newsletter that stops before all mails are out is logged as an error.

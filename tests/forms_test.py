@@ -121,6 +121,21 @@ class TestAudioForm:
         assert field.to_python(None) is None
         assert field.to_python(time(1, 2, 3)) == time(1, 2, 3)
 
+    @pytest.mark.parametrize("blank", ["", " ", "\t"])
+    def test_chaptermarks_skips_blank_lines_of_browsers(self, blank):
+        form = AudioForm({"chaptermarks": f"00:00:00 First\r\n{blank}\r\n00:05:30 Second\r\n"})
+        assert form.is_valid(), form.errors
+        assert [mark.title for mark in form.cleaned_data["chaptermarks"]] == ["First", "Second"]
+
+    def test_chaptermarks_do_not_count_blank_lines(self):
+        lines = [f"00:{number // 60:02d}:{number % 60:02d} Chapter" for number in range(1000)]
+        form = AudioForm({"chaptermarks": "\r\n\r\n".join(lines)})
+        assert form.is_valid(), form.errors
+        assert len(form.cleaned_data["chaptermarks"]) == 1000
+
+    def test_chaptermarks_help_names_the_format(self):
+        assert "hours, minutes and seconds: 00:05:30" in str(AudioForm().fields["chaptermarks"].help_text)
+
     def test_chaptermarks_invalid_line(self):
         broken_line = "00:12:24.409Dokumentation"
         chaptermarks = "\n".join(

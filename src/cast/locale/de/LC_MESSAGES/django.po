@@ -358,6 +358,11 @@ msgid "Chaptermarks"
 msgstr "Kapitelmarken"
 
 #: forms.py
+msgid "One chapter per line, with hours, minutes and seconds: 00:05:30 Title"
+msgstr ""
+"Ein Kapitel je Zeile, mit Stunden, Minuten und Sekunden: 00:05:30 Titel"
+
+#: forms.py
 msgid "Upload at least one transcript file."
 msgstr "Lade mindestens eine Transkriptdatei hoch."
 
@@ -2925,7 +2930,10 @@ msgstr "Video"
 #: post_body_blocks.py templates/cast/audio/index.html
 #: templates/cast/bootstrap4/styleguide/sections.html
 #: templates/cast/plain/styleguide/sections.html
-#: templates/cast/styleguide/layout.html templates/cast/transcript/list.html
+#: templates/cast/styleguide/layout.html
+#: templates/cast/transcript/_glossary_review.html
+#: templates/cast/transcript/_speakers.html templates/cast/transcript/list.html
+#: templates/cast/transcript/preview.html
 #: templates/cast/vue/styleguide/sections.html wagtail_hooks.py
 msgid "Audio"
 msgstr "Audio"
@@ -4599,10 +4607,6 @@ msgid "Audio '{0}' deleted."
 msgstr "Audio „{0}“ gelöscht."
 
 #: views/audio.py
-msgid "The audio could not be saved due to errors."
-msgstr "Das Audio wurde wegen Fehlern nicht gespeichert."
-
-#: views/audio.py
 msgid ""
 "The file could not be found. Please change the source or delete the audio "
 "file"
@@ -4834,10 +4838,6 @@ msgid "Transcript '{0}' deleted."
 msgstr "Transkript „{0}“ gelöscht."
 
 #: views/transcript.py
-msgid "The transcript could not be saved due to errors."
-msgstr "Das Transkript wurde wegen Fehlern nicht gespeichert."
-
-#: views/transcript.py
 msgid "Another upload is already in progress."
 msgstr "Es wird gerade schon etwas hochgeladen."
 
@@ -4954,10 +4954,6 @@ msgstr "Videodatei „{0}“ gespeichert"
 #, python-brace-format
 msgid "Video '{0}' deleted."
 msgstr "Video „{0}“ gelöscht."
-
-#: views/video.py
-msgid "The video could not be saved due to errors."
-msgstr "Das Video wurde wegen Fehlern nicht gespeichert."
 
 #: views/video.py
 msgid ""

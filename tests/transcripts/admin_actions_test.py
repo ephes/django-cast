@@ -149,7 +149,7 @@ class TestTranscriptChooserUpload:
         r = admin_client.post(upload_url, post_data)
 
         assert r.status_code == 200
-        assert r.context["message"] == "The transcript could not be saved due to errors."
+        assert r.context["uploadform"].errors["audio"][0] in r.json()["html"]
 
     def test_post_upload_transcript(self, admin_client, podlove_transcript, settings, audio):
         settings.DEFAULT_FILE_STORAGE = "django.core.files.storage.FileSystemStorage"
