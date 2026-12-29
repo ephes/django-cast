@@ -130,7 +130,9 @@ podcast page. Turn it on in the ``ready()`` method of one of your apps::
 - **Podcast cover**: a window to upload the iTunes artwork, or to take one that is
   already there. It explains why Apple Podcasts would reject an image: covers have to be
   square, JPEG or PNG, and at least 1400 × 1400 pixels. Feeds scale larger ones down to
-  3000 × 3000. EXIF GPS coordinates are removed from new uploads. Uploading needs the permission ``cast.add_itunesartwork``.
+  3000 × 3000. EXIF GPS coordinates are removed from new uploads. Uploading
+  needs the permission ``cast.add_itunesartwork``, which Wagtail's group form lists among the
+  object permissions.
 - **Categories**: a main and a second category with their subcategories from
   `Apple's list <https://podcasters.apple.com/support/1691-apple-podcasts-categories>`_,
   in the language of the editor. The field stores the same JSON text as before, so feeds
@@ -145,7 +147,8 @@ Editor Integration
 Audio and video chooser URLs are injected into the Wagtail page editor,
 enabling the audio and video chooser modals when editing StreamField
 content blocks. The windows have one tab to search and one to upload, and open
-with the upload while there is nothing to choose.
+with the upload while there is nothing to choose. Editors need the permission to choose
+audio or video (:ref:`media_permissions`); without it the window says so.
 
 Page Link Caching
 ------------------

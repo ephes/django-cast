@@ -73,6 +73,11 @@ Upgrade actions
   gallery. Posts published in between keep working there; publish them again to
   update the renditions of their gallery images.
 
+- Assign the audio, video and transcript permissions to the groups of editors who are not
+  superusers, under **Settings > Groups** in Wagtail (:ref:`media_permissions`). The upgrade
+  gives nobody access by itself, and permissions per collection that you assigned with
+  code stay. Run ``collectstatic``: the windows to choose audio and video load a new script.
+
 - Update parsers of ``media_sizes`` output. Podcast audio now has its own
   subtotal and leaves the ``misc`` subtotal. Sizes carry the ``MiB`` unit,
   and totals also include exact byte counts. Use ``--summary-only`` to omit
@@ -319,6 +324,14 @@ Security and hardening
 
 Fixes
 ~~~~~
+
+- Editors who are not superusers can use audio, video and transcripts: Wagtail's group form
+  offers these permissions per collection, as it does for images and documents. Only
+  code could assign them before, so **Choose an audio item** did nothing for these editors.
+  The group form also offers the permission to upload podcast covers
+  (:ref:`media_permissions`).
+- The windows to choose audio and video say when the permission is missing or the
+  server reports an error. Nothing happened before, and the button stayed disabled.
 
 - Images in posts and galleries have their real height in the HTML, so that the text below
   does not move when they are loaded. The height of the slot stood there, also for images

@@ -27,7 +27,7 @@ function createVideoChooser(id) {
         },
         openChooserModal: () => {
             // eslint-disable-next-line no-undef, new-cap
-            ModalWorkflow({
+            const modal = ModalWorkflow({
                 url: window.chooserUrls.videoChooser,
                 // eslint-disable-next-line no-undef
                 onload: VIDEO_CHOOSER_MODAL_ONLOAD_HANDLERS,
@@ -35,6 +35,11 @@ function createVideoChooser(id) {
                     videoChosen: (result) => {
                         setUserState(result);
                     },
+                },
+                // Without this, Wagtail ignores the error and leaves the button disabled.
+                onError: (response) => {
+                    const title = chooserElement.find('.unchosen').text().trim();
+                    modal.loadBody({html: window.castMediaChooserErrorWindow(title, response)});
                 },
             });
         },

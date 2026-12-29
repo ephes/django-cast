@@ -27,7 +27,7 @@ function createAudioChooser(id) {
         },
         openChooserModal: () => {
             // eslint-disable-next-line no-undef, new-cap
-            ModalWorkflow({
+            const modal = ModalWorkflow({
                 url: window.chooserUrls.audioChooser,
                 // eslint-disable-next-line no-undef
                 onload: AUDIO_CHOOSER_MODAL_ONLOAD_HANDLERS,
@@ -35,6 +35,11 @@ function createAudioChooser(id) {
                     audioChosen: (result) => {
                         setUserState(result);
                     },
+                },
+                // Without this, Wagtail ignores the error and leaves the button disabled.
+                onError: (response) => {
+                    const title = chooserElement.find('.unchosen').text().trim();
+                    modal.loadBody({html: window.castMediaChooserErrorWindow(title, response)});
                 },
             });
         },

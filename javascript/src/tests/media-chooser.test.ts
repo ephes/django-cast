@@ -28,13 +28,19 @@ function markup(name: string, extra = "") {
       <input id="id_media-chooser-upload-tags" name="media-chooser-upload-tags"><input id="id_media-chooser-upload-original" name="media-chooser-upload-original" type="file">${extra}<button type="submit">Upload</button>
     </form></section></div></div>`;
 }
+const errorTexts = { forbidden: "No permission", failed: "Failed" };
+function loadErrorScript() {
+  Object.assign(window, { castChooserErrors: errorTexts });
+  new Function("$", readFileSync(resolve("../src/cast/static/cast/js/wagtail/media-chooser-errors.js"), "utf8"))($);
+}
 let requests: Request[];
 function mount(type: string, name: string, extra = "") {
+  loadErrorScript();
   $(document.body).append(markup(name, extra));
   const body = $(`[data-owner="${name}"]`);
   const modal = { body, container: body.parent(), loadUrl: vi.fn(), loadResponseText: vi.fn(), close: vi.fn(), respond: vi.fn() };
   const handlers = new Function("$", "FormData", `${script(type, "-modal")}; return ${type.toUpperCase()}_CHOOSER_MODAL_ONLOAD_HANDLERS;`)($, FormData);
-  handlers.chooser(modal, { error_message: "Failed", error_label: "Error" });
+  handlers.chooser(modal, { error_message: "Report this", error_label: "Error" });
   return { body, modal, handlers };
 }
 beforeEach(() => {
@@ -193,7 +199,8 @@ type Chooser = {
 function widget(type: string) {
   document.body.innerHTML = `<form id="editor"><div id="media-chooser" class="blank">
     <input id="media" type="hidden"><span class="title"></span>
-    <a class="edit-link" hidden>Edit</a><button type="button" class="action-choose">Choose</button>
+    <a class="edit-link" hidden>Edit</a><span class="unchosen"><button type="button" class="action-choose">
+      Choose &lt;a&gt; medium</button></span>
     <button type="button" data-chooser-action-clear>Clear</button></div></form>`;
   const workflow = vi.fn();
   Object.assign(window, { chooserUrls: { audioChooser: "/audio/", videoChooser: "/video/" } });
@@ -202,7 +209,7 @@ function widget(type: string) {
     chooser.openChooserModal();
     workflow.mock.lastCall![0].responses[`${type}Chosen`](state);
   }
-  return { chooser, choose, input: $("#media"), clear: $("[data-chooser-action-clear]") };
+  return { chooser, choose, workflow, input: $("#media"), clear: $("[data-chooser-action-clear]") };
 }
 const chosen: MediaState = { id: 7, title: "Synthetic media", edit_url: "/edit/7/" };
 describe.each(["audio", "video"])("%s chooser widget", (type) => {
@@ -259,6 +266,38 @@ describe.each(["audio", "video"])("%s chooser integration boundaries", (type) =>
     requests[0].error({ status: 503 }, "error", "failed");
     expect(b.body.find(".help-critical").text()).toBe("Failed");
     expect(a.body.find(".help-critical")).toHaveLength(0);
+  });
+  it.each([[403, "No permission"], [500, "Failed"]])("replaces the results of a search that ends with %i", (status, text) => {
+    const a = mount(type, "a");
+    const b = mount(type, "b");
+    b.body.find(".media-search").trigger("submit");
+    requests[0].error({ status }, "error", "failed");
+    expect(b.body.find("#search-results").text()).toBe(text);
+    expect(a.body.find(".help-critical")).toHaveLength(0);
+    // A search that was replaced by another one must not report anything.
+    b.body.find(".media-search").trigger("submit");
+    b.body.find(".media-search").trigger("submit");
+    requests[2].success("found");
+    requests[1].error({ status }, "error", "late");
+    expect(b.body.find("#search-results").text()).toBe("found");
+  });
+  it("explains a forbidden upload and allows another try", () => {
+    const { body } = mount(type, "a");
+    body.find(".media-upload").trigger("submit");
+    requests[0].error({ status: 403 }, "error", "Forbidden");
+    expect(body.find(".media-upload .help-critical").text()).toBe("No permission");
+    expect(body.find(":submit").prop("disabled")).toBe(false);
+  });
+  it.each([[403, "No permission"], [500, "Failed"]])("opens a window with the reason if the server answers %i", (status, text) => {
+    const { chooser, workflow } = widget(type);
+    loadErrorScript();
+    const modal = { loadBody: vi.fn() };
+    workflow.mockReturnValue(modal);
+    chooser.openChooserModal();
+    workflow.mock.lastCall![0].onError({ status }, "error", "");
+    const content = $("<div>").html(modal.loadBody.mock.lastCall![0].html);
+    expect(content.find("h1").text()).toBe("Choose <a> medium");
+    expect(content.find('[role="alert"]').text()).toBe(text);
   });
   it("fences a replaced body immediately, before the mutation observer runs", () => {
     const { body } = mount(type, "a");

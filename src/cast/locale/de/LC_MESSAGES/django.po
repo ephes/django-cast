@@ -531,6 +531,64 @@ msgstr "Theme"
 msgid "Select a theme for this site."
 msgstr ""
 
+#: forms.py
+msgid "Add"
+msgstr "Hinzufügen"
+
+#: forms.py
+msgid "Add/edit audio files you own"
+msgstr "Audiodateien hinzufügen und eigene bearbeiten"
+
+#: forms.py views/media.py views/transcript.py
+msgid "Edit"
+msgstr "Bearbeiten"
+
+#: forms.py
+msgid "Edit any audio file"
+msgstr "Jede Audiodatei bearbeiten"
+
+#: forms.py
+msgid "Choose"
+msgstr "Auswählen"
+
+#: forms.py
+msgid "Select audio files in choosers"
+msgstr "Audiodateien in Auswahlfenstern auswählen"
+
+#: forms.py
+msgid "Add/edit videos you own"
+msgstr "Videos hinzufügen und eigene bearbeiten"
+
+#: forms.py
+msgid "Edit any video"
+msgstr "Jedes Video bearbeiten"
+
+#: forms.py
+msgid "Select videos in choosers"
+msgstr "Videos in Auswahlfenstern auswählen"
+
+#: forms.py
+msgid "Add transcripts"
+msgstr "Transkripte hinzufügen"
+
+#: forms.py
+msgid "Edit any transcript"
+msgstr "Jedes Transkript bearbeiten"
+
+#: forms.py
+msgid "Select transcripts in choosers"
+msgstr "Transkripte in Auswahlfenstern auswählen"
+
+#: forms.py templates/cast/audio/edit.html
+#: templates/cast/transcript/_files.html templates/cast/video/edit.html
+#: views/media.py
+msgid "Delete"
+msgstr "Löschen"
+
+#: forms.py
+msgid "Delete any transcript"
+msgstr "Jedes Transkript löschen"
+
 #: itunes_categories.py
 msgctxt "podcast category"
 msgid "Arts"
@@ -3072,11 +3130,6 @@ msgstr "Bearbeiten"
 msgid "Save"
 msgstr "Speichern"
 
-#: templates/cast/audio/edit.html templates/cast/transcript/_files.html
-#: templates/cast/video/edit.html views/media.py
-msgid "Delete"
-msgstr "Löschen"
-
 #: templates/cast/audio/edit.html
 #: templates/cast/wagtail/episode_transcript_status_panel.html wagtail_hooks.py
 msgid "Generate transcript"
@@ -3102,6 +3155,14 @@ msgstr "Hochgeladen"
 #, python-format
 msgid "%(time_period)s ago"
 msgstr "vor %(time_period)s"
+
+#: templates/cast/audio/permissions_formset.html
+msgid "Audio permissions"
+msgstr "Audio-Berechtigungen"
+
+#: templates/cast/audio/permissions_formset.html
+msgid "Add an audio permission"
+msgstr "Eine Audio-Berechtigung hinzufügen"
 
 #: templates/cast/audio/results.html
 #, python-format
@@ -3969,6 +4030,14 @@ msgstr "Benannte Stimmen"
 msgid "Player"
 msgstr "Player"
 
+#: templates/cast/transcript/permissions_formset.html
+msgid "Transcript permissions"
+msgstr "Transkript-Berechtigungen"
+
+#: templates/cast/transcript/permissions_formset.html
+msgid "Add a transcript permission"
+msgstr "Eine Transkript-Berechtigung hinzufügen"
+
 #: templates/cast/transcript/preview.html
 msgid "Transcript preview"
 msgstr "Transkript-Vorschau"
@@ -4109,6 +4178,14 @@ msgstr "Video löschen"
 #: templates/cast/video/confirm_delete.html
 msgid "Are you sure you want to delete this video?"
 msgstr "Willst du dieses Video wirklich löschen?"
+
+#: templates/cast/video/permissions_formset.html
+msgid "Video permissions"
+msgstr "Video-Berechtigungen"
+
+#: templates/cast/video/permissions_formset.html
+msgid "Add a video permission"
+msgstr "Eine Video-Berechtigung hinzufügen"
 
 #: templates/cast/video/results.html
 #, python-format
@@ -4673,10 +4750,6 @@ msgstr ""
 "Die Datei wurde inzwischen geändert. Lade die Seite neu, bevor du Dateien "
 "ersetzt."
 
-#: views/media.py views/transcript.py
-msgid "Edit"
-msgstr "Bearbeiten"
-
 #: views/media.py
 msgid "Report this error to your webmaster with the following information:"
 msgstr "Bitte gib diese Angaben an deinen Administrator weiter:"
@@ -5030,6 +5103,25 @@ msgstr "Geplante Veröffentlichung ablehnen"
 #: wagtail_hooks.py
 msgid "Rejected scheduled publication"
 msgstr "Geplante Veröffentlichung abgelehnt"
+
+#: wagtail_hooks.py
+msgid ""
+"You do not have permission for this. An administrator can allow your group "
+"to choose and upload audio files and videos. If you have been logged out, "
+"log in again in another tab."
+msgstr ""
+"Dafür fehlt dir die Berechtigung. Eine Administratorin oder ein "
+"Administrator kann deiner Gruppe erlauben, Audiodateien und Videos "
+"auszuwählen und hochzuladen. Falls du abgemeldet wurdest, melde dich in "
+"einem anderen Tab wieder an."
+
+#: wagtail_hooks.py
+msgid ""
+"The server reported an error. Please try again. If it happens again, tell "
+"your administrator."
+msgstr ""
+"Der Server hat einen Fehler gemeldet. Versuche es noch einmal. Passiert es "
+"wieder, sag bitte der Administration Bescheid."
 
 #: wagtail_hooks.py
 #, python-format

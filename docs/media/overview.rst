@@ -20,6 +20,30 @@ When files share a creation time, the file with the higher ID appears first.
 A click on **Title** sorts the lists by title, a second click by date again.
 Search results use the search backend's relevance order.
 
+.. _media_permissions:
+
+Permissions for Editors
+-----------------------
+
+Superusers may do everything. Everybody else needs permissions for audio, video and
+transcripts, which work like Wagtail's permissions for images and documents: an
+administrator assigns them to a group under **Settings > Groups**, for one collection
+and the collections below it. ``Root`` covers all of them.
+
+- **Add**: upload audio files or videos, and edit and delete your own.
+- **Edit**: edit and delete all audio files or videos of the collection.
+- **Choose**: use them in posts and episodes. Without it the window to choose one says
+  that the permission is missing.
+
+Transcripts have no owner. **Add** alone does not include editing them, and **Delete** is
+a permission of its own. Transcripts also need **Choose** for their audio, see
+:ref:`transcript_admin_permissions`.
+
+Editors who write posts with audio usually need **Add** and **Choose**. No group has any
+of these permissions until somebody assigns them. As with images, a permission
+such as ``cast.choose_audio`` that is assigned to the group itself, for example in the
+Django admin, has no effect, because it names no collection.
+
 Media Types
 -----------
 

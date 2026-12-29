@@ -21,7 +21,7 @@ from django.core.files.uploadedfile import UploadedFile
 from django.forms.models import modelform_factory
 from django.utils.translation import gettext_lazy as _
 from wagtail.admin import widgets
-from wagtail.admin.forms.collections import BaseCollectionMemberForm
+from wagtail.admin.forms.collections import BaseCollectionMemberForm, collection_member_permission_formset_factory
 from wagtail.admin.forms.search import SearchForm
 
 from . import appsettings
@@ -889,3 +889,39 @@ class SelectThemeForm(forms.Form):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["template_base_dir"].choices = get_template_base_dir_choices()  # type: ignore
+
+
+# The collection permissions in Wagtail's group form, like those of images and documents.
+# The permission policies only read these; the same permission on the group itself has no effect.
+# The columns of the form follow the order of the codenames, so the labels have to as well.
+GroupAudioPermissionFormSet = collection_member_permission_formset_factory(
+    Audio,
+    [
+        ("add_audio", _("Add"), _("Add/edit audio files you own")),
+        ("change_audio", _("Edit"), _("Edit any audio file")),
+        ("choose_audio", _("Choose"), _("Select audio files in choosers")),
+    ],
+    "cast/audio/permissions_formset.html",
+)
+
+GroupVideoPermissionFormSet = collection_member_permission_formset_factory(
+    Video,
+    [
+        ("add_video", _("Add"), _("Add/edit videos you own")),
+        ("change_video", _("Edit"), _("Edit any video")),
+        ("choose_video", _("Choose"), _("Select videos in choosers")),
+    ],
+    "cast/video/permissions_formset.html",
+)
+
+# Transcripts have no owner: adding does not include editing, and deleting is a permission of its own.
+GroupTranscriptPermissionFormSet = collection_member_permission_formset_factory(
+    Transcript,
+    [
+        ("add_transcript", _("Add"), _("Add transcripts")),
+        ("change_transcript", _("Edit"), _("Edit any transcript")),
+        ("choose_transcript", _("Choose"), _("Select transcripts in choosers")),
+        ("delete_transcript", _("Delete"), _("Delete any transcript")),
+    ],
+    "cast/transcript/permissions_formset.html",
+)

@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 from django.urls import reverse
+from wagtail.models import GroupCollectionPermission
 
 from cast.models import Post
 from cast.views.media import reindex
@@ -132,6 +133,89 @@ def test_media_chooser_streamfield_journey(
             post.refresh_from_db()
             saved = post.get_latest_revision_as_object().body[0].value
             assert [item.value for item in saved] == [None, None]
+            assert errors == []
+        finally:
+            browser.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(os.environ.get("CAST_RUN_BROWSER") != "1", reason="Opt-in real Chromium journey")
+@pytest.mark.parametrize("media_type", ["audio", "video"])
+def test_media_chooser_explains_missing_permission(
+    media_type, client, pg_editor_actors, request, settings, live_server, monkeypatch
+):
+    editor, _ = pg_editor_actors
+    post = request.getfixturevalue("post")
+    media = request.getfixturevalue(media_type)
+    post.body = [{"type": "overview", "value": [{"type": media_type, "value": None}]}]
+    post.save()
+    post.save_revision()
+    choose = GroupCollectionPermission.objects.filter(
+        group__in=editor.groups.all(), permission__codename=f"choose_{media_type}"
+    )
+    granted = choose.get()
+    choose.delete()
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    settings.SESSION_ENGINE = "django.contrib.sessions.backends.db"
+    client.force_login(editor)
+    edit_path = reverse("wagtailadmin_pages:edit", args=(post.pk,))
+    assert client.get(edit_path).status_code == 200
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.environ.get("CAST_BROWSER_EXECUTABLE"))
+        try:
+            context = browser.new_context()
+            context.add_cookies(
+                [
+                    {
+                        "name": settings.SESSION_COOKIE_NAME,
+                        "value": client.cookies[settings.SESSION_COOKIE_NAME].value,
+                        "url": live_server.url,
+                    }
+                ]
+            )
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(live_server.url + edit_path)
+            button = page.locator(f".{media_type}-chooser .unchosen [data-chooser-action-choose]")
+            modal = page.locator(".modal-body")
+            forbidden = modal.get_by_role("alert").filter(has_text="You do not have permission for this.")
+            button.click()
+            expect(forbidden).to_be_visible()
+            expect(modal.get_by_role("heading", level=1)).to_have_text(
+                f"Choose a{'n' * (media_type == 'audio')} {media_type} item"
+            )
+            if screenshots := os.environ.get("CAST_BROWSER_SCREENSHOTS"):
+                page.wait_for_timeout(400)
+                page.screenshot(path=f"{screenshots}/{media_type}-forbidden.png")
+            page.locator(".modal [data-dismiss=modal]").click()
+            expect(modal).to_have_count(0)
+            # Wagtail disables the button while the window is open. It has to work again.
+            granted.save(force_insert=True)
+            button.click()
+            choice = modal.locator("a.media-choice")
+            expect(choice).to_have_text([media.title])
+            # The permission is taken away while the window is open.
+            choose.delete()
+            choice.click()
+            # The server answers 404 here, so that it does not tell which media exist.
+            expect(modal.get_by_role("alert")).to_contain_text("The server reported an error.")
+            expect(choice).to_have_count(1)
+            modal.locator("#id_q").fill("anything")
+            expect(choice).to_have_count(0)
+            expect(forbidden).to_be_visible()
+            modal.locator("#tab-label-upload").click()
+            modal.locator('form.media-upload [name$="-title"]').fill("Refused upload")
+            modal.locator("form.media-upload button[type=submit]").click()
+            expect(modal.locator("form.media-upload").get_by_role("alert")).to_contain_text(
+                "You do not have permission"
+            )
+            # Any other error is not about permissions.
+            page.locator(".modal [data-dismiss=modal]").click()
+            expect(modal).to_have_count(0)
+            page.route(f"**{reverse(f'cast{media_type}:chooser')}", lambda route: route.fulfill(status=500))
+            button.click()
+            expect(modal.get_by_role("alert")).to_contain_text("The server reported an error.")
             assert errors == []
         finally:
             browser.close()

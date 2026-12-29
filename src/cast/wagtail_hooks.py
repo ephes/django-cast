@@ -14,12 +14,13 @@ from typing import Any, TypeVar, overload
 from urllib.parse import urlencode
 
 from django.contrib import messages
+from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import F, Model
+from django.db.models import F, Model, QuerySet
 from django.http import HttpRequest
 from django.urls import include, path, re_path, reverse
-from django.utils.html import escape, format_html
+from django.utils.html import escape, escapejs, format_html
 from django.utils.translation import get_language, gettext_lazy as _
 from taggit.models import Tag
 from wagtail import hooks
@@ -38,6 +39,7 @@ from wagtail.snippets.views.snippets import (
 
 from .admin_urls import audio, contributors, newsletter, transcript, video, voxhelm
 from .artwork_chooser import ArtworkChooserViewSet, artwork_chooser_viewset
+from .forms import GroupAudioPermissionFormSet, GroupTranscriptPermissionFormSet, GroupVideoPermissionFormSet
 from .image_operations import TransformColorspaceToSrgbOperation
 from .media_permissions import audio_permission_policy, transcript_permission_policy, video_permission_policy
 from .models import (
@@ -107,6 +109,30 @@ def register_voxhelm_settings_edit_url() -> list:
 def register_artwork_chooser() -> ArtworkChooserViewSet:
     """The window of ``GuidedPodcastForm``; other forms do not link to it."""
     return artwork_chooser_viewset
+
+
+@hooks.register("register_permissions")
+def register_artwork_permissions() -> QuerySet[Permission]:
+    """Uploading a cover needs this one; artwork has no collection."""
+    return Permission.objects.filter(content_type__app_label="cast", codename="add_itunesartwork")
+
+
+@hooks.register("register_group_permission_panel")
+def register_audio_permissions_panel() -> type:
+    """Offer the audio permissions per collection in the group form."""
+    return GroupAudioPermissionFormSet
+
+
+@hooks.register("register_group_permission_panel")
+def register_video_permissions_panel() -> type:
+    """Offer the video permissions per collection in the group form."""
+    return GroupVideoPermissionFormSet
+
+
+@hooks.register("register_group_permission_panel")
+def register_transcript_permissions_panel() -> type:
+    """Offer the transcript permissions per collection in the group form."""
+    return GroupTranscriptPermissionFormSet
 
 
 class VideoMenuItem(MenuItem):
@@ -179,6 +205,9 @@ def editor_js_audio_and_video_chooser_urls() -> str:
             at edit/:100:45
     I don't know why, and I don't have time to investigate. So I'm setting
     both urls in one hook and it works again.
+
+    The messages are here because a chooser window that the server refuses to
+    open has no response to take them from.
     """
     return format_html(
         """
@@ -186,10 +215,18 @@ def editor_js_audio_and_video_chooser_urls() -> str:
             window.chooserUrls = {{}};
             window.chooserUrls.audioChooser = '{0}';
             window.chooserUrls.videoChooser = '{1}';
+            window.castChooserErrors = {{forbidden: '{2}', failed: '{3}'}};
         </script>
         """,
         reverse("castaudio:chooser"),
         reverse("castvideo:chooser"),
+        escapejs(
+            _(
+                "You do not have permission for this. An administrator can allow your group to choose and upload "
+                "audio files and videos. If you have been logged out, log in again in another tab."
+            )
+        ),
+        escapejs(_("The server reported an error. Please try again. If it happens again, tell your administrator.")),
     )
 
 

@@ -335,6 +335,8 @@ it usually has whole sentences and the speakers.
 Speaker names are public only if they belong to a contributor of the episode or an
 editor approved them, as described below.
 
+.. _transcript_admin_permissions:
+
 Transcript admin permissions
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -347,7 +349,7 @@ with an object the user is not allowed to choose.
 Existing transcripts linked to inaccessible audio are also excluded from the
 user's transcript admin lists and choosers; direct admin access is denied.
 Grant delegated transcript editors Audio choose permission on the required
-collections as well as their Transcript permissions. A user with access to
+collections as well as their Transcript permissions (:ref:`media_permissions`). A user with access to
 both collections can manage a transcript whose collection differs from its
 audio's collection. This change does not move existing objects or rewrite
 their relationships.

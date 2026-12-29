@@ -65,6 +65,7 @@ class AdminVideoChooser(CastChooser):
 
     class Media:
         js = [
+            "cast/js/wagtail/media-chooser-errors.js",
             "cast/js/wagtail/video-chooser-modal.js",
             "cast/js/wagtail/video-chooser.js",
         ]
@@ -122,6 +123,7 @@ class AdminAudioChooser(CastChooser):
 
     class Media:
         js = [
+            "cast/js/wagtail/media-chooser-errors.js",
             "cast/js/wagtail/audio-chooser-modal.js",
             "cast/js/wagtail/audio-chooser.js",
         ]

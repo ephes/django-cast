@@ -69,12 +69,10 @@ AUDIO_CHOOSER_MODAL_ONLOAD_HANDLERS = {
                         retire();
                         modal.loadResponseText(response);
                     },
-                    error: function() {
+                    error: function(response) {
                         if (!isCurrent() || intent !== generation) return;
                         resultsRequest = null;
-                        $('#search-results', body).prepend(
-                            $('<p class="help-block help-critical"></p>').text(jsonData.error_message)
-                        );
+                        $('#search-results', body).prepend(window.castMediaChooserError(response));
                     }
                 });
             });
@@ -97,6 +95,11 @@ AUDIO_CHOOSER_MODAL_ONLOAD_HANDLERS = {
                     resultsRequest = null;
                     $('#search-results', body).html(data);
                     ajaxifyLinks($('#search-results', body));
+                },
+                error: function(response) {
+                    if (!isCurrent() || intent !== generation) return;
+                    resultsRequest = null;
+                    $('#search-results', body).html(window.castMediaChooserError(response));
                 }
             });
         }
@@ -151,6 +154,10 @@ AUDIO_CHOOSER_MODAL_ONLOAD_HANDLERS = {
                     if (!isCurrent() || uploadAttempt !== attempt) return;
                     uploadAttempt = null;
                     submitButtons.prop('disabled', false);
+                    if (response.status === 403) {
+                        uploadForm.append(window.castMediaChooserError(response));
+                        return;
+                    }
                     var error = $('<div class="help-block help-critical"></div>');
                     error.append($('<strong></strong>').text(jsonData.error_label + ': '));
                     error.append(document.createTextNode(jsonData.error_message + ' ' + errorThrown + ' - ' + response.status));
