@@ -13,10 +13,12 @@ from django.contrib.sites import models as sites_models
 from django.contrib.sites.models import Site as DjangoSite
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
+from django.core.files.base import ContentFile
 from django.http import Http404
 from django.urls import resolve, reverse
 from django.utils import translation
 from django.utils.feedgenerator import rfc2822_date
+from wagtail.documents.models import Document
 from wagtail.models import PageViewRestriction
 
 from cast.admin import PodcastModelAdmin
@@ -824,16 +826,81 @@ class TestGeneratedFeeds:
         assert "<p>with a break</p>" in description
         assert "<pre>a = 1\nb = 2</pre>" in description
 
-    def test_podcast_feed_includes_transcript_of_new_audio(self, client, episode, use_dummy_cache_backend):
-        create_transcript(audio=episode.podcast_audio)
+    @pytest.mark.parametrize(
+        ("files", "types"),
+        [
+            ({"vtt": "WEBVTT\n\n", "dote": {"lines": []}}, ["text/vtt", "application/json"]),
+            ({"vtt": "WEBVTT\n\n"}, ["text/vtt"]),
+            ({"dote": {"lines": []}}, ["application/json"]),
+            ({"podlove": {"transcripts": []}}, []),
+        ],
+    )
+    def test_podcast_feed_links_only_transcript_files_that_exist(
+        self, client, episode, use_dummy_cache_backend, files, types
+    ):
+        create_transcript(audio=episode.podcast_audio, **files)
         feed_url = reverse(
             "cast:podcast_feed_rss",
             kwargs={"slug": episode.podcast.slug, "audio_format": "m4a"},
         )
         r = client.get(feed_url)
         assert r.status_code == 200
-        content = r.content.decode("utf-8")
-        assert "podcast:transcript" in content
+        links = ElementTree.fromstring(r.content).findall(".//{https://podcastindex.org/namespace/1.0/}transcript")
+        assert [link.get("type") for link in links] == types
+        assert [client.get(link.get("url")).status_code for link in links] == [200] * len(types)
+
+    @pytest.mark.parametrize("route_name", ["podcast_feed_rss", "podcast_feed_atom"])
+    @pytest.mark.parametrize(
+        ("media_url", "start"),
+        [
+            ("/media/", "http://testserver/media/cast_audio/"),
+            ("https://media.example.com/", "https://media.example.com/cast_audio/"),
+        ],
+    )
+    def test_enclosure_has_a_complete_address(
+        self, client, episode, settings, use_dummy_cache_backend, route_name, media_url, start
+    ):
+        settings.MEDIA_URL = media_url
+        r = client.get(reverse(f"cast:{route_name}", kwargs={"slug": episode.podcast.slug, "audio_format": "m4a"}))
+        [enclosure] = feedparser.parse(r.content).entries[0].enclosures
+        assert enclosure.href.startswith(start)
+
+    @pytest.mark.parametrize(
+        ("route_name", "tags"),
+        [
+            ("latest_entries_feed", ["description"]),
+            ("latest_entries_atom_feed", ["{http://www.w3.org/2005/Atom}subtitle"]),
+            ("podcast_feed_rss", ["description", "{http://www.itunes.com/dtds/podcast-1.0.dtd}summary"]),
+            ("podcast_feed_atom", ["{http://www.itunes.com/dtds/podcast-1.0.dtd}summary"]),
+        ],
+    )
+    def test_links_in_the_description_of_a_blog_work_in_feed_readers(
+        self, client, post, episode, settings, use_dummy_cache_backend, route_name, tags
+    ):
+        settings.CAST_FEED_ITUNES_SUMMARY = True
+        document = Document.objects.create(title="Notes", file=ContentFile(b"x", name="notes.txt"))
+        is_podcast = route_name.startswith("podcast")
+        blog = episode.podcast if is_podcast else post.blog
+        unchanged = (
+            '<p data-block-key="a">A &amp; B <a href="https://example.org/?a=1&amp;b=2">out</a><br/>href="/x"</p>'
+        )
+        blog.description = (
+            f'{unchanged}<p><a linktype="page" id="{post.pk}">Page</a> '
+            f'<a linktype="document" id="{document.pk}">Notes</a> <a href="/about/?a=1&amp;b=2">About</a></p>'
+        )
+        blog.save()
+        kwargs = {"slug": blog.slug} | ({"audio_format": "m4a"} if is_podcast else {})
+
+        r = client.get(reverse(f"cast:{route_name}", kwargs=kwargs))
+
+        root = ElementTree.fromstring(r.content)
+        channel = root if "atom" in route_name else root.find("channel")
+        for tag in tags:
+            assert channel.find(tag).text == (
+                f'{unchanged}<p><a href="{post.full_url}">Page</a> '
+                f'<a href="http://testserver{document.url}">Notes</a> '
+                f'<a href="http://testserver/about/?a=1&amp;b=2">About</a></p>'
+            )
 
     def test_podcast_feed_includes_visible_episode_contributors(self, client, episode, image, use_dummy_cache_backend):
         host = Contributor.objects.create(display_name="Episode Host", slug="episode-host", avatar=image)

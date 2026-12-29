@@ -223,6 +223,16 @@ class TestEpisodeModel:
         )
         assert context["episode_transcript_url"] == expected
 
+    @pytest.mark.parametrize("files", [{"vtt": "WEBVTT\n\n"}, {"dote": {"lines": []}}])
+    def test_page_does_not_link_a_transcript_without_podlove_file(self, client, episode, files):
+        create_transcript(audio=episode.podcast_audio, **files)
+
+        response = client.get(episode.url)
+
+        assert response.status_code == 200
+        assert "episode_transcript_url" not in response.context
+        assert client.get(episode.get_transcript_url()).status_code == 404
+
     def test_unpublished_episode_preview_omits_live_only_transcript_url(self, rf, client, episode):
         create_transcript(audio=episode.podcast_audio, podlove={"transcripts": [{"start": "00:00:00.000"}]})
         episode.unpublish()

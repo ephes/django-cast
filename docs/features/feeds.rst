@@ -171,7 +171,8 @@ Additional metadata for podcast feeds:
 - **Explicit Content**: Content rating flag
 - **Podcast Type**: Optional ``episodic`` or ``serial`` channel ordering value
   emitted as ``itunes:type`` only when explicitly configured.
-- **Episode Enclosures**: Audio files with proper MIME types
+- **Episode Enclosures**: Audio files with proper MIME types and complete addresses,
+  also when ``MEDIA_URL`` is only a path such as ``/media/``
 - **Episode Author**: ``itunes:author`` of an episode is the podcast's author,
   whichever account owns the page. Without an author, the element is left out
   instead of being empty.
@@ -188,7 +189,7 @@ Additional metadata for podcast feeds:
   season numbers are emitted as ``itunes:season`` and ``podcast:season``; a
   season name is emitted as the Podcasting 2.0 ``name`` attribute.
 - **Chapter Marks**: Time-indexed navigation points
-- **Transcripts**: Links to VTT and DOTE transcript files
+- **Transcripts**: Links to the VTT and DOTE transcript files that exist
 
 - **Contributors**: Visible episode contributors appear as ``podcast:person``
   elements in RSS and Atom. Both formats use the episode contributor field's

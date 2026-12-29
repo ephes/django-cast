@@ -1031,7 +1031,7 @@ class Episode(Post):
         cover_image_context = self.get_cover_image_context(context, podcast)
         context.update(cover_image_context)
         include_public_transcript_url = (
-            not kwargs.get("is_preview") and not context.get("render_for_feed") and self.has_transcript
+            not kwargs.get("is_preview") and not context.get("render_for_feed") and self._has_transcript_page
         )
         if hasattr(request, "build_absolute_uri"):
             blog_slug = podcast.slug if podcast is not None else self.blog.slug
@@ -1116,12 +1116,17 @@ class Episode(Post):
     def has_transcript(self) -> bool:
         return self.transcript is not None
 
+    @property
+    def _has_transcript_page(self) -> bool:
+        """The transcript page is made from the Podlove file; without it the address answers with 404."""
+        return (transcript := self.transcript) is not None and bool(transcript.podlove)
+
     def get_transcript_url(self) -> str:
         return reverse("cast:episode-transcript", kwargs={"blog_slug": self.blog.slug, "episode_slug": self.slug})
 
     def get_vtt_transcript_url(self, request: HtmxHttpRequest, repository: EpisodeFeedContext | None) -> str | None:
         if (transcript := self.get_transcript_or_none(repository)) is not None:
-            if transcript.vtt is not None:
+            if transcript.vtt:
                 relative_url = reverse("cast:webvtt-transcript", kwargs={"pk": transcript.pk})
                 relative_url = f"{relative_url}?episode_id={self.pk}"
                 return request.build_absolute_uri(relative_url)
@@ -1146,7 +1151,7 @@ class Episode(Post):
 
     def get_podcastindex_transcript_url(self, request: HtmxHttpRequest, repository: EpisodeFeedContext) -> str | None:
         if (transcript := self.get_transcript_or_none(repository)) is not None:
-            if transcript.dote is not None:
+            if transcript.dote:
                 relative_url = reverse("cast:podcastindex-transcript-json", kwargs={"pk": transcript.pk})
                 relative_url = f"{relative_url}?episode_id={self.pk}"
                 return request.build_absolute_uri(relative_url)

@@ -52,7 +52,7 @@ def test_full_feed_membership_and_identity(client, empty_feed_cache, feed_case):
         assert parsed.feed.id == expected_id
     if podcast:
         for item in parsed.entries:
-            assert item.enclosures[0].href == entry.get_enclosure_url("m4a")
+            assert item.enclosures[0].href == f"http://testserver{entry.get_enclosure_url('m4a')}"
     assert client.get(url).content == response.content
 
 

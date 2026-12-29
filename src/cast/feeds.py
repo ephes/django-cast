@@ -1,8 +1,10 @@
 import hashlib
 import logging
+import re
 from collections.abc import Callable, Iterable
 from datetime import datetime, time
 from functools import update_wrapper, wraps
+from html import unescape
 from typing import Any, Protocol, cast
 from uuid import uuid4
 
@@ -22,9 +24,11 @@ from django.utils.feedgenerator import (
     SyndicationFeed,
     rfc2822_date,
 )
+from django.utils.html import escape
 from django.utils.safestring import SafeText
 from django.utils.xmlutils import SimplerXMLGenerator
 from django.views.decorators.cache import cache_page
+from wagtail.rich_text import expand_db_html
 
 from cast import appsettings
 from cast.http_types import HtmxHttpRequest
@@ -82,6 +86,24 @@ def _is_episode_type(value: object) -> bool:
 
 def _is_itunes_type(value: object) -> bool:
     return value in {"episodic", "serial"}
+
+
+_ROOT_RELATIVE_ADDRESS = re.compile(r'(<[^<>]*\s(?:href|src)=")(/[^"]*)')
+
+
+def _feed_description(blog: Blog, absolute_url: Callable[[str], str]) -> str:
+    """Return the description of a blog with links that work in feed readers.
+
+    Wagtail stores a link to a page or document without its address.
+    """
+    from cast.wagtail_hooks import PageLinkHandlerWithCache
+
+    def complete(match: re.Match[str]) -> str:
+        return match[1] + escape(absolute_url(unescape(match[2])))
+
+    with PageLinkHandlerWithCache.absolute_urls():
+        html = expand_db_html(blog.description)
+    return _ROOT_RELATIVE_ADDRESS.sub(complete, html)
 
 
 def _psc_start(iso: str) -> str:
@@ -369,7 +391,7 @@ class LatestEntriesFeed(RepositoryMixin):
         return self.object.title
 
     def description(self) -> str:
-        return self.object.description
+        return _feed_description(self.object, self._absolute_for_request)
 
     def link(self) -> str:
         if self.repository is not None:
@@ -393,7 +415,7 @@ class LatestEntriesAtomFeed(LatestEntriesFeed):
     feed_type = AtomFeedWithStylesheets
 
     def subtitle(self) -> str:
-        return self.object.description
+        return _feed_description(self.object, self._absolute_for_request)
 
 
 class ITunesElements(SyndicationFeed):
@@ -404,7 +426,7 @@ class ITunesElements(SyndicationFeed):
         if args or kwargs:
             super().__init__(*args, **kwargs)
 
-    def _artwork_url(self, url: str) -> str:
+    def _absolute_url(self, url: str) -> str:
         return self.request.build_absolute_uri(url) if hasattr(self, "request") else url
 
     def add_artwork(self, podcast: Podcast, handler: SimplerXMLGenerator) -> None:
@@ -412,7 +434,7 @@ class ITunesElements(SyndicationFeed):
             return
 
         haqe = handler.addQuickElement
-        itunes_artwork_url = self._artwork_url(cast(ItunesArtWork, podcast.itunes_artwork).get_feed_image_url())
+        itunes_artwork_url = self._absolute_url(cast(ItunesArtWork, podcast.itunes_artwork).get_feed_image_url())
         handler.addQuickElement("itunes:image", attrs={"href": itunes_artwork_url})
         handler.startElement("image", cast(Any, {}))
         haqe("url", itunes_artwork_url)
@@ -451,7 +473,7 @@ class ITunesElements(SyndicationFeed):
         self.add_itunes_categories(blog, handler)
 
         if appsettings.CAST_FEED_ITUNES_SUMMARY:
-            haqe("itunes:summary", blog.description)
+            haqe("itunes:summary", _feed_description(blog, self._absolute_url))
         haqe("itunes:explicit", itunes_explicit(blog.explicit))
         if _is_itunes_type(itunes_type := getattr(blog, "itunes_type", "")):
             haqe("itunes:type", itunes_type)
@@ -527,7 +549,7 @@ class PodcastIndexElements(ITunesElements):
         if artwork is None or not artwork.feed_transparent_image:
             return
         attrs = {
-            "href": self._artwork_url(artwork.feed_transparent_image.url),
+            "href": self._absolute_url(artwork.feed_transparent_image.url),
             "purpose": "artwork",
             "type": artwork.feed_transparent_image_mime_type,
             "aspect-ratio": "1/1",
@@ -693,7 +715,8 @@ class PodcastFeed(RepositoryMixin):
         return item.title
 
     def item_enclosure_url(self, item: Post) -> str:
-        return item.get_enclosure_url(self.audio_format)
+        # RSS needs a complete address; a local media storage only has the path.
+        return self._absolute_for_request(item.get_enclosure_url(self.audio_format))
 
     def item_enclosure_length(self, item: Post) -> int:
         return item.get_enclosure_size(self.audio_format)
@@ -740,4 +763,4 @@ class RssPodcastFeed(PodcastFeed):
         return None
 
     def description(self, blog: Blog) -> str:
-        return blog.description
+        return _feed_description(blog, self._absolute_for_request)

@@ -339,6 +339,12 @@ Fixes
   and the audio players have names for screen readers.
 - Blank lines between chapter marks no longer make the audio form refuse everything. The
   field says how to write a chapter: ``00:05:30 Title``.
+- Podcast feeds and the page of an episode link only the transcript files that exist. An
+  episode with a transcript in one format only had links that answered with 404.
+- Podcast feeds name the complete address of the audio if ``MEDIA_URL`` is a path such as
+  ``/media/``. Feeds with complete addresses and all GUIDs stay as they are.
+- Links to pages and documents in the description of a blog or podcast work in its feeds.
+  They had no address there.
 - The page with the feeds of a podcast lists only the formats that have an episode, the most
   complete feed first. It linked empty feeds.
 - A newsletter that stops before all mails are out is logged as an error.
