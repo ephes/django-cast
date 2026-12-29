@@ -29,7 +29,7 @@ EMPTY_PICTURE = (
 
 
 def get_rendition_or_none(image: AbstractImage, filter_spec: str) -> AbstractRendition | None:
-    """Return the rendition for a page that works without it, ``None`` if it cannot be created.
+    """Return the rendition for a page that works without it, ``None`` if it has no file or cannot be created.
 
     A failure is logged and remembered for a while, so that not every view tries it again.
     """
@@ -38,7 +38,10 @@ def get_rendition_or_none(image: AbstractImage, filter_spec: str) -> AbstractRen
     if cache.get(failed):
         return None
     try:
-        return image.get_rendition(filter_spec)
+        rendition = image.get_rendition(filter_spec)
+        if not rendition.file:
+            raise FileNotFoundError("The stored rendition names no file.")
+        return rendition
     except Exception:  # A broken original raises many errors, and every storage has errors of its own.
         logger.warning("Could not create the rendition %s of image %s", filter_spec, image.pk, exc_info=True)
         cache.set(failed, True, _RETRY_SECONDS)
@@ -63,7 +66,7 @@ def get_stand_in(image: AbstractImage, renditions: Iterable[AbstractRendition]) 
 
     That is the largest preview Wagtail has made of the image for its admin, or a grey area.
     """
-    stored = [rendition for rendition in renditions if rendition.filter_spec.startswith("max-")]
+    stored = [rendition for rendition in renditions if rendition.filter_spec.startswith("max-") and rendition.file]
     if stored:
         largest = max(stored, key=lambda rendition: rendition.width)
         return largest.url, largest.width

@@ -1,8 +1,10 @@
 """What visitors get as the cover of a post: a small picture that every browser shows, not the original."""
 
+import json
 from io import BytesIO
 
 import pytest
+from django.core.cache import cache
 from django.core.files.base import ContentFile
 from django.db import connection
 from django.template.loader import render_to_string
@@ -12,8 +14,12 @@ from PIL import Image as PILImage
 from wagtail.images.models import Image
 
 from cast.models import Contributor, Post
+from cast.models.image_renditions import get_all_filterstrings
+from cast.models.pages import SOCIAL_COVER_RENDITION_SPEC
 from cast.models.repository import BlogIndexContext, FeedContext, PostDetailContext
-from cast.renditions import PODLOVE_POSTER_RENDITION_SPEC, get_cover_image_url
+from cast.renditions import PODLOVE_POSTER_RENDITION_SPEC, get_cover_image_url, get_stand_in
+
+from .factories import PostFactory
 
 pytestmark = pytest.mark.django_db
 
@@ -124,6 +130,58 @@ def test_svg_stays_and_a_broken_cover_counts_as_none(mocker):
     broken.file.storage.delete(broken.file.name)
     assert get_cover_image_url(broken) == ""
     assert get_cover_image_url(None) == ""
+
+
+def lose_file_names(image, *filter_specs):
+    """The rows of the renditions are there, but name no file."""
+    for filter_spec in filter_specs:
+        image.get_rendition(filter_spec)
+    image.renditions.update(file="")
+    image.refresh_from_db()  # forgets the renditions
+    cache.clear()
+
+
+def test_small_cover_without_a_file_counts_as_none(client, rf, blog, caplog):
+    image = create_image()
+    blog.add_child(instance=Post(title="Post", slug="post", cover_image=image))
+    post = Post.objects.get()
+    lose_file_names(image, PODLOVE_POSTER_RENDITION_SPEC, SOCIAL_COVER_RENDITION_SPEC)
+
+    for address in (blog.get_url(), post.get_url()):
+        assert client.get(address).status_code == 200
+    assert listed_covers(rf, blog) == {"Post": ""}
+    assert post.get_cover_image_poster_url(request=None, blog=blog) == ""
+    assert "Could not create the rendition" in caplog.text
+
+
+@pytest.mark.parametrize("kind", ["image", "gallery"])
+def test_the_original_stands_in_for_pictures_without_a_file(client, blog, kind):
+    image = create_image("photo.jpg", size=(3000, 2000))
+    value = image.pk if kind == "image" else {"gallery": [{"type": "item", "value": image.pk}], "layout": "default"}
+    body = json.dumps([{"type": "overview", "value": [{"type": kind, "value": value}]}])
+    post = PostFactory(owner=blog.owner, parent=blog, title="Post", slug="post", body=body)
+    lose_file_names(image, *(spec for _, spec in get_all_filterstrings(post.get_all_images())))
+
+    for address in (blog.get_url(), post.get_url()):
+        response = client.get(address)
+        assert response.status_code == 200
+        assert image.file.url in response.content.decode()
+
+
+def test_no_stand_in_without_a_file():
+    image = create_image("photo.heic", "HEIF")
+    lose_file_names(image, "max-165x165")
+
+    address, _ = get_stand_in(image, image.renditions.all())
+
+    assert address.startswith("data:image/svg+xml,")
+
+
+def test_avatar_without_a_file_counts_as_none():
+    image = create_image("avatar.jpg")
+    lose_file_names(image, Contributor.AVATAR_RENDITION_FILTER)
+
+    assert Contributor(display_name="Ada", slug="ada", avatar=image).get_avatar_rendition_url() == ""
 
 
 def test_player_in_the_list_gets_no_heic(rf, episode):

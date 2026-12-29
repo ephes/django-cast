@@ -81,6 +81,8 @@ def get_srcset_images_for_slots(
     images_for_slots = {}
     if rendition_filters is None:
         rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type=image_type)
+    # A rendition without a file has no address. It counts as not stored.
+    renditions = {spec: rendition for spec, rendition in renditions.items() if getattr(rendition, "file", True)}
     rendition_filters.set_filter_to_url_via_wagtail_renditions(renditions)
     fallback_specs = rendition_filters.format_fallback_specs
     original_url: str | None = getattr(image, "cast_preview_url", None)
