@@ -369,6 +369,10 @@ Fixes
 - ``cast.transcripts.interchange`` keeps the change of speakers in PodcastIndex JSON with short
   segments whose text begins with ``Speaker 1:``, and shows the last word of a passage if the
   file has no end times.
+- Links to documents and other addresses of the site in show notes and posts work in feeds.
+  They came without the host. A document linked in every episode takes one query per feed.
+- A feed lists an episode and its alias in the same podcast only once, as the source. Both have
+  the same GUID. Every GUID stays as it is.
 - The WebVTT file of a transcript from Voxhelm names the speakers, as the other two files
   already did. This applies to transcripts generated from now on.
 - The status of a transcript in the Wagtail admin goes on updating when you come back to the

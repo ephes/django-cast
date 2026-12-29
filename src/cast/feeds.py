@@ -93,6 +93,15 @@ def _is_itunes_type(value: object) -> bool:
 _ROOT_RELATIVE_ADDRESS = re.compile(r'(<[^<>]*\s(?:href|src)=")(/[^"]*)')
 
 
+def _complete_addresses(html: str, absolute_url: Callable[[str], str]) -> str:
+    """Return the HTML with links and media that work in feed readers, which do not know the site."""
+
+    def complete(match: re.Match[str]) -> str:
+        return match[1] + escape(absolute_url(unescape(match[2])))
+
+    return _ROOT_RELATIVE_ADDRESS.sub(complete, html)
+
+
 def _feed_description(blog: Blog, absolute_url: Callable[[str], str]) -> str:
     """Return the description of a blog with links that work in feed readers.
 
@@ -100,12 +109,18 @@ def _feed_description(blog: Blog, absolute_url: Callable[[str], str]) -> str:
     """
     from cast.wagtail_hooks import PageLinkHandlerWithCache
 
-    def complete(match: re.Match[str]) -> str:
-        return match[1] + escape(absolute_url(unescape(match[2])))
-
     with PageLinkHandlerWithCache.absolute_urls():
         html = expand_db_html(blog.description)
-    return _ROOT_RELATIVE_ADDRESS.sub(complete, html)
+    return _complete_addresses(html, absolute_url)
+
+
+def _without_repeated_aliases(posts: list[Post]) -> list[Post]:
+    """Leave out an alias whose GUID the feed already has; apps know an episode only by its GUID."""
+    sources_first = sorted(posts, key=lambda post: post.alias_of_id is not None)
+    post_by_guid: dict[str, Post] = {}
+    for post in sources_first:
+        post_by_guid.setdefault(post.feed_guid, post)
+    return [post for post in posts if post.alias_of_id is None or post_by_guid[post.feed_guid] is post]
 
 
 def _psc_start(iso: str) -> str:
@@ -155,7 +170,10 @@ class RepositoryMixin(Feed):
         # now that we have the repository, we can set the template base dir
         # to avoid db queries in context_processors
         self.request.cast_site_template_base_dir = repository.template_base_dir
-        feed = super().get_feed(obj, request)
+        from cast.wagtail_hooks import DocumentLinkHandlerWithCache
+
+        with DocumentLinkHandlerWithCache.looked_up_once():
+            feed = super().get_feed(obj, request)
         # Pass repository to feed to be able to access it in PodcastIndexElements.
         cast(_RepositoryAwareFeed, feed).repository = repository
         return feed
@@ -173,7 +191,7 @@ class RepositoryMixin(Feed):
         repository = None
         if self.repository is not None:
             repository = self.repository.get_post_detail_repository(item)
-        item.description = render_post_description(
+        description = render_post_description(
             item,
             request=self.request,
             render_detail=True,
@@ -181,6 +199,7 @@ class RepositoryMixin(Feed):
             repository=repository,
             body_only=appsettings.CAST_FEED_BODY_ONLY,
         )
+        item.description = _complete_addresses(description, self._absolute_for_request)
         return item.description
 
     def item_link(self, item: Post) -> str:
@@ -389,6 +408,9 @@ class LatestEntriesFeed(RepositoryMixin):
             blog = get_site_specific_unrestricted_page_or_404(Blog, request, slug=slug)
         self.object = blog
         return self.object
+
+    def items(self) -> list[Post]:
+        return _without_repeated_aliases(list(super().items()))
 
     def title(self) -> str:
         return self.object.title
@@ -663,7 +685,7 @@ class PodcastFeed(RepositoryMixin):
 
     def items(self) -> list[Post]:
         # Both repository modes (and injected contexts) share this admission step.
-        return [post for post in super().items() if self.enclosure_format(post)]
+        return _without_repeated_aliases([post for post in super().items() if self.enclosure_format(post)])
 
     def set_audio_format(self, audio_format: str) -> None:
         if audio_format not in Audio.mime_lookup:

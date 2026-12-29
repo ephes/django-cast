@@ -4,9 +4,15 @@ from xml.etree import ElementTree
 
 import pytest
 from django.core.files.base import ContentFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from wagtail.documents.models import Document
+from wagtail.documents.rich_text import DocumentLinkHandler
+from wagtail.rich_text.feature_registry import FeatureRegistry
 
 from cast.models import Audio
+from cast.wagtail_hooks import DocumentLinkHandlerWithCache, register_page_link
 from cast.wagtail_panels import EpisodeFeedStatusPanel
 from tests.factories import EpisodeFactory
 
@@ -170,6 +176,57 @@ def test_posts_in_blog_feeds_can_start_with_their_text(client, post, settings, u
     description = ElementTree.fromstring(client.get(url).content).findtext("channel/item/description")
     assert description
     assert "<header>" not in description
+
+
+@pytest.mark.parametrize("body_only", [False, True])
+def test_links_in_shownotes_have_a_complete_address(
+    client, podcast, add_episode, settings, use_dummy_cache_backend, body_only
+):
+    settings.CAST_FEED_BODY_ONLY = body_only
+    document = Document.objects.create(title="Slides", file=ContentFile(b"slides", name="slides.txt"))
+    links = (
+        f'<p><a linktype="document" id="{document.pk}">Slides</a> <a href="/about/?a=1&amp;b=2">About</a> '
+        '<a href="https://other.example/x">Other</a> <a href="#top">Top</a> <a linktype="document" id="0">Gone</a></p>'
+    )
+
+    def add(title):
+        episode = add_episode(title, "mp3")
+        episode.body = [("overview", [("paragraph", links)])]
+        episode.save()
+
+    def document_queries():
+        with CaptureQueriesContext(connection) as queries:
+            root = feed(client, podcast, "mp3")
+        return root, len([query for query in queries if 'FROM "wagtaildocs_document"' in query["sql"]])
+
+    add("One")
+    _, for_one = document_queries()
+    add("Two")
+    add("Three")
+    root, for_three = document_queries()
+
+    assert for_three == for_one
+    items = root.findall("channel/item")
+    assert len(items) == 3
+    for item in items:
+        description = item.findtext("description")
+        assert f'<a href="http://testserver{document.url}">Slides</a>' in description
+        assert '<a href="http://testserver/about/?a=1&amp;b=2">About</a>' in description
+        assert '<a href="https://other.example/x">Other</a> <a href="#top">Top</a> <a>Gone</a>' in description
+        assert item.findtext("itunes:summary", namespaces=ITUNES) == description
+    # a page keeps the short addresses
+    assert f'href="{document.url}"' in client.get(podcast.get_children().first().get_url()).content.decode()
+
+
+def test_a_document_handler_of_the_site_stays():
+    class SiteHandler(DocumentLinkHandler):
+        pass
+
+    for handler, expected in ((DocumentLinkHandler, DocumentLinkHandlerWithCache), (SiteHandler, SiteHandler)):
+        features = FeatureRegistry()
+        features.register_link_type(handler)
+        register_page_link(features)
+        assert features.link_types["document"] is expected
 
 
 @pytest.mark.parametrize(("explicit", "expected"), [(1, "true"), (2, "false"), (3, "false")])

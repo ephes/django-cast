@@ -163,6 +163,37 @@ def test_copy_is_a_new_feed_item_and_alias_mirrors_its_source(episode):
     episode.save()  # the alias does not block its source
 
 
+@pytest.mark.parametrize("external_guid", ["", "old-guid"])
+def test_a_feed_lists_an_episode_and_its_alias_once(client, all_formats, use_dummy_cache_backend, external_guid):
+    def links(url_name, **kwargs):
+        return [link.text for link in feed_root(client, url_name, **kwargs).findall("./channel/item/link")]
+
+    def alias(slug, parent):
+        return all_formats.create_alias(parent=parent, update_slug=slug)
+
+    all_formats.external_guid = external_guid
+    all_formats.save()
+    all_formats.save_revision().publish()
+    podcast = all_formats.podcast
+    guid = external_guid or str(all_formats.uuid)
+    first, _second = alias("first", podcast), alias("second", podcast)
+    slug = podcast.slug
+    source = [all_formats.get_full_url()]
+    assert links("podcast_feed_rss", slug=slug, audio_format="m4a") == source
+    assert links("latest_entries_feed", slug=slug) == source
+
+    # without its source, one alias stays with the GUID
+    Episode.objects.filter(pk=all_formats.pk).update(live=False)
+    root = feed_root(client, "podcast_feed_rss", slug=slug, audio_format="m4a")
+    assert [element.text for element in root.iter("guid")] == [guid]
+
+    other = PodcastFactory(parent=podcast.get_parent(), title="other", slug="other")
+    Episode.objects.filter(pk=all_formats.pk).update(live=True)
+    elsewhere = alias("elsewhere", other)
+    assert links("podcast_feed_rss", slug="other", audio_format="m4a") == [elsewhere.get_full_url()]
+    assert first.feed_guid == elsewhere.feed_guid == guid
+
+
 def test_migration_is_reversible_and_lets_earlier_releases_insert_rows():
     migration = importlib.import_module("cast.migrations.0103_episode_external_guid")
     (operation,) = migration.Migration.operations

@@ -27,6 +27,7 @@ from wagtail import hooks
 from wagtail.admin.action_menu import ActionMenuItem
 from wagtail.admin.menu import MenuItem
 from wagtail.admin.panels import FieldPanel
+from wagtail.documents.rich_text import DocumentLinkHandler
 from wagtail.models import Page
 from wagtail.rich_text.pages import PageLinkHandler
 from wagtail.snippets.models import register_snippet
@@ -594,6 +595,35 @@ class PageLinkHandlerWithCache(PageLinkHandler):
         ]
 
 
+class DocumentLinkHandlerWithCache(DocumentLinkHandler):
+    """Link to documents like Wagtail, but inside :meth:`looked_up_once` query each document only once.
+
+    A feed renders the paragraphs of all its episodes one by one, often with the same document in each.
+    """
+
+    _tags: ContextVar[dict[Any, str] | None] = ContextVar("document_link_tags", default=None)
+
+    @classmethod
+    @contextmanager
+    def looked_up_once(cls) -> Iterator[None]:
+        token = cls._tags.set({})
+        try:
+            yield
+        finally:
+            cls._tags.reset(token)
+
+    @classmethod
+    def expand_db_attributes_many(cls, attrs_list: list[dict[str, Any]]) -> list[str]:
+        tags = cls._tags.get()
+        if tags is None:
+            return super().expand_db_attributes_many(attrs_list)
+        missing = [attrs for attrs in attrs_list if attrs.get("id") not in tags]
+        if missing:
+            found = super().expand_db_attributes_many(missing)
+            tags.update(zip((attrs.get("id") for attrs in missing), found, strict=True))
+        return [tags[attrs.get("id")] for attrs in attrs_list]
+
+
 # Wagtail's own ``register_rich_text_features`` hook registers the default
 # ``PageLinkHandler`` with the default order 0. Hooks with the same order run in
 # registration order, which depends on when ``cast.wagtail_hooks`` is first
@@ -604,5 +634,8 @@ PAGE_LINK_HOOK_ORDER = 1
 
 @hooks.register("register_rich_text_features", order=PAGE_LINK_HOOK_ORDER)
 def register_page_link(features: Any) -> None:
-    """Replace Wagtail's default page link handler with the cache-aware variant."""
+    """Replace Wagtail's default page and document link handlers with the cache-aware variants."""
     features.register_link_type(PageLinkHandlerWithCache)
+    # Neither replace the handler of a site nor add one without ``wagtail.documents``.
+    if features.link_types.get("document") is DocumentLinkHandler:
+        features.register_link_type(DocumentLinkHandlerWithCache)

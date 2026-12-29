@@ -288,7 +288,9 @@ Two episodes of one podcast cannot have the same GUID. Validation also refuses a
 external GUID that equals the UUID of another episode. A scheduled publication
 with a GUID that was taken in the meantime is rejected and logged. Different
 podcasts may use the same value. Copying an episode in Wagtail clears the field
-and gives the copy a new UUID; an alias keeps the GUID of its source.
+and gives the copy a new UUID; an alias keeps the GUID of its source. If a feed
+contains both, it lists only the source, because apps know an episode by its GUID.
+An alias in another podcast stays in the feeds of that podcast.
 
 An import can use the field to find episodes from an earlier run:
 
@@ -385,7 +387,9 @@ Django's ``ALLOWED_HOSTS``, which supports sites served from more than one
 configured hostname. Cached feed responses are scoped to that host. Item URLs
 continue to follow Wagtail site routing. Internal page links in rich text
 inside item descriptions are written as absolute URLs (the page's full Wagtail
-URL), so they resolve in feed readers; HTML pages keep relative links. Feed rendering does not replace
+URL), so they resolve in feed readers; HTML pages keep relative links. Links to documents and all
+other addresses that start with a slash in ``href`` and ``src`` get the request host.
+Feed rendering does not replace
 Django's process-wide current ``Site`` with request data. When
 ``django.contrib.sites`` is installed, ``SITE_ID`` must identify an existing
 ``django_site`` row (or, without ``SITE_ID``, the request host must match one);
