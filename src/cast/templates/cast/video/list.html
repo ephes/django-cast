@@ -37,7 +37,7 @@
             <h2><a href="{% url 'castvideo:edit' video.id %}">{{ video.title }}</a></h2>
           {% endif %}
         </td>
-        <td>
+        <td class="wrap-anywhere">
           {% if choosing or not video.original %}
             {{ video.filename }}
           {% else %}

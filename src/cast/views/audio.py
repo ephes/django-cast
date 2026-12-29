@@ -53,14 +53,38 @@ def _extra_audio_edit_context(request: HttpRequest, audio: Audio) -> dict[str, A
     }
 
 
+def _posts_with_audio_in_draft(audio: Audio) -> list[int]:
+    """Return the ids of the posts whose unpublished changes use this audio."""
+    # Only the latest revision knows the changes. The database narrows the revisions down to those with the
+    # number of this audio, so that only a few are loaded; the references decide whether it is the audio.
+    in_body = Q()
+    for end in (",", "}"):
+        in_body |= Q(latest_revision__content__body__icontains=f": {audio.pk}{end}")
+    candidates = Post.objects.filter(has_unpublished_changes=True).filter(
+        Q(latest_revision__content__podcast_audio=audio.pk) | in_body
+    )
+    body_block = Post._meta.get_field("body").stream_block
+    post_ids = []
+    for post in candidates.specific():
+        draft = post.get_latest_revision_as_object()
+        if getattr(draft, "podcast_audio_id", None) == audio.pk or any(
+            model is Audio and object_id == str(audio.pk)
+            for model, object_id, *_ in body_block.extract_references(draft.body)
+        ):
+            post_ids.append(post.pk)
+    return post_ids
+
+
 def _audio_usage_context(request: HttpRequest, audio: Audio) -> dict[str, Any]:
     """The posts and episodes that lose this audio when it is deleted."""
-    # ``Post.audios`` is only filled when a post is published; the reference index also knows the body of a draft.
+    # ``Post.audios`` is only filled when a post is published; the reference index also knows the body of a post
+    # that was never published, as it was first saved.
     references = ReferenceIndex.get_references_to(audio).filter(base_content_type__model="page")
     posts = Post.objects.filter(
         Q(pk__in=audio.episodes.values("pk"))
         | Q(pk__in=Post.audios.through.objects.filter(audio=audio).values("post"))
         | Q(pk__in=[int(pk) for pk in references.values_list("object_id", flat=True)])
+        | Q(pk__in=_posts_with_audio_in_draft(audio))
     ).order_by("title", "pk")
     return {"used_by": [(post, post.permissions_for_user(request.user).can_edit()) for post in posts]}
 

@@ -37,7 +37,7 @@
             <h2><a href="{% url 'castaudio:edit' audio.id %}">{{ audio.title }}</a></h2>
           {% endif %}
         </td>
-        <td>
+        <td class="wrap-anywhere">
           {% for filename, file in audio.named_files %}
             <div>{% if choosing %}{{ filename }}{% else %}<a href="{{ file.url }}" class="nolink">{{ filename }}</a>{% endif %}</div>
           {% endfor %}

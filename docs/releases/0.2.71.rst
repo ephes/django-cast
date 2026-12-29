@@ -854,7 +854,9 @@ Fixes
   causes a server error on SQLite when the site's time zone is not UTC.
 - The audio list and the window to choose audio show the files and their types. Both
   columns were always empty. In the video list the file name links to the video.
-- Before an audio is deleted, the confirmation names the posts and episodes that use it.
+  Long file names wrap, so that on a phone the other columns keep their space.
+- Before an audio is deleted, the confirmation names the posts and episodes that use it,
+  also when only their unpublished changes do.
 
 Internal
 ~~~~~~~~

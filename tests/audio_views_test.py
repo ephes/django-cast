@@ -1,3 +1,4 @@
+import json
 import subprocess
 from datetime import timedelta
 from html import unescape
@@ -11,9 +12,13 @@ from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.template.defaultfilters import filesizeformat
 from django.urls import reverse
+from wagtail.blocks import StructBlock
+from wagtail.images.models import Image
 from wagtail.models import Collection, GroupCollectionPermission
 
-from cast.models import Audio, Post
+from cast.blocks import AudioChooserBlock
+from cast.models import Audio, Episode, Post
+from cast.views.audio import _posts_with_audio_in_draft
 
 
 def invalid_m4a_upload():
@@ -584,6 +589,71 @@ class TestAudioDelete:
 
         assert "This audio is still in use." in content
         assert content.count("unpublished draft") == 1
+
+    def test_delete_names_pages_with_the_audio_only_in_unpublished_changes(
+        self, admin_client, audio_urls, blog, post, episode, body, body_with_audio
+    ):
+        audio = audio_urls.audio
+        other = Audio.objects.create(user=audio.user, title="other")
+        never_published = Post(title="second draft", slug="second-draft", body=body, live=False)
+        blog.add_child(instance=never_published)
+        never_published.save_revision()
+        # saved like in the page editor: the row of the page keeps its published content
+        for page in (post, never_published):
+            draft = Post.objects.get(pk=page.pk)
+            draft.body = body_with_audio
+            draft.save_revision()
+        draft = Episode.objects.get(pk=episode.pk)
+        draft.podcast_audio = other
+        draft.save_revision()
+
+        used_by = admin_client.get(audio_urls.delete).context["used_by"]
+        assert {page.pk for page, _ in used_by} == {post.pk, never_published.pk, episode.pk}
+
+        used_by = admin_client.get(reverse("castaudio:delete", args=(other.pk,))).context["used_by"]
+        assert [page.pk for page, _ in used_by] == [episode.pk]
+
+    def test_delete_names_unpublished_changes_with_the_audio_in_a_custom_block(
+        self, admin_client, audio_urls, post, monkeypatch
+    ):
+        teaser = StructBlock([("audio", AudioChooserBlock())])
+        teaser.set_name("teaser")
+        overview = Post._meta.get_field("body").stream_block.child_blocks["overview"]
+        monkeypatch.setitem(overview.child_blocks, "teaser", teaser)
+        value = [{"type": "teaser", "value": {"audio": audio_urls.audio.pk}}]
+        post.body = json.dumps([{"type": "overview", "value": value}])
+        post.save_revision()
+
+        used_by = admin_client.get(audio_urls.delete).context["used_by"]
+
+        assert [page.pk for page, _ in used_by] == [post.pk]
+
+    def test_delete_ignores_unpublished_changes_with_other_media(
+        self, admin_client, audio_urls, image, post, django_assert_num_queries
+    ):
+        # an image with the number of the audio, and another audio whose number starts with the same digits
+        audio = audio_urls.audio
+        image_with_same_id = Image.objects.create(
+            pk=audio.pk + 1000, title="same number", file=image.file.name, width=1, height=1
+        )
+        Audio.objects.create(pk=image_with_same_id.pk, user=audio.user, title="same number")
+        Audio.objects.create(pk=int(f"{audio.pk}0"), user=audio.user, title="same digits")
+        post.body = json.dumps(
+            [
+                {
+                    "type": "overview",
+                    "value": [
+                        {"type": "image", "value": image_with_same_id.pk},
+                        {"type": "audio", "value": int(f"{audio.pk}0")},
+                    ],
+                }
+            ]
+        )
+        post.save_revision()
+
+        with django_assert_num_queries(1):
+            assert _posts_with_audio_in_draft(audio) == []
+        assert _posts_with_audio_in_draft(Audio.objects.get(pk=image_with_same_id.pk)) == []
 
     def test_delete_does_not_name_pages_the_user_may_not_edit(self, client, audio_urls, episode):
         editor = get_user_model().objects.create_user("audio-editor", password="password")
