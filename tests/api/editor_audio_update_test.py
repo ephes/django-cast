@@ -3,6 +3,7 @@ from datetime import time, timedelta
 
 import pytest
 from django.core.cache import cache
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -385,7 +386,27 @@ class TestAudioMetadataRevision:
         assert response.status_code == 200, response.content
         assert response.json()["metadata_revision"] == revision
 
-    def test_the_revision_alone_is_no_update(self, client, audio):
-        response = client.patch(detail_url(audio), {"base_metadata_revision": "x"})
+    def test_chapters_are_only_for_the_files_that_they_were_made_from(self, client, audio_with_chapters):
+        audio, url = audio_with_chapters, detail_url(audio_with_chapters)
+        before = client.get(url).json()
+        data = {"chaptermarks": "00:00:02 First cut", "base_files_revision": before["files_revision"]}
+        for _again in range(2):
+            response = client.patch(url, data)
+            assert response.status_code == 200, response.content
+            assert response.json()["files_revision"] == before["files_revision"]
+
+        audio.refresh_from_db()
+        audio.mp3 = ContentFile(b"a new cut", "new.mp3")
+        audio.save(duration=False)
+        now = client.get(url).json()
+        assert now["files_revision"] != before["files_revision"]
+        assert now["metadata_revision"] == response.json()["metadata_revision"]  # does not know about files
+        response = client.patch(url, data | {"chaptermarks": "00:00:03 First cut"})
+        assert (response.status_code, response.json()["code"]) == (409, "audio_changed")
+        assert client.get(url).json() == now
+
+    @pytest.mark.parametrize("name", ["base_metadata_revision", "base_files_revision"])
+    def test_the_revision_alone_is_no_update(self, client, audio, name):
+        response = client.patch(detail_url(audio), {name: "x"})
         assert response.status_code == 400
         assert response.json()["errors"]["non_field_errors"][0]["code"] == "required"

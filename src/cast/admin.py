@@ -7,6 +7,7 @@ from django.contrib.admin import ModelAdmin
 from django.db.models import QuerySet
 
 from .media_derivation import save_audio_with_derivations, save_video_with_derivations
+from .media_ingest import AUDIO_FILE_FIELDS, rename_uncommitted_files
 from .models import (
     Audio,
     Blog,
@@ -120,6 +121,8 @@ class AudioAdmin(AdminUserMixin, ModelAdmin):
     def save_model(self, request: "HttpRequest", obj: Audio, form: "Form", change: bool) -> None:
         if change and set(form.changed_data).intersection(Audio.audio_formats):
             obj.duration = None
+        # Without a new name a storage may overwrite the file before, and nobody could tell the two apart.
+        rename_uncommitted_files(obj, AUDIO_FILE_FIELDS)
         save_audio_with_derivations(obj)
 
 

@@ -98,7 +98,8 @@ def test_finished_episode_from_upload_to_page(api_client, client, admin_user, po
 
     def send(status):
         upload = SimpleUploadedFile("episode.vtt", WEBVTT.encode(), content_type="text/vtt")
-        return call("put", transcript_url, status, {"transcript": upload, "base_revision": ""}, "multipart")
+        source = {"audio": audio["id"], "base_files_revision": audio["files_revision"]}
+        return call("put", transcript_url, status, {"transcript": upload, "base_revision": "", **source}, "multipart")
 
     sent = send(201)
     assert sent["changed"] is True

@@ -144,6 +144,25 @@ def audio_metadata_revision(audio: Audio) -> str:
     return hashlib.sha256(json.dumps(state).encode()).hexdigest()
 
 
+def audio_files_revision(audio: Audio) -> str:
+    """Hash of which files an audio has. Any file that is added, replaced or removed changes it.
+
+    Every upload gets a name that no file had before, so the names are enough and the storage is not asked.
+    """
+    files = [[name, field.name] for name, field in audio.uploaded_audio_files]
+    return hashlib.sha256(json.dumps(files).encode()).hexdigest()
+
+
+def refuse_other_files(audio: Audio, base_files_revision: Any) -> None:
+    """Keep what belongs to one recording from another one. The caller holds the lock of the audio row."""
+    if base_files_revision != audio_files_revision(audio):
+        raise EditorFlatError(
+            "audio_changed",
+            "The files of the audio changed since the submitted revision.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
 def serialize_audio(audio: Audio, *, user: Any) -> dict[str, Any]:
     return {
         "id": audio.id,
@@ -153,6 +172,7 @@ def serialize_audio(audio: Audio, *, user: Any) -> dict[str, Any]:
         "transcript_diarization_mode": audio.transcript_diarization_mode,
         "chaptermarks": audio.chapters_as_text,
         "metadata_revision": audio_metadata_revision(audio),
+        "files_revision": audio_files_revision(audio),
         "file_formats": audio.file_formats,
         "mp3": _relative_field_url(audio.mp3),
         "m4a": _relative_field_url(audio.m4a),
@@ -554,7 +574,10 @@ class EditorAudioDetailView(EditorAPIView):
         if not audio_permission_policy.user_has_permission_for_instance(request.user, "change", audio):
             raise EditorPermissionDenied("You cannot change this audio.")
         unsupported = sorted(
-            set(request.data) - set(AUDIO_UPDATE_FIELDS) - set(AUDIO_FILE_FIELDS) - {"base_metadata_revision"}
+            set(request.data)
+            - set(AUDIO_UPDATE_FIELDS)
+            - set(AUDIO_FILE_FIELDS)
+            - {"base_metadata_revision", "base_files_revision"}
         )
         if unsupported:
             raise EditorValidationError(
@@ -592,6 +615,8 @@ class EditorAudioDetailView(EditorAPIView):
                 "The title, subtitle, chapter marks or diarization mode changed since the submitted revision.",
                 status_code=status.HTTP_409_CONFLICT,
             )
+        if "base_files_revision" in request.data:
+            refuse_other_files(audio, request.data["base_files_revision"])
         # A bound ModelForm treats absent fields as cleared, so start from the stored
         # values and overlay only what the request sent.
         form_data: dict[str, Any] = {

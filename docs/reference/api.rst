@@ -1498,7 +1498,8 @@ Status document:
 Fields:
 
 - ``audio`` is ``null`` when the draft has no podcast audio; ``generation``
-  and ``transcript`` are then ``null`` as well.
+  and ``transcript`` are then ``null`` as well. ``files_revision`` says which files the audio has now,
+  see the audio result shape.
 - ``configuration`` describes what a generation requested now would send.
   ``diarization``/``known_speaker`` report each effective site setting and the
   level it came from: ``site`` (the Wagtail Voxhelm settings), ``django``,
@@ -1539,25 +1540,32 @@ Fields:
     Content-Type: multipart/form-data
 
 Stores a transcript made elsewhere for the podcast audio of the episode's latest
-draft. It never starts a generation and does not need Voxhelm. The permissions
+draft, if that is still the recording that the transcript was made from. It never starts a generation and does not need Voxhelm. The permissions
 are those of ``POST``. ``OPTIONS`` lists ``PUT`` in ``Allow``. Fields:
 
 - ``transcript``: exactly one file with at most ``CAST_TRANSCRIPT_UPLOAD_MAX_BYTES`` (10 MiB):
   WebVTT, SubRip, Podlove JSON or PodcastIndex JSON. django-cast makes the
   Podlove, DOTe and WebVTT files from it, with the names of the speakers in each
   (:ref:`foreign_transcripts`). The glossary is not applied.
+- ``audio`` and ``base_files_revision``, both required: the ``id`` and the ``files_revision`` of the audio that the
+  transcript was made from. The answers to its upload, to each ``PATCH`` of it and to
+  ``GET /api/editor/media/audios/{id}/`` have them. Remember them together with the
+  recording. Do not fetch them just before you send the transcript: then they
+  name whatever the episode has by now, and the check is worth nothing.
 - ``base_revision``: ``transcript.revision`` of the last ``GET`` or ``PUT``. Leave it empty
   if the audio has no transcript yet.
 
 Example::
 
     curl -X PUT -H "Authorization: Token …" -F transcript=@episode.vtt -F base_revision= \
+        -F audio=83 -F base_files_revision=5e884898da280471… \
         https://example.com/api/editor/episodes/141/transcript/
 
 The answer is the status document of ``GET`` plus ``changed``: ``201 Created`` for the
 first transcript of the audio, otherwise ``200 OK``. If the site already stores exactly
 these files, ``changed`` is ``false`` and the transcript stays as it is, whatever the
-``base_revision``. After a lost answer, send the same request again.
+``base_revision``. After a lost answer, send the same request again: it is stored once, and
+only for the recording that it names.
 
 ``revision`` changes with every edit of the stored files, and when an editor gives a voice a
 name in Wagtail, because replacing the files loses it. The comparison and the
@@ -1570,7 +1578,12 @@ Errors, which all leave the stored transcript as it is:
 - ``400 validation_error`` at ``transcript`` when there is not exactly one file, or it is
   too large or cannot be read as a transcript.
 - ``400 validation_error`` with ``required`` at ``podcast_audio`` when the draft has no
-  podcast audio.
+  podcast audio, and at ``audio`` or ``base_files_revision`` when they are missing.
+- ``409 audio_changed`` when the draft has another audio by now, or the audio has other files: an
+  editor chose another recording, or replaced, added or removed a file. This is compared after the
+  file was read, under the locks of the page and the audio. Sending the same transcript with the
+  new values would put the words of the old recording at the new one. Do so only if you
+  know that the recording is the same, for example because you added another format of it yourself.
 - ``409 revision_conflict`` when the site has another transcript than ``base_revision``
   names. ``GET`` the current one before you decide to replace it.
 - ``409 generation_active`` while a generation is queued or running. An ``interrupted``
@@ -1711,6 +1724,7 @@ Audio result shape:
       "transcript_diarization_mode": "inherit",
       "chaptermarks": "00:00:00 Intro\n00:12:30.500000 Interview",
       "metadata_revision": "b1946ac92492d234...",
+      "files_revision": "5e884898da280471...",
       "file_formats": "m4a mp3",
       "mp3": "/media/cast_audio/episode.mp3",
       "m4a": "/media/cast_audio/episode.m4a",
@@ -1724,6 +1738,9 @@ Audio result shape:
 ``chaptermarks`` has the text format that uploads and updates accept. ``metadata_revision`` is an
 opaque value that changes with the title, the subtitle, the chapter marks and the diarization
 mode, but not with the files or tags. Send it back as ``base_metadata_revision`` (see below).
+``files_revision`` is an opaque value that changes when a file is added, replaced or removed, and with nothing
+else. Send it back as ``base_files_revision`` with what was made from the recording: its chapter marks (see
+below) and its :ref:`transcript <editor_api_finished_transcript>`.
 
 Video result shape:
 
@@ -1808,6 +1825,10 @@ of these fields:
   title, subtitle, chapter marks or diarization mode have changed since, the answer is
   ``409 revision_conflict``, and neither metadata nor files are saved. Without this field
   there is no such check. It is compared under the write lock of the audio.
+- ``base_files_revision``: the ``files_revision`` your change is based on. If a file was added, replaced or
+  removed since, the answer is ``409 audio_changed``, and nothing is saved. Send it with ``chaptermarks``:
+  their times fit only the recording that they were made from, and ``metadata_revision`` does not know
+  about files. Without this field there is no such check.
 
 Fields not stored on the object are kept. Unknown fields (including
 ``collection`` and file-clear fields) return ``unsupported_field``, an empty
@@ -1852,7 +1873,7 @@ that orphan may be required.
 
 Audio replacements serialize publication within the request. If a row changes
 after form binding, they return ``409 media_changed``; reload before retrying.
-This does not detect earlier edits; send ``base_metadata_revision`` for those.
+This does not detect earlier edits; send ``base_metadata_revision`` and ``base_files_revision`` for those.
 
 Audio creation checks the collection, diarization mode and presence of one
 audio file before reserving admission for form binding and ingestion. Concurrent

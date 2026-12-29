@@ -4,6 +4,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser, Permission
 from django.contrib.contenttypes.models import ContentType
+from django.core.files.storage import FileSystemStorage
 from django.db import connection
 from django.test import RequestFactory, override_settings
 from django.test.utils import CaptureQueriesContext
@@ -151,6 +152,21 @@ def test_audio_model_admin_uses_derivation_service(mocker, audio):
     audio_admin.save_model(None, audio, None, False)
 
     save_audio.assert_called_once_with(audio)
+
+
+@pytest.mark.django_db
+@override_settings(ROOT_URLCONF="tests.spamfilter_admin_urls")
+def test_audio_admin_never_reuses_a_file_name(admin_client, audio, mocker):
+    """A bucket may overwrite a file under its name; then a program could not see that it is another recording."""
+    storage = FileSystemStorage(allow_overwrite=True)
+    mocker.patch.object(Audio._meta.get_field("mp3"), "storage", storage)
+    mocker.patch.object(Audio, "create_duration")
+    names = set()
+    for _cut in range(2):
+        data = {"user": audio.user_id, "title": "t", "data": "{}", "mp3": minimal_mp3_upload("episode.mp3")}
+        assert admin_client.post(reverse("admin:cast_audio_change", args=[audio.pk]), data).status_code == 302
+        names.add(Audio.objects.get(pk=audio.pk).mp3.name)
+    assert len(names) == 2
 
 
 @pytest.mark.django_db

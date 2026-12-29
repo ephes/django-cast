@@ -241,8 +241,13 @@ Features
   ``PUT /api/editor/episodes/{id}/transcript/`` takes WebVTT, SubRip, Podlove or
   PodcastIndex JSON and never overwrites an edit that the program has not seen
   (:ref:`description <editor_api_finished_transcript>`). Transcript answers have a ``revision`` for this.
+  The program names the recording that the transcript was made from, with the ``id`` and the new ``files_revision`` of the
+  audio. If the episode has another recording by then, the answer is ``409 audio_changed`` and nothing is stored.
 - Audio answers of the editor API contain ``chaptermarks`` and ``metadata_revision``. ``PATCH`` of an audio
-  refuses with ``409 revision_conflict`` if the optional ``base_metadata_revision`` is outdated.
+  refuses with ``409 revision_conflict`` if the optional ``base_metadata_revision`` is outdated, and with
+  ``409 audio_changed`` if the files are no longer those of the optional ``base_files_revision``, so that chapter marks
+  of an old recording do not end up at a new one. Audio files uploaded in the Django admin get a unique name for this, as
+  all others already did.
 - A site can issue API tokens that change drafts only, never what is published or scheduled,
   by setting ``drafts_only`` on ``request.auth`` (:ref:`editor_api_drafts_only`).
 

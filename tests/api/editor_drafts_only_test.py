@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from cast.api.editor import transcripts as editor_transcripts
+from cast.api.editor.media import audio_files_revision
 from cast.models import Audio, Transcript
 from tests.factories import EpisodeFactory, PostFactory
 
@@ -42,6 +43,10 @@ def audio_block(audio):
     return json.dumps([{"type": "overview", "value": [{"type": "audio", "value": audio.pk}]}])
 
 
+def source(audio):
+    return {"audio": audio.pk, "base_files_revision": audio_files_revision(audio)}
+
+
 def refusals(client, audio, episode):
     """Status and code of every request that changes the audio or its transcript."""
     detail_url = reverse("cast:api:editor_media_audio_detail", kwargs={"pk": audio.pk})
@@ -49,7 +54,7 @@ def refusals(client, audio, episode):
     upload = SimpleUploadedFile("a.vtt", WEBVTT)
     responses = [
         client.patch(detail_url, {"chaptermarks": "00:00:01 Changed"}),
-        client.put(transcript_url, {"transcript": upload, "base_revision": ""}, format="multipart"),
+        client.put(transcript_url, {"transcript": upload, "base_revision": "", **source(audio)}, format="multipart"),
         client.post(transcript_url),
     ]
     return [(response.status_code, response.json().get("code")) for response in responses]
@@ -138,7 +143,8 @@ def test_all_others_change_published_things_as_before(api_client, admin_user, ep
     assert api_client.patch(audio_url, {"chaptermarks": "00:00:01 Changed"}).status_code == 200
     upload = SimpleUploadedFile("a.vtt", WEBVTT)
     transcript_url = reverse("cast:api:editor_episode_transcript", kwargs={"pk": episode.pk})
-    assert api_client.put(transcript_url, {"transcript": upload}, format="multipart").status_code == 201
+    data = {"transcript": upload, **source(episode.podcast_audio)}
+    assert api_client.put(transcript_url, data, format="multipart").status_code == 201
     response = api_client.patch(
         reverse("cast:api:editor_episode_detail", kwargs={"pk": episode.pk}),
         {"base_revision_id": episode.latest_revision_id, "title": "Changed"},
