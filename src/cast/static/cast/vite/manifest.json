@@ -4,7 +4,7 @@
     "name": "defineProperty"
   },
   "src/audio/custom-player.ts": {
-    "file": "customPlayer-CLz55SCx.js",
+    "file": "customPlayer-B9lqYRk0.js",
     "name": "customPlayer",
     "src": "src/audio/custom-player.ts",
     "isEntry": true,
@@ -12,7 +12,7 @@
       "_defineProperty-D36W847_.js"
     ],
     "css": [
-      "customPlayer-4gP42p3t.css"
+      "customPlayer-D4k0htOt.css"
     ]
   },
   "src/audio/podlove-player.ts": {

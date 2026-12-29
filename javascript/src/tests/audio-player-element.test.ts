@@ -145,6 +145,26 @@ describe("cast-audio-player transport", () => {
     expect(player.querySelector("details.cast-player__shortcuts")).toBeNull();
   });
 
+  it.each([
+    { top: 100, bottom: 140, style: { top: "648px", bottom: "auto", right: "24px" } },
+    { top: 700, bottom: 740, style: { top: "auto", bottom: "-424px", right: "24px" } },
+  ])("opens the shortcuts next to their button at $top", ({ top, bottom, style }) => {
+    const player = mountPlayer(makePayload());
+    const button = player.querySelector(".cast-player__shortcuts-btn") as HTMLButtonElement;
+    const popover = document.getElementById(button.getAttribute("popovertarget")!) as HTMLElement;
+    Object.assign(popover, { togglePopover: vi.fn() });
+    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1024);
+    vi.spyOn(document.documentElement, "clientHeight", "get").mockReturnValue(768);
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(500);
+    vi.spyOn(button, "getBoundingClientRect").mockReturnValue({ top, bottom, right: 1000 } as DOMRect);
+
+    button.click();
+
+    expect(popover.style).toMatchObject(style);
+    expect(popover.hasAttribute("data-open")).toBe(false);
+    vi.restoreAllMocks();
+  });
+
   it("no-sources renders a disabled state with an unavailable message", () => {
     const player = mountPlayer(makePayload({ sources: [] }));
     const button = player.querySelector(".cast-player__play") as HTMLButtonElement;

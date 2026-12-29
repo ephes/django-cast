@@ -126,6 +126,10 @@
 			const orig = document.getElementById(`comments-form-orig-position-${objectId}`);
 			if (orig) orig.appendChild(form);
 		};
+		const focusComment = (form, options) => {
+			const field = form.elements.namedItem("comment");
+			if (field instanceof HTMLElement) field.focus(options);
+		};
 		const addCommentWrapper = (data, forPreview) => {
 			const objectId = data.object_id;
 			const parentId = data.parent_id;
@@ -209,14 +213,21 @@
 			setTimeout(() => scrollToElement(previewArea, 500, PREVIEW_SCROLL_TOP_OFFSET), 200);
 		};
 		const awaitsApproval = (data) => data.awaiting_approval === true || data.is_moderated === true;
+		let shownMessage = null;
+		let messageTimer;
+		const hideMessage = () => {
+			clearTimeout(messageTimer);
+			if (shownMessage) shownMessage.style.display = "none";
+			shownMessage = null;
+		};
 		const showMessage = (objectId, isModerated) => {
 			const id = isModerated ? `comment-moderated-message-${objectId}` : `comment-added-message-${objectId}`;
 			const el = document.getElementById(id) || (isModerated ? null : document.getElementById(`comment-added-message-${objectId}`));
+			hideMessage();
 			if (!el) return null;
 			el.style.display = "inline";
-			setTimeout(() => {
-				el.style.display = "none";
-			}, isModerated ? 1e4 : 4e3);
+			shownMessage = el;
+			messageTimer = setTimeout(hideMessage, isModerated ? 1e4 : 4e3);
 			return el;
 		};
 		const toggleFailedMessage = (form, visible) => {
@@ -269,6 +280,7 @@
 				const waiting = form.querySelector(".comment-waiting");
 				if (waiting && !preview) waiting.style.display = "inline";
 				toggleFailedMessage(form, false);
+				hideMessage();
 				try {
 					yield refreshOldSecurity(form, formData);
 					const data = yield (yield fetch(ajaxUrl, {
@@ -284,8 +296,11 @@
 						if (preview) commentPreview(data);
 						else {
 							const current = new FormData(form);
-							if (["comment", "parent"].every((field) => current.get(field) === formData.get(field))) resetForm(form);
-							else if (current.get("comment") === formData.get("comment")) {
+							let losesFocus = false;
+							if (["comment", "parent"].every((field) => current.get(field) === formData.get(field))) {
+								losesFocus = document.activeElement === document.body || form.contains(document.activeElement);
+								resetForm(form);
+							} else if (current.get("comment") === formData.get("comment")) {
 								const comment = form.elements.namedItem("comment");
 								if (comment instanceof HTMLTextAreaElement) comment.value = "";
 							}
@@ -294,6 +309,10 @@
 							const newComment = insert ? addComment(data) : null;
 							if (hadPreview && newComment) newComment.style.display = "";
 							onCommentPosted(data, insert);
+							if (losesFocus && newComment) {
+								newComment.setAttribute("tabindex", "-1");
+								newComment.focus({ preventScroll: true });
+							} else if (losesFocus) focusComment(form, { preventScroll: true });
 						}
 					} else showErrors(form, data.errors || {});
 				} catch (err) {
@@ -350,6 +369,7 @@
 			commentWrapper.appendChild(form);
 			const parentField = form.querySelector("#id_parent") || form.elements["parent"];
 			if (parentField) parentField.value = commentId;
+			focusComment(form);
 		};
 		const cancelThreadedReplyForm = (event) => {
 			const target = event.target;

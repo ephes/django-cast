@@ -457,6 +457,63 @@ describe("ajaxcomments", () => {
     expect(document.getElementById("c42")).not.toBeNull();
   });
 
+  describe("focus", () => {
+    const press = (form: HTMLFormElement) => {
+      const button = form.querySelector('button[name="post"]') as HTMLButtonElement;
+      button.focus();
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter: button }));
+    };
+    const field = (form: HTMLFormElement) => form.elements.namedItem("comment") as HTMLTextAreaElement;
+
+    it("goes on from the new comment", async () => {
+      const form = await postAndAnswer({}, moderatedMessage);
+      document.getElementById("c42")!.remove();
+      field(form).value = "second";
+      press(form);
+      await flush();
+      expect(document.activeElement).toBe(document.getElementById("c42"));
+    });
+
+    it("goes back to the form if the comment is held", async () => {
+      const form = await postAndAnswer({ awaiting_approval: true }, moderatedMessage);
+      field(form).value = "second";
+      press(form);
+      await flush();
+      expect(document.activeElement).toBe(field(form));
+    });
+
+    it("stays where the reader has gone in the meantime", async () => {
+      const form = await postAndAnswer({}, `<input id="search" />${moderatedMessage}`);
+      field(form).value = "second";
+      press(form);
+      document.getElementById("search")!.focus();
+      await flush();
+      expect(document.activeElement?.id).toBe("search");
+    });
+
+    it("goes into the form after a click on reply", async () => {
+      const form = await postAndAnswer({ awaiting_approval: true }, moderatedMessage);
+      document.getElementById("comments-1")!.innerHTML =
+        '<ul><li class="comment-wrapper"><div id="c7"><a class="comment-reply-link" data-comment-id="7" href="#c7">Reply</a></div></li></ul>';
+      document.querySelector<HTMLElement>(".comment-reply-link")!.click();
+      expect(document.querySelector("li.comment-wrapper")!.contains(form)).toBe(true);
+      expect(document.activeElement).toBe(field(form));
+    });
+  });
+
+  it("hides the message about the comment before when the next one is sent", async () => {
+    const form = await postAndAnswer({ awaiting_approval: true }, moderatedMessage);
+    const message = document.getElementById("comment-moderated-message-1") as HTMLElement;
+    expect(message.style.display).toBe("inline");
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (globalThis as any).fetch = vi.fn(async () => ({
+      json: async () => ({ success: false, object_id: "1", errors: { comment: "Too long" } }),
+    }) as Response);
+    form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+    await flush();
+    expect(message.style.display).toBe("none");
+  });
+
   describe("signature of a page that has been open for long", () => {
     const now = () => Math.floor(Date.now() / 1000);
     const signedForm = (objectPk: string, timestamp: number | string, hash: string) =>

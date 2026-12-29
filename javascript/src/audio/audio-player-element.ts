@@ -534,7 +534,16 @@ export class CastAudioPlayerElement extends HTMLElement {
     button.addEventListener("click", () => {
       if (typeof (popover as { togglePopover?: () => void }).togglePopover !== "function") {
         popover.toggleAttribute("data-open");
+        return;
       }
+      // Next to the button, on the side with more room. The browser would put it into the corner of the
+      // window. These lengths count from the window as it is before any scrolling.
+      const { top, bottom, right } = button.getBoundingClientRect();
+      const { clientWidth, clientHeight } = document.documentElement;
+      const below = top + bottom < clientHeight;
+      popover.style.right = `${clientWidth - right - window.scrollX}px`;
+      popover.style.top = below ? `${bottom + window.scrollY + 8}px` : "auto";
+      popover.style.bottom = below ? "auto" : `${clientHeight - top - window.scrollY + 8}px`;
     });
     return { button, popover };
   }

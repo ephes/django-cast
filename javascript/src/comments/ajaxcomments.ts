@@ -118,6 +118,11 @@
     if (orig) orig.appendChild(form);
   };
 
+  const focusComment = (form: HTMLFormElement, options?: FocusOptions) => {
+    const field = form.elements.namedItem("comment");
+    if (field instanceof HTMLElement) field.focus(options);
+  };
+
   type AjaxCommentResult = {
     success: boolean;
     html?: string;
@@ -235,15 +240,24 @@
 
   const awaitsApproval = (data: AjaxCommentResult) => data.awaiting_approval === true || data.is_moderated === true;
 
+  let shownMessage: HTMLElement | null = null;
+  let messageTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const hideMessage = () => {
+    clearTimeout(messageTimer);
+    if (shownMessage) shownMessage.style.display = "none";
+    shownMessage = null;
+  };
+
   const showMessage = (objectId: string, isModerated: boolean) => {
     const id = isModerated ? `comment-moderated-message-${objectId}` : `comment-added-message-${objectId}`;
     // A held comment never falls back to the "posted" text.
     const el = document.getElementById(id) || (isModerated ? null : document.getElementById(`comment-added-message-${objectId}`));
+    hideMessage();
     if (!el) return null;
     el.style.display = "inline";
-    setTimeout(() => {
-      el.style.display = "none";
-    }, isModerated ? 10000 : 4000);
+    shownMessage = el;
+    messageTimer = setTimeout(hideMessage, isModerated ? 10000 : 4000);
     return el;
   };
 
@@ -307,6 +321,8 @@
     const waiting = form.querySelector(".comment-waiting") as HTMLElement | null;
     if (waiting && !preview) waiting.style.display = "inline";
     toggleFailedMessage(form, false);
+    // The message about the comment before.
+    hideMessage();
 
     try {
       await refreshOldSecurity(form, formData);
@@ -327,7 +343,10 @@
           commentPreview(data);
         } else {
           const current = new FormData(form);
+          // Moving the form back takes the focus from its button. Elsewhere on the page it stays.
+          let losesFocus = false;
           if (["comment", "parent"].every((field) => current.get(field) === formData.get(field))) {
+            losesFocus = document.activeElement === document.body || form.contains(document.activeElement);
             resetForm(form);
           } else if (current.get("comment") === formData.get("comment")) {
             const comment = form.elements.namedItem("comment");
@@ -338,8 +357,14 @@
           // (``is_moderated``) get it inserted, marked as moderated.
           const insert = data.awaiting_approval !== true || data.is_moderated === true;
           const newComment = insert ? addComment(data) : null;
-          if (hadPreview && newComment) (newComment as HTMLElement).style.display = "";
+          if (hadPreview && newComment) newComment.style.display = "";
           onCommentPosted(data, insert);
+          if (losesFocus && newComment) {
+            newComment.setAttribute("tabindex", "-1");
+            newComment.focus({ preventScroll: true });
+          } else if (losesFocus) {
+            focusComment(form, { preventScroll: true });
+          }
         }
       } else {
         showErrors(form, data.errors || {});
@@ -409,6 +434,7 @@
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const parentField = (form.querySelector("#id_parent") as HTMLInputElement | null) || (form.elements as any)["parent"];
     if (parentField) parentField.value = commentId;
+    focusComment(form);
   };
 
   const cancelThreadedReplyForm = (event: MouseEvent) => {

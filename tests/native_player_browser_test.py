@@ -16,6 +16,7 @@ def player_page():
     assets = Path(__file__).resolve().parents[1] / "src/cast/static/cast/vite"
     manifest = json.loads((assets / "manifest.json").read_text())
     script = manifest["src/audio/custom-player.ts"]["file"]
+    style = manifest["src/audio/custom-player.ts"]["css"][0]
     payload = json.dumps(
         {
             "audioId": 1,
@@ -28,6 +29,7 @@ def player_page():
         }
     )
     html = f"""<!doctype html>
+        <link rel="stylesheet" href="/static/{style}">
         <script type="module" src="/static/{script}"></script>
         <script type="application/json" id="payload">{payload}</script>
         <cast-audio-player data-payload="payload"></cast-audio-player>"""
@@ -36,8 +38,11 @@ def player_page():
         path = urlsplit(route.request.url).path
         if path == "/episode/":
             route.fulfill(body=html, content_type="text/html")
+        elif path == "/short/":
+            route.fulfill(body=html.replace("70000", "1800"), content_type="text/html")
         elif path.startswith("/static/"):
-            route.fulfill(path=assets / path.removeprefix("/static/"), content_type="application/javascript")
+            content_type = "text/css" if path.endswith(".css") else "application/javascript"
+            route.fulfill(path=assets / path.removeprefix("/static/"), content_type=content_type)
         else:
             route.abort()
 
@@ -77,3 +82,26 @@ def test_share_copy_selects_url_when_clipboard_cannot_write(player_page, clipboa
     playwright_api.expect(url).to_be_focused()
     assert url.evaluate("(input) => [input.selectionStart, input.selectionEnd]") == [0, len(url.input_value())]
     playwright_api.expect(dialog.get_by_role("button", name="Copy", exact=True)).to_be_visible()
+
+
+@pytest.mark.parametrize("width", [360, 375, 1280])
+def test_bar_and_windows_fit_the_page(player_page, width):
+    player_page.set_viewport_size({"width": width, "height": 700})
+    player_page.goto("http://testserver/short/")
+    player_page.add_style_tag(content="body { margin: 300px 16px 1500px; font: 16px sans-serif }")
+
+    button = player_page.get_by_role("button", name="Keyboard shortcuts")
+    for scrolled in (0, 200):
+        player_page.evaluate("(top) => scrollTo(0, top)", scrolled)
+        button.click()
+        near = button.bounding_box()
+        window = player_page.locator(".cast-player__shortcuts-popover").bounding_box()
+        assert near["x"] + near["width"] <= width - 16
+        assert abs(window["x"] + window["width"] - near["x"] - near["width"]) < 1
+        gap = max(near["y"] - window["y"] - window["height"], window["y"] - near["y"] - near["height"])
+        assert 7 < gap < 9
+        player_page.keyboard.press("Escape")
+
+    player_page.get_by_role("button", name="Share with current time").click()
+    dialog = player_page.get_by_role("dialog", name="Share").bounding_box()
+    assert dialog["x"] >= 16 and dialog["x"] + dialog["width"] <= width - 16

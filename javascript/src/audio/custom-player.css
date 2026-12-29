@@ -187,6 +187,18 @@ cast-audio-player audio {
   transform: translateY(-1px);
 }
 
+/* Narrow phones: all buttons stay, but the bar would stand out of the page. */
+@media (max-width: 25.5em) {
+  .cast-player__transport {
+    gap: 0.5rem;
+    padding-right: 0.6rem;
+  }
+
+  .cast-player__seek {
+    min-width: 3rem;
+  }
+}
+
 /* Opt-in (CAST_AUDIO_PLAYER_COMPACT_ON_PHONES): the bar fits from 320px on, also
    while an episode is longer than an hour. A phone has no use for the button
    that explains the keyboard shortcuts. */
@@ -243,7 +255,11 @@ cast-audio-player audio {
 }
 
 .cast-player__shortcuts-popover {
+  /* The script places it next to its button. */
+  position: absolute;
+  inset: auto;
   margin: 0;
+  max-width: calc(100vw - 2rem);
   border: 1px solid var(--_line);
   border-radius: var(--_radius);
   padding: 0.8rem 1rem;
@@ -289,6 +305,7 @@ cast-audio-player audio {
 /* ---- Share dialog -------------------------------------------------------- */
 
 .cast-share {
+  box-sizing: border-box;
   border: 1px solid var(--_line);
   border-radius: var(--_radius);
   padding: 1.2rem 1.3rem;
@@ -362,6 +379,8 @@ cast-audio-player audio {
 }
 
 .cast-share__copy {
+  flex: none;
+  white-space: nowrap;
   background: var(--_accent);
   color: var(--_on-accent);
   border-color: transparent;
