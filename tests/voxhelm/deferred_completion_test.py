@@ -1,13 +1,23 @@
 """On a worker backend the completion task looks at the job and comes back, instead of waiting for it."""
 
+import base64
+import json
 from datetime import timedelta
 
 import pytest
 from django.utils import timezone
 
+from cast.devdata import create_transcript
 from cast.models import TranscriptGeneration
+from cast.transcripts.versions import read_previous
 from cast.voxhelm import VoxhelmClient, VoxhelmConnectionError, VoxhelmTranscriptService
 from cast.voxhelm_tasks import CHECK_AGAIN_AFTER, complete_transcript_generation
+from tests.voxhelm.tasks_status_helpers import (
+    VALID_DOTE_ARTIFACT,
+    VALID_PODLOVE_ARTIFACT,
+    VALID_VTT_ARTIFACT,
+    end_attempt,
+)
 
 pytestmark = pytest.mark.django_db
 Status = TranscriptGeneration.Status
@@ -47,11 +57,12 @@ def polls(monkeypatch):
 @pytest.fixture
 def imported(monkeypatch):
     payloads = []
-    monkeypatch.setattr(
-        VoxhelmTranscriptService,
-        "complete_audio_job",
-        lambda self, audio, **kwargs: payloads.append(kwargs["initial_job_payload"]),
-    )
+
+    def complete_audio_job(self, audio, **kwargs):
+        payloads.append(kwargs["initial_job_payload"])
+        end_attempt(kwargs["generation_id"])
+
+    monkeypatch.setattr(VoxhelmTranscriptService, "complete_audio_job", complete_audio_job)
     return payloads
 
 
@@ -117,3 +128,37 @@ def test_a_replaced_attempt_queues_nothing(generation, polls):
     TranscriptGeneration.objects.update(status=Status.FAILED)
     run(generation)
     assert queued() == []
+
+
+def test_a_worker_that_dies_after_the_import_keeps_the_previous_version(
+    generation, monkeypatch, django_capture_on_commit_callbacks
+):
+    class Killed(BaseException):
+        pass
+
+    artifacts = {"podlove": VALID_PODLOVE_ARTIFACT, "dote": VALID_DOTE_ARTIFACT, "vtt": VALID_VTT_ARTIFACT}
+    job = {"id": "job-1", "state": "succeeded", "result": {"artifacts": {name: name for name in artifacts}}}
+    monkeypatch.setattr(VoxhelmClient, "get_job", lambda self, job_id: job)
+    monkeypatch.setattr(VoxhelmClient, "download_artifact", lambda self, path: artifacts[path])
+    transcript = create_transcript(
+        audio=generation.audio, podlove={"transcripts": [{"start_ms": 0, "text": "corrected by hand"}]}
+    )
+    complete = VoxhelmTranscriptService.complete_audio_job
+
+    def complete_and_die(self, *args, **kwargs):
+        complete(self, *args, **kwargs)
+        raise Killed
+
+    with monkeypatch.context() as patch, django_capture_on_commit_callbacks(execute=True):
+        patch.setattr(VoxhelmTranscriptService, "complete_audio_job", complete_and_die)
+        with pytest.raises(Killed):
+            run(generation)
+    generation.refresh_from_db()
+    assert (generation.status, generation.completed_at is None) == (Status.SUCCEEDED, False)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        run(generation)  # the run that was queued before the import
+
+    transcript.refresh_from_db()
+    previous = json.loads(base64.b64decode(read_previous(transcript)["files"]["podlove"]["content"]))
+    assert previous["transcripts"][0]["text"] == "corrected by hand"

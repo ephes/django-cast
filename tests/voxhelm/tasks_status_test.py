@@ -390,7 +390,7 @@ def test_enqueue_audio_transcript_generation_updates_failure_when_retry_submit_f
 
 
 @pytest.mark.django_db
-def test_complete_transcript_generation_marks_success_and_calls_service(mocker, audio):
+def test_complete_transcript_generation_calls_service(mocker, audio):
     generation = TranscriptGeneration.objects.create(
         audio=audio,
         status=TranscriptGeneration.Status.QUEUED,
@@ -404,8 +404,6 @@ def test_complete_transcript_generation_marks_success_and_calls_service(mocker, 
 
     complete_transcript_generation.call(generation.pk, attempt_id=str(generation.attempt_id))
 
-    generation.refresh_from_db()
-    assert generation.status == TranscriptGeneration.Status.SUCCEEDED
     service.complete_audio_job.assert_called_once_with(
         audio,
         job_id="job-42",
@@ -671,6 +669,5 @@ def test_committed_handoff_runs_the_configured_immediate_backend(mocker, audio):
     with TestCase.captureOnCommitCallbacks(execute=True):
         result = _enqueue_audio_transcript_generation(audio=audio)
     result.generation.refresh_from_db()
-    assert result.generation.status == TranscriptGeneration.Status.SUCCEEDED
     assert result.generation.task_result_id
     assert service.complete_audio_job.call_args.kwargs["attempt_id"] == str(result.generation.attempt_id)

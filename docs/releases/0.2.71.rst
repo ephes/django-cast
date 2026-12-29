@@ -357,6 +357,9 @@ Security and hardening
 Fixes
 ~~~~~
 
+- A worker that stops right after it saved a transcript from Voxhelm no longer imports the
+  same transcript a second time. The second import replaced the previous version, and with it
+  the corrections made by hand that **Restore previous version** should bring back.
 - The WebVTT file of a transcript from Voxhelm names the speakers, as the other two files
   already did. This applies to transcripts generated from now on.
 - The status of a transcript in the Wagtail admin goes on updating when you come back to the

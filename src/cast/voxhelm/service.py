@@ -495,11 +495,17 @@ class VoxhelmTranscriptService:
             )
             self._apply_glossary(transcript=transcript, episode=episode)
             if generation_id is not None:
+                # The attempt ends together with the import: a second run would import the same job
+                # again and replace the previous version, which may hold corrections by hand.
                 TranscriptGeneration.objects.using(using).filter(pk=generation_id).update(
                     diarization_quality={
                         "source_fingerprint": transcript.source_fingerprint,
                         "warnings": diarization_warnings(job_payload),
-                    }
+                    },
+                    status=TranscriptGeneration.Status.SUCCEEDED,
+                    error_message="",
+                    completed_at=timezone.now(),
+                    updated_at=timezone.now(),
                 )
             return TranscriptGenerationResult(
                 transcript=transcript,
@@ -600,12 +606,6 @@ class VoxhelmTranscriptService:
                 ):
                     raise type(exc)(f"{message} (Voxhelm job {submission.job_id})") from exc
             raise
-        current.update(
-            status=TranscriptGeneration.Status.SUCCEEDED,
-            error_message="",
-            completed_at=timezone.now(),
-            updated_at=timezone.now(),
-        )
         return replace(result, warnings=submission.warnings)
 
     @staticmethod

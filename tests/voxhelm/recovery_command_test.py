@@ -8,6 +8,7 @@ from django.core.management import CommandError, call_command
 from cast.devdata import create_audio, create_transcript
 from cast.management.commands import generate_transcripts
 from cast.voxhelm import TranscriptGenerationResult, VoxhelmError, service as voxhelm_service
+from tests.voxhelm.tasks_status_helpers import end_attempt
 
 
 @pytest.fixture(params=["podlove", "dote"])
@@ -147,6 +148,7 @@ def test_disappeared_middle_target_is_reported_without_abandoning_batch(mocker):
         if item.pk == audio.pk:
             Audio.objects.filter(pk=retired_id).delete()
         transcript, created = service._get_or_create_transcript(audio=item)
+        end_attempt(kwargs["generation_id"])
         return TranscriptGenerationResult(transcript, created, "job", "https://media.example/audio")
 
     mocker.patch.object(service, "complete_audio_job", side_effect=complete)

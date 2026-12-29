@@ -100,10 +100,3 @@ def complete_transcript_generation(
         )
         if changed:
             raise
-        return
-    current.filter(status=TranscriptGeneration.Status.RUNNING).update(
-        status=TranscriptGeneration.Status.SUCCEEDED,
-        error_message="",
-        completed_at=timezone.now(),
-        updated_at=timezone.now(),
-    )

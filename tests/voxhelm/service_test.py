@@ -537,8 +537,7 @@ def test_generation_settles_when_failure_cannot_be_formatted(mocker, audio, stag
 
     failing.side_effect = None
     service.generate_for_audio(audio)
-    generation.refresh_from_db()
-    assert generation.status == TranscriptGeneration.Status.SUCCEEDED
+    assert finish.called
 
 
 @pytest.mark.django_db
