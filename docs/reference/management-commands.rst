@@ -468,127 +468,17 @@ posters. Duplicate IDs count once. If a selected video disappears before its
 page is loaded, the command reports its ID and stops. Omit the option to scan
 all videos.
 
-Media Backup and Restore
-========================
+Media Files
+===========
 
-These commands require both ``production`` and ``backup`` storage backends to be
-configured in your ``STORAGES`` setting. ``media_missing`` needs ``backup`` only
-with ``--check-backup``. See
-:doc:`../reference/settings` for storage configuration details.
+These commands work on the ``production`` storage backend, which has to be configured
+in your ``STORAGES`` setting. See :doc:`../reference/settings` for storage
+configuration details and :doc:`/operations/backup` for backing up media files.
 
-media_backup
-------------
-
-Copy all media files from production storage to backup storage. By default
-only files not already present in the backup are copied; a file that exists
-under the same path in both storages is never read or compared.
-
-Backup skips symlinks below a local production storage root and reports
-their paths and the ``skipped_links`` count, including with ``--dry-run``
-and ``--refresh-changed``. See :doc:`/operations/backup`.
-
-Every missing-object copy must be saved under exactly the requested key.
-If storage returns a different key, backup and restore report both keys and
-count a path error. Either key may already contain data. Inspect both before
-removing a leftover or retrying the copy. Inventory paths use forward-slash separators on every platform, preserving
-literal characters within storage keys.
-Use storage backends that preserve requested names for backup and restore.
-
-.. code-block:: bash
-
-    # Copy files that are missing in the backup
-    python manage.py media_backup
-
-    # Also refresh backup copies whose content differs from production
-    python manage.py media_backup --refresh-changed
-
-Options:
-
-``--dry-run``
-    Preview missing copies. Combine with ``--refresh-changed`` to preview
-    replacements too. The summary reports ``planned_copy``, ``planned_refresh``,
-    ``unchanged``, ``errors`` and ``skipped_links``. See :doc:`../operations/backup` for counts and exit status.
-
-``--refresh-changed``
-    Also compare every file that exists in both storages. Outside a dry run,
-    overwrite the backup copy when it differs from production. Use this after changing a
-    file in place, for example with ``media_replace``: without it the backup
-    keeps the bytes it copied first, and a later ``media_restore`` would bring
-    back the old file.
-
-    Files are compared by content. Different sizes mark a file as changed
-    without reading it; equal sizes prove nothing, so both copies are then read
-    completely and their SHA-256 digests compared. Every existing file
-    with equal sizes is downloaded from both storages on each run, which
-    costs time and transfer on remote storage. Unchanged files are not
-    rewritten. When applying changes, staging verification reads the source again
-    and reads the staged target bytes. A digest mismatch refuses publication.
-    Each verification and save stream has its own 16 GiB byte ceiling
-    and a 300 second deadline that grows with the object size (at most
-    about 68 minutes); for save streams only the time spent opening,
-    reading and positioning the stream counts, not the backend's upload work
-    between reads.
-    Exceeding it reports a path error. Digests also require agreement with
-    the reported object size when available, except for gzip-decoded S3 or
-    Google Cloud streams. A failed size lookup reports a path error.
-    See :doc:`../operations/backup` for inventory limits, synchronous I/O
-    limitations and the same-host publication concurrency contract.
-
-    In write mode a changed file is first copied to a temporary key next to the target
-    (``<path>.django-cast-refresh-<random>.tmp``) in the backup storage, and
-    the existing backup copy is only overwritten from that complete staged
-    copy. The existing copy is never deleted first. The command verifies the stage
-    against the source SHA-256 digest before the final write. It attempts to remove
-    failed or incomplete staging. If the final overwrite raises, returns a different
-    key, or fails SHA-256 verification at the requested key, the command reports a
-    path error and retains the verified stage for recovery. A backend configured to
-    generate a new name on collision can leave an additional object at the reported key.
-    Verified publication attempts to remove its stage. A deletion failure
-    reports the leftover key as a warning while the copy still counts as
-    copied or refreshed. On publication failure, cleanup attempts every
-    owned staging name except the verified recovery key. Recovery and cleanup
-    details are attached to the original exception before diagnostics are
-    emitted. Inspect reported leftovers before removing them manually.
-
-    The final overwrite itself is only as safe as the backup storage backend
-    makes it. Object storage replaces an object atomically, so a failed
-    overwrite keeps the previous object. A backend that writes in place
-    (``FileSystemStorage`` with ``allow_overwrite``) can leave a partial file
-    under the path if that last write fails. If the source remains available,
-    rerun ``media_backup --refresh-changed`` to repair it. If the source is gone,
-    open/download the reported complete recovery key through the configured
-    target Storage, inspect it, and explicitly save its bytes to the intended
-    destination with an overwrite-capable backend. Verify the destination
-    digest before deleting the recovery key with ``Storage.delete(key)``.
-    Retried commands do not automatically consume or delete older recovery keys.
-    Missing-copy writes are also staged. When a write raises or final
-    verification fails, their final keys and stages are cleaned under the
-    same-host publisher lock; no recovery stage is kept because an ordinary
-    retry copies the file again. A run that is
-    killed can leave a staged ``.tmp`` key on storage. Backup and restore skip and
-    report reserved media staging keys. Inspect and remove abandoned objects
-    manually.
-
-    In write mode the command prints
-    ``copied=<n> refreshed=<n> unchanged=<n> errors=<n> skipped_links=<n>``. A path that cannot be
-    checked, copied, compared or refreshed does not stop the run, but the
-    command then exits with ``CommandError`` (a non-zero exit status). Without
-    the option failed paths are also reported and processing continues.
-
-Backup and restore reserve keys ending in
-``.django-cast-refresh-<32 lowercase hexadecimal characters>.tmp`` for temporary
-sync and replacement data. Backup and restore also recognize legacy
-``.django-cast-replace-<32 lowercase hexadecimal characters>.tmp`` keys. Both
-patterns allow Django-generated ``_<alphanumeric>`` suffixes before ``.tmp``.
-For backup, restore, and replacement, a backend must return the requested staging
-key, allowing Django's relative-path normalization and an alphanumeric rename
-before ``.tmp`` or before the full compound extension. Publication reports any
-other receipt as an error, leaves that key untouched, and attempts to clean up
-the requested stage. Reserved source keys are skipped and reported by name whenever a command walks
-the whole storage; ``media_restore --key`` rejects a reserved key in any letter
-case before it initializes the storages. They remain on the source storage. Similar names outside this
-precise pattern remain ordinary media. Inspect reported leftovers before
-removing them manually.
+``media_sizes`` and ``media_stale`` list the storage and stop with ``media inventory
+incomplete`` if a listing is unsafe or too large: at most 64 directory levels, 10,000
+directories and 1,000,000 files, no directory listed twice, and no names that contain
+a slash, a backslash or a NUL (on Windows also no colon).
 
 media_missing
 -------------
@@ -607,11 +497,10 @@ or ``--type image`` to reduce storage requests. The command groups references
 in memory and checks each distinct key once on ``production``. For each missing
 key it lists every matching model, record ID and field.
 
-Only ``--check-backup`` requires the ``backup`` storage alias. It checks each
-missing key once there and prints a POSIX shell preview command for each
-hit. A local backup must hold a regular file with exactly that name and no
-link below the backup root, as ``media_restore`` requires. Run the preview to verify
-readability.
+Only ``--check-backup`` requires the ``backup`` storage alias. It looks up each
+missing key once there and prints ``backup has`` or ``backup missing`` with the key.
+A local backup must hold a regular file under that name. The command reads no file,
+so a hit does not prove that the file is intact.
 
 The summary counts distinct ``keys``, confirmed production misses (``missing``),
 ``backup_hits`` and ``errors``. Missing objects alone leave the exit status
@@ -621,49 +510,13 @@ are reported as unknown on stderr. The command continues with other keys
 and exits nonzero for an incomplete report. Remote backends must raise
 lookup errors and return false only for absent objects.
 
-media_restore
--------------
-
-Restore media files from backup storage to production storage. Only files
-not already present in production are copied. ``media_restore`` never
-overwrites an existing production file, so it has no ``--refresh-changed``
-option. When it walks the whole backup, a local backup source skips and reports
-links below its configured root in both preview and restore, and the summary
-includes ``skipped_links``. With ``--key``, a selected path that is a link, has
-a linked parent, is not a regular file or is missing (exact spelling) counts as
-an error and makes the command exit nonzero.
-
-.. code-block:: bash
-
-    python manage.py media_restore --dry-run
-    python manage.py media_restore
-
-Use ``--key PATH`` to select a single backup file by its exact storage-relative
-name. Repeat the option for multiple files. Duplicate keys count once.
-The command checks every key's syntax and rejects reserved staging names before
-processing the selection. It accesses selected keys directly instead of walking
-the whole backup. On a filesystem backup it reads the parent directories along
-each selected path to match the exact entry names (the command needs read
-permission on them), and each selected key must name a regular file.
-A link at the file or in a parent directory below the backup root is an error.
-A missing backup key counts as an error even if production has
-the file. Other valid keys are still processed.
-
-Without a selection, the dry run lists the backup and checks which files exist in production. It
-reads each missing file from backup to verify readability and counts it as
-``planned``. Existing files count as ``unchanged``. Reserved staging keys are
-skipped. Neither storage is modified. An incomplete listing or a failed check
-returns a nonzero exit status with partial counts. A subsequent restore checks
-the current inventory again. A concurrent media publisher holding the local
-publication lock causes a check to fail. Retry after the publisher finishes.
-
 media_replace
 -------------
 
 Replace specific files on production storage with versions from the local
 filesystem. Useful when you have a better-compressed version of a video
-but want to keep the same filename. Requires configured ``production`` and
-``backup`` storage backends.
+but want to keep the same filename. Requires a configured ``production``
+storage backend.
 
 .. code-block:: bash
 
@@ -691,14 +544,17 @@ Options:
 The command prints summary counters in the form
 ``planned=<n> replaced=<n> skipped=<n> errors=<n>``. Missing local files are
 reported as skipped. Replacement files are staged to a temporary production
-key before the target path is written. Replacement and sync share the reserved
-``.django-cast-refresh-<32 lowercase hexadecimal characters>.tmp`` suffix
-described above. Backup and restore inventory also skips legacy
-``.django-cast-replace-<32 lowercase hexadecimal characters>.tmp`` keys and
-reports the excluded keys on stderr. The command verifies the staged bytes against the local file
+key before the target path is written. These keys end in
+``.django-cast-refresh-<32 lowercase hexadecimal characters>.tmp``, a reserved
+suffix that ``media_stale`` keeps and reports. The storage must return the
+requested staging key, allowing Django's relative-path normalization and an
+alphanumeric rename before ``.tmp`` or before the full compound extension.
+The command verifies the staged bytes against the local file
 and reopens the requested target to verify its bytes before counting a replacement.
-Each SHA-256 read uses the same 16 GiB ceiling and size-scaled deadline as
-media backup. The returned name must match the requested path after normalizing
+Each SHA-256 read has a ceiling of 16 GiB and a deadline of 300 seconds, extended for
+large objects to their reported size at 4 MiB/s (at most about 68 minutes). The number of
+bytes read must match the size reported by the storage, except for gzip-encoded S3 or Google
+Cloud objects that are decoded on download. The returned name must match the requested path after normalizing
 separators and redundant dot components. If storage returns another key, the
 command reports both names and leaves the returned key in place for inspection.
 This applies to both new and existing targets.
@@ -782,7 +638,7 @@ django-cast/Wagtail-managed media prefixes are eligible for stale reporting
 or deletion, so unrelated objects in the same
 storage backend are ignored by default. Leftover uploads of the removed
 ``File`` model under ``cast_files/`` are no longer reported.
-Requires configured ``production`` and ``backup`` storage backends.
+Requires a configured ``production`` storage backend.
 
 .. warning::
 
@@ -849,8 +705,12 @@ became referenced are skipped. No database rows are deleted. This reduces the
 race window but cannot make a storage deletion atomic with a concurrent upload
 or database write; schedule cleanup when uploads are quiet and retain backups.
 
-Reserved refresh and legacy replacement staging keys are kept and reported
-by name. Inspect these keys before removing them manually.
+Reserved staging keys are kept and reported by name: the
+``.django-cast-refresh-<32 lowercase hexadecimal characters>.tmp`` keys of
+``media_replace`` and of the removed media backup commands, and the older
+``.django-cast-replace-<32 lowercase hexadecimal characters>.tmp`` keys. Both
+patterns allow Django-generated ``_<alphanumeric>`` suffixes before ``.tmp``.
+Inspect these keys before removing them manually.
 
 The command prints candidate paths, their total size in MB, and counts for
 ``candidates``, ``deleted``, ``skipped-reserved``, ``skipped-too-young`` (including

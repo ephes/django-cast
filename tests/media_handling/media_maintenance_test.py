@@ -9,73 +9,8 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from wagtail.images.models import Image, Rendition
 
-from cast.management.commands.storage_backend import sync_media_files
 from cast.models import Blog, Post
 from tests.factories import BlogFactory
-from tests.management_command_helpers import StubOverwriteStorage
-
-
-@pytest.mark.parametrize("mode", ["backup", "refresh", "restore"])
-def test_sync_skips_only_reserved_refresh_scratch_without_deleting_source(mocker, mode):
-    reserved = "album/photo.jpg.django-cast-refresh-" + "a" * 32 + ".tmp"
-    legitimate = {
-        "album/photo.jpg": b"photo",
-        "album/photo.jpg.django-cast-refresh-short.tmp": b"short",
-        "album/photo.jpg.django-cast-refresh-" + "A" * 32 + ".tmp": b"uppercase",
-        reserved + ".backup": b"suffix",
-    }
-    source = StubOverwriteStorage({reserved: b"partial", **legitimate})
-    target = StubOverwriteStorage()
-    command = "media_restore" if mode == "restore" else "media_backup"
-    pair = (target, source) if mode == "restore" else (source, target)
-    mocker.patch(f"cast.management.commands.{command}.get_production_and_backup_storage", return_value=pair)
-    errors = StringIO()
-    options = {"refresh_changed": True} if mode == "refresh" else {}
-    call_command(command, stdout=StringIO(), stderr=errors, **options)
-    assert target._files == legitimate
-    assert source._files == {reserved: b"partial", **legitimate}
-    assert source.deleted == []
-    assert reserved in errors.getvalue()
-    assert "skipped" in errors.getvalue()
-
-
-@pytest.mark.parametrize("refresh", [False, True])
-def test_backup_preview_counts_changes_without_writing(mocker, refresh):
-    source = StubOverwriteStorage({"broken": b"x", "new": b"new", "different": b"now", "same": b"ok"})
-    backup = StubOverwriteStorage({"broken": b"x", "different": b"old", "same": b"ok"})
-    mocker.patch(
-        "cast.management.commands.media_backup.get_production_and_backup_storage", return_value=(source, backup)
-    )
-    original_open = backup.open
-
-    def open_backup(name, mode):
-        if name == "broken":
-            raise OSError("read failed")
-        return original_open(name, mode)
-
-    mocker.patch.object(backup, "open", side_effect=open_backup)
-    output, errors = StringIO(), StringIO()
-    if refresh:
-        with pytest.raises(CommandError, match="Backup preview incomplete") as failure:
-            call_command("media_backup", "--dry-run", "--refresh-changed", stdout=output, stderr=errors)
-        assert failure.value.returncode == 1
-        assert "error syncing broken: read failed" in errors.getvalue()
-        assert "planned_copy=1 planned_refresh=1 unchanged=1 errors=1" in output.getvalue()
-    else:
-        call_command("media_backup", "--dry-run", stdout=output, stderr=errors)
-        assert "planned_copy=1 planned_refresh=0 unchanged=3 errors=0" in output.getvalue()
-        assert source.opened == ["new"]
-        assert backup.open.call_count == 0
-    assert source.saved == source.deleted == backup.saved == backup.deleted == []
-
-
-def test_direct_sync_reports_reserved_leftover_without_error(caplog):
-    reserved = "photo.jpg.django-cast-refresh-" + "0" * 32 + ".tmp"
-    source, target = StubOverwriteStorage({reserved: b"partial"}), StubOverwriteStorage()
-    result = sync_media_files(source, target, refresh_changed=True)
-    assert result.errors == result.copied == result.refreshed == 0
-    assert target._files == {}
-    assert reserved in caplog.text
 
 
 @pytest.mark.django_db

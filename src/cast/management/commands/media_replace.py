@@ -4,9 +4,9 @@ from typing import Any
 from django.core.files.storage import FileSystemStorage
 from django.core.management.base import BaseCommand, CommandError
 
-from .storage_backend import (
+from ._media_storage import (
     content_digest,
-    get_production_and_backup_storage,
+    get_production_storage,
     normalized_media_key,
     temporary_refresh_path,
     validate_media_stage_receipt,
@@ -16,7 +16,7 @@ from .storage_backend import (
 class Command(BaseCommand):
     help = (
         "replace paths on production storage backend with local versions - useful for compressed videos for example "
-        "(requires production and backup storage backends configured)"
+        "(requires a production storage backend configured)"
     )
 
     def add_arguments(self, parser: ArgumentParser) -> None:
@@ -35,7 +35,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        production, _ = get_production_and_backup_storage()
+        production = get_production_storage()
         fs_storage = FileSystemStorage()
         dry_run = options["dry_run"]
         confirmed = options["yes"]

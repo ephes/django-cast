@@ -1,5 +1,4 @@
 import os
-import shlex
 import stat
 from argparse import ArgumentParser
 from collections.abc import Sequence
@@ -11,7 +10,8 @@ from django.db.models import Model
 from wagtail.images import get_image_model
 
 from ...models import Audio, Video
-from .storage_backend import BackupKeyMissing, check_selected_source, selected_media_keys
+from ...utils import validate_storage_component
+from ._media_storage import is_media_staging_key
 
 MEDIA_TYPES = ("audio", "video", "image")
 
@@ -32,6 +32,14 @@ def references(media_type: str | None) -> dict[str, list[str]]:
                 if key:
                     by_key.setdefault(key, []).append(f"{model._meta.label} id={pk} field={field}")
     return by_key
+
+
+def validate_media_key(key: str) -> None:
+    for component in key.split("/"):
+        validate_storage_component(component)
+    # Case-insensitive, because a local storage may resolve a case alias to a staging file.
+    if is_media_staging_key(key.lower()):
+        raise ValueError(f"reserved media staging key: {key!r}")
 
 
 def object_exists(storage: Storage, key: str) -> bool:
@@ -73,7 +81,7 @@ class Command(BaseCommand):
         for key, locations in by_key.items():
             detail = "\n  ".join([repr(key), *locations])
             try:
-                selected_media_keys([key])
+                validate_media_key(key)
                 if object_exists(production, key):
                     continue
             except Exception as exc:
@@ -85,16 +93,13 @@ class Command(BaseCommand):
             if backup is None:
                 continue
             try:
-                # The lookup of media_restore --key, so its preview finds every reported hit.
-                check_selected_source(backup, key)
-            except BackupKeyMissing:
-                self.stdout.write(f"  backup missing {key!r}")
+                found = object_exists(backup, key)
             except Exception as exc:
                 errors += 1
                 self.stderr.write(f"backup unknown {key!r} ({type(exc).__name__})")
-            else:
-                hits += 1
-                self.stdout.write(f"  python manage.py media_restore --dry-run --key={shlex.quote(key)}")
+                continue
+            hits += found
+            self.stdout.write(f"  backup {'has' if found else 'missing'} {key!r}")
 
         self.stdout.write(f"keys={len(by_key)} missing={missing} backup_hits={hits} errors={errors}")
         if errors:

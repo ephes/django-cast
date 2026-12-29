@@ -11,7 +11,7 @@ from willow.image import Image as WillowImage, UnrecognisedImageFormatError
 
 from cast.image_metadata import GPSInspectionBudgetExceeded, has_gps
 
-from .storage_backend import CONTENT_CHUNK_SIZE, MediaReadBudget, MediaReadBudgetExceeded, bounded_media_chunks
+from ._media_storage import CONTENT_CHUNK_SIZE, MediaReadBudget, MediaReadBudgetExceeded, bounded_media_chunks
 
 MAX_ORIGINAL_BYTES = 64 * 1024**2
 

@@ -162,12 +162,6 @@ Configure separate storage backends through Django's ``STORAGES`` setting:
         "production": {
             "BACKEND": "storages.backends.s3boto3.S3Boto3Storage",
         },
-        "backup": {
-            "BACKEND": "django.core.files.storage.FileSystemStorage",
-            "OPTIONS": {
-                "location": "/backup/media",
-            },
-        },
         "cast_private_media": {
             "BACKEND": "django.core.files.storage.FileSystemStorage",
             "OPTIONS": {
@@ -354,16 +348,7 @@ counts; omit ``--delete`` for the default dry run. See
 Backup and Restore
 ~~~~~~~~~~~~~~~~~~
 
-Sync media between storages::
-
-    # Backup from production to backup storage
-    python manage.py media_backup
-
-    # Also refresh backup copies of files that changed in place
-    python manage.py media_backup --refresh-changed
-
-    # Restore from backup to production
-    python manage.py media_restore
+django-cast has no backup command for media files. See :doc:`/operations/backup`.
 
 Media Analysis
 ~~~~~~~~~~~~~~

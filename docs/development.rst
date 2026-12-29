@@ -509,9 +509,8 @@ Test Database Management
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
 Each parallel worker uses ``tests/test_database.sqlite3_gw0`` (through ``_gw3``)
-with its own ``.fingerprint``. Worker-local temporary directories also isolate media
-publication locks; subprocesses inherit the same directory and keep testing real
-lock contention. The serial fallback uses ``tests/test_database.sqlite3``.
+with its own ``.fingerprint``. Each worker also has its own temporary directory, which
+its subprocesses inherit. The serial fallback uses ``tests/test_database.sqlite3``.
 The test database is reused between test runs for performance
 (``--reuse-db``) and is built directly from the models rather than by applying migrations
 (``--no-migrations``). Nothing updates the schema of a database that already exists, so it goes

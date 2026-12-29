@@ -940,11 +940,10 @@ demo fallback without remote fetches.
 Storages
 ********
 
-Configure Backup Storage
-========================
+Configure Storages
+==================
 
-If you store your media files on S3, you can configure a local backup storage
-like this:
+If you store your media files on S3, you can configure the storages like this:
 
 .. code-block:: python
 
@@ -952,12 +951,6 @@ like this:
       "default": {"BACKEND": "config.settings.local.CustomS3Boto3Storage"},
       "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
       "production": {"BACKEND": "config.settings.local.CustomS3Boto3Storage"},
-      "backup": {
-          "BACKEND": "django.core.files.storage.FileSystemStorage",
-          "OPTIONS": {
-              "location": ROOT_DIR.path("backups").path("media"),
-          },
-      },
       "cast_private_media": {
           "BACKEND": "django.core.files.storage.FileSystemStorage",
           "OPTIONS": {
@@ -969,6 +962,12 @@ like this:
           "BACKEND": "config.settings.local.CustomS3Boto3Storage",
       },
     }
+
+``production`` is the storage that the media management commands such as
+``media_stale``, ``media_sizes`` and ``media_replace`` work on. An optional
+``backup`` alias pointing to a copy of the media files is only used by
+``media_missing --check-backup``. See :doc:`/operations/backup` for backing up
+media files.
 
 ``cast_public_transcripts`` stores public transcript artifacts
 (``Transcript.podlove``, ``Transcript.vtt``, and ``Transcript.dote``). These
