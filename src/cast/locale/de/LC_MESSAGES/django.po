@@ -2475,6 +2475,14 @@ msgstr "Läuft"
 msgid "Succeeded"
 msgstr "Fertig"
 
+#: models/transcript_generation.py
+msgid ""
+"The audio file was replaced before its transcript was finished. Generate the "
+"transcript again."
+msgstr ""
+"Die Audiodatei wurde ausgetauscht, bevor ihr Transkript fertig war. Erzeuge "
+"das Transkript noch einmal."
+
 #: models/transcript_glossary.py
 msgid "Podcast whose transcripts use this term."
 msgstr "Der Podcast, dessen Transkripte diesen Begriff verwenden."
@@ -4913,6 +4921,30 @@ msgstr "Es gibt keine vorherige Version."
 #: transcripts/versions.py
 msgid "The previous version could not be read."
 msgstr "Die vorherige Version konnte nicht gelesen werden."
+
+#: views/audio.py
+msgid "podcast audio of the published episode"
+msgstr "Podcast-Audio der veröffentlichten Folge"
+
+#: views/audio.py
+msgid "in the published text"
+msgstr "im veröffentlichten Text"
+
+#: views/audio.py
+msgid "podcast audio of a scheduled version"
+msgstr "Podcast-Audio einer geplanten Fassung"
+
+#: views/audio.py
+msgid "in the text of a scheduled version"
+msgstr "im Text einer geplanten Fassung"
+
+#: views/audio.py
+msgid "podcast audio of a draft"
+msgstr "Podcast-Audio eines Entwurfs"
+
+#: views/audio.py
+msgid "in the text of a draft"
+msgstr "im Text eines Entwurfs"
 
 #: views/audio.py
 #, python-format

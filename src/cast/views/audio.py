@@ -1,9 +1,10 @@
+from collections import defaultdict
 from collections.abc import Iterable
 from typing import Any
 
 from django.apps import apps
 from django.contrib.contenttypes.models import ContentType
-from django.db.models import Q, QuerySet
+from django.db.models import Q
 from django.http import HttpRequest, HttpResponse
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _, ngettext
@@ -55,8 +56,19 @@ def _extra_audio_edit_context(request: HttpRequest, audio: Audio) -> dict[str, A
     }
 
 
-def _posts_with_audio_in_revision(audio: Audio) -> set[int]:
-    """Return the ids of the posts whose unpublished changes or scheduled version use this audio."""
+# How a page uses an audio: in which version, and as the podcast audio of an episode or in the text.
+AUDIO_USES = {
+    "published:podcast_audio": _("podcast audio of the published episode"),
+    "published:body": _("in the published text"),
+    "scheduled:podcast_audio": _("podcast audio of a scheduled version"),
+    "scheduled:body": _("in the text of a scheduled version"),
+    "draft:podcast_audio": _("podcast audio of a draft"),
+    "draft:body": _("in the text of a draft"),
+}
+
+
+def _audio_uses_in_revisions(audio: Audio) -> dict[int, set[str]]:
+    """Return how the unpublished changes and scheduled versions of posts use this audio, by the id of the post."""
     using = audio._state.db
     post_types = ContentType.objects.db_manager(using).get_for_models(
         *(model for model in apps.get_models() if issubclass(model, Post))
@@ -71,33 +83,42 @@ def _posts_with_audio_in_revision(audio: Audio) -> set[int]:
         with_number |= Q(content__body__icontains=f": {audio.pk}{end}")
     revisions = Revision.objects.using(using).filter(waiting, with_number, content_type__in=post_types.values())
     body_block = Post._meta.get_field("body").stream_block
-    post_ids = set()
+    uses: dict[int, set[str]] = defaultdict(set)
     for revision in revisions:
         post = revision.as_object()
-        if getattr(post, "podcast_audio_id", None) == audio.pk or any(
+        version = "draft" if revision.approved_go_live_at is None else "scheduled"
+        if getattr(post, "podcast_audio_id", None) == audio.pk:
+            uses[post.pk].add(f"{version}:podcast_audio")
+        if any(
             model is Audio and object_id == str(audio.pk)
-            for model, object_id, *_ in body_block.extract_references(post.body)
+            for model, object_id, *_rest in body_block.extract_references(post.body)
         ):
-            post_ids.add(post.pk)
-    return post_ids
+            uses[post.pk].add(f"{version}:body")
+    return uses
 
 
-def _posts_using_audio(audio: Audio) -> QuerySet[Post]:
-    """The posts and episodes that lose this audio when it is deleted."""
+def _pages_using_audio(audio: Audio) -> list[tuple[Post, list[str]]]:
+    """The posts and episodes that lose this audio when it is deleted, and how they use it."""
     using = audio._state.db
+    as_podcast_audio = set(audio.episodes.using(using).values_list("pk", flat=True))
     # ``Post.audios`` is only filled when a post is published; the reference index also knows the body of a post
     # that was never published, as it was first saved.
+    in_body = set(Post.audios.through.objects.using(using).filter(audio=audio).values_list("post", flat=True))
     references = ReferenceIndex.get_references_to(audio).using(using).filter(base_content_type__model="page")
-    return (
-        Post.objects.using(using)
-        .filter(
-            Q(pk__in=audio.episodes.using(using).values("pk"))
-            | Q(pk__in=Post.audios.through.objects.using(using).filter(audio=audio).values("post"))
-            | Q(pk__in=[int(pk) for pk in references.values_list("object_id", flat=True)])
-            | Q(pk__in=_posts_with_audio_in_revision(audio))
-        )
-        .order_by("title", "pk")
-    )
+    for page_id, model_path in references.values_list("object_id", "model_path"):
+        (as_podcast_audio if model_path == "podcast_audio" else in_body).add(int(page_id))
+    in_revisions = _audio_uses_in_revisions(audio)
+    posts = Post.objects.using(using).filter(pk__in=as_podcast_audio | in_body | in_revisions.keys())
+    used_by = []
+    for post in posts.order_by("title", "pk"):
+        version = "published" if post.live else "draft"
+        uses = set(in_revisions.get(post.pk, ()))
+        if post.pk in as_podcast_audio:
+            uses.add(f"{version}:podcast_audio")
+        if post.pk in in_body:
+            uses.add(f"{version}:body")
+        used_by.append((post, [use for use in AUDIO_USES if use in uses]))
+    return used_by
 
 
 def _warn_about_withdrawn_voice_samples(request: HttpRequest, audio: Audio) -> None:
@@ -166,7 +187,8 @@ audio_admin_config = MediaAdminConfig(
     edit_form_initial=_audio_edit_form_initial,
     get_files_for_size=_audio_files_for_size,
     extra_edit_context=_extra_audio_edit_context,
-    get_used_by=_posts_using_audio,
+    get_used_by=_pages_using_audio,
+    use_labels=AUDIO_USES,
 )
 
 _views = MediaAdminViews(audio_admin_config)

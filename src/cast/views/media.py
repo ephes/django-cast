@@ -94,8 +94,12 @@ def reindex_saved(request: HttpRequest, obj: Any, describe: Callable[[Any], Any]
     return indexed
 
 
-def delete_revision(obj: Any, user: Any, used_by: Iterable[models.Model] = ()) -> str:
-    """Digest of the reviewed media generation: every stored column, including file names, and the pages using it.
+# The pages that use an item, each with the ways it does.
+UsedBy = Iterable[tuple[Any, Iterable[str]]]
+
+
+def delete_revision(obj: Any, user: Any, used_by: UsedBy = ()) -> str:
+    """Digest of the reviewed media generation: every stored column, including file names, and how pages use it.
 
     The database alias is deliberately left out: the confirmation page may be read from
     a replica while the deletion compares the row loaded from the write database.
@@ -104,16 +108,16 @@ def delete_revision(obj: Any, user: Any, used_by: Iterable[models.Model] = ()) -
         "model": obj._meta.label,
         "user": user.pk,
         "fields": {field.attname: field.value_to_string(obj) for field in obj._meta.concrete_fields},
-        "used_by": sorted(page.pk for page in used_by),
+        "used_by": sorted((page.pk, sorted(uses)) for page, uses in used_by),
     }
     return hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()
 
 
-def sign_delete_confirmation(obj: Any, user: Any, used_by: Iterable[models.Model] = ()) -> str:
+def sign_delete_confirmation(obj: Any, user: Any, used_by: UsedBy = ()) -> str:
     return signing.dumps(delete_revision(obj, user, used_by), salt=DELETE_CONFIRMATION_SALT)
 
 
-def delete_confirmation_matches(obj: Any, user: Any, token: str, used_by: Iterable[models.Model] = ()) -> bool:
+def delete_confirmation_matches(obj: Any, user: Any, token: str, used_by: UsedBy = ()) -> bool:
     try:
         revision = signing.loads(token, salt=DELETE_CONFIRMATION_SALT, max_age=DELETE_CONFIRMATION_MAX_AGE)
     except signing.BadSignature:  # includes SignatureExpired
@@ -158,8 +162,9 @@ class MediaAdminConfig:
     # The form for new media, if it is another one than for editing.
     get_upload_form: Callable[[], type[ModelForm]] | None = None
     extra_edit_context: Callable[[HttpRequest, Any], dict[str, Any]] = field(default=lambda request, obj: {})
-    # The pages that lose this item when it is deleted, from the database of the item.
-    get_used_by: Callable[[Any], Iterable[Any]] = field(default=lambda obj: ())
+    # The pages that lose this item when it is deleted, from the database of the item, and how they use it.
+    get_used_by: Callable[[Any], UsedBy] = field(default=lambda obj: ())
+    use_labels: dict[str, Any] = field(default_factory=dict)
 
     def upload_form_class(self) -> Any:
         return (self.get_upload_form or self.get_form)()
@@ -404,7 +409,10 @@ class MediaAdminViews:
         context = {
             config.singular_context_name: obj,
             "delete_confirmation": sign_delete_confirmation(obj, request.user, used_by),
-            "used_by": [(page, page.permissions_for_user(request.user).can_edit()) for page in used_by],
+            "used_by": [
+                (page, page.permissions_for_user(request.user).can_edit(), [config.use_labels[use] for use in uses])
+                for page, uses in used_by
+            ],
         }
         return render(request, f"{config.template_dir}/confirm_delete.html", context, status=status)
 

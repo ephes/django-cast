@@ -11,8 +11,8 @@
         {% icon name="warning" %}
         <p>{% trans "This audio is still in use. If you delete it, these pages lose it, and an episode without its podcast audio disappears from the feed:" %}</p>
         <ul>
-          {% for page, can_edit in used_by %}
-            <li>{% if can_edit %}<a href="{% url 'wagtailadmin_pages:edit' page.pk %}">{{ page.get_admin_display_title }}</a>{% else %}{% trans "A page you may not edit" %}{% endif %}</li>
+          {% for page, can_edit, uses in used_by %}
+            <li>{% if can_edit %}<a href="{% url 'wagtailadmin_pages:edit' page.pk %}">{{ page.get_admin_display_title }}</a>{% else %}{% trans "A page you may not edit" %}{% endif %} ({{ uses|join:", " }})</li>
           {% endfor %}
         </ul>
       </div>
