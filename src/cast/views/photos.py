@@ -6,7 +6,9 @@ gets lost it repeats the request, and ``UploadReceipt`` keeps that from storing 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import timedelta
+from functools import wraps
 from typing import Any
 from uuid import UUID
 
@@ -14,7 +16,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
@@ -33,6 +35,7 @@ from wagtail.images.models import Image
 from wagtail.images.widgets import AdminImageChooser
 from wagtail.models import Collection, Page, ReferenceIndex
 
+from .. import appsettings
 from ..api.editor.errors import EditorFlatError, EditorValidationError
 from ..api.editor.media import EditorImageListCreateView, usable_image_collections
 from ..api.editor.parsers import EditorJSONParser
@@ -62,6 +65,23 @@ def claim(user: Any, key: UUID) -> UploadReceipt:
         raise AlreadyStored from None
     UploadReceipt.objects.filter(user=user, created_at__lt=timezone.now() - RECEIPT_AGE).delete()
     return receipt
+
+
+def photos_are_offered() -> bool:
+    """Tell whether this site has the page and the uploads of galleries. Posts refer to Wagtail's own image model."""
+    return appsettings.CAST_POST_PHOTOS and get_image_model() is Image
+
+
+def if_photos_are_turned_on(view: Callable[..., HttpResponse]) -> Callable[..., HttpResponse]:
+    """Answer 404 on a site that sets ``CAST_POST_PHOTOS`` to ``False``."""
+
+    @wraps(view)
+    def wrapped(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if not appsettings.CAST_POST_PHOTOS:
+            raise Http404
+        return view(request, *args, **kwargs)
+
+    return wrapped
 
 
 def photo_collections(user: Any) -> list[Collection]:

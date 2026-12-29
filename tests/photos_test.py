@@ -137,7 +137,7 @@ class TestPage:
         assert shown(author)
         assert not shown(writer("add_page", images=()))
         assert not shown(writer())
-        mocker.patch("cast.wagtail_hooks.get_image_model", return_value=object)
+        mocker.patch("cast.views.photos.get_image_model", return_value=object)
         assert not shown(author)
 
     def test_a_custom_image_model_is_not_supported(self, author, mocker):
@@ -409,8 +409,26 @@ def test_deleting_a_post_forgets_its_receipt(author, blog, post):
 @pytest.mark.parametrize("supported", [True, False])
 def test_the_page_editor_gets_the_button_for_several_photos(cms, post, admin_user, mocker, supported):
     if not supported:
-        mocker.patch("cast.wagtail_hooks.get_image_model", return_value=object)
+        mocker.patch("cast.views.photos.get_image_model", return_value=object)
     html = logged_in(admin_user).get(reverse("wagtailadmin_pages:edit", args=[post.pk])).content.decode()
     assert ('id="cast-gallery-upload"' in html) is supported
     assert "cast.blocks.GalleryBlock" in html
     assert "cast/js/wagtail/gallery-upload.js" in html
+
+
+def test_a_site_can_turn_the_page_and_the_button_off(cms, author, blog, post, settings):
+    start, index = reverse("wagtailadmin_home"), reverse("cast-photos:index")
+    assert f'"url": "{index}"' in cms.get(start).content.decode()
+
+    settings.CAST_POST_PHOTOS = False
+
+    assert index not in cms.get(start).content.decode()
+    edit = logged_in(writer("add_page", "change_page")).get(reverse("wagtailadmin_pages:edit", args=[post.pk]))
+    assert edit.status_code == 200
+    assert 'id="cast-gallery-upload"' not in edit.content.decode()
+    assert cms.get(index).status_code == 404
+    assert cms.get(reverse("cast-photos:done", args=[post.pk])).status_code == 404
+    assert upload(cms).status_code == 404
+    assert cms.post(REMOVE).status_code == 404
+    assert send_post(cms, blog, []).status_code == 404
+    assert not Image.objects.exists()

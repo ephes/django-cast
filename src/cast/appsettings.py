@@ -129,6 +129,8 @@ CAST_SETTING_REGISTRY: dict[str, CastSetting] = {
     ),
     "CAST_PRIVATE_MEDIA_ROOT": CastSetting(""),
     "CAST_AUDIO_UPLOAD_SINGLE_FILE": CastSetting(False, bool),
+    # False: no page "Post photos" and no button for several photos in galleries.
+    "CAST_POST_PHOTOS": CastSetting(True, bool),
     "CAST_AUDIO_UPLOAD_MAX_BYTES": CastSetting(_AUDIO_UPLOAD_MAX_BYTES),
     "CAST_VIDEO_UPLOAD_MAX_BYTES": CastSetting(_VIDEO_UPLOAD_MAX_BYTES),
     "CAST_EDITOR_MEDIA_PROBE_SECONDS": CastSetting(_EDITOR_MEDIA_PROBE_SECONDS),
@@ -209,6 +211,7 @@ if TYPE_CHECKING:
     CAST_EDITOR_SCOPES: dict[str, set[str]]
     CAST_PRIVATE_MEDIA_ROOT: str
     CAST_AUDIO_UPLOAD_SINGLE_FILE: bool
+    CAST_POST_PHOTOS: bool
     CAST_AUDIO_UPLOAD_MAX_BYTES: int
     CAST_VIDEO_UPLOAD_MAX_BYTES: int
     CAST_EDITOR_MEDIA_PROBE_SECONDS: int

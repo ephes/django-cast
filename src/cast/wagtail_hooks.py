@@ -28,8 +28,6 @@ from wagtail.admin.action_menu import ActionMenuItem
 from wagtail.admin.menu import MenuItem
 from wagtail.admin.panels import FieldPanel
 from wagtail.documents.rich_text import DocumentLinkHandler
-from wagtail.images import get_image_model
-from wagtail.images.models import Image
 from wagtail.models import Page
 from wagtail.permissions import page_permission_policy
 from wagtail.rich_text.pages import PageLinkHandler
@@ -69,7 +67,7 @@ from .newsletter.sending import blog_for_post
 from .transcripts.generation_status import get_transcript_generation_status_context
 from .transcripts.glossary import has_common_words
 from .views.newsletter_admin import user_can_send_newsletter
-from .views.photos import photo_script_options
+from .views.photos import photo_script_options, photos_are_offered
 from .views.voxhelm import VoxhelmSettingsEditView, user_can_generate_transcript_for_episode
 from .voxhelm import voxhelm_configured
 
@@ -157,7 +155,7 @@ class PhotosMenuItem(MenuItem):
 
     def is_shown(self, request: HttpRequest) -> bool:
         return (
-            get_image_model() is Image
+            photos_are_offered()
             and get_image_permission_policy().user_has_permission(request.user, "add")
             and page_permission_policy.user_has_permission(request.user, "add")
         )
@@ -178,7 +176,7 @@ def register_photos_menu_item() -> PhotosMenuItem:
 @hooks.register("insert_editor_js")
 def editor_js_gallery_upload() -> str:
     """Tell the galleries of the page editor how to upload several photos at once."""
-    return json_script(photo_script_options(), "cast-gallery-upload") if get_image_model() is Image else ""
+    return json_script(photo_script_options(), "cast-gallery-upload") if photos_are_offered() else ""
 
 
 class VideoMenuItem(MenuItem):

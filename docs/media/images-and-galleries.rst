@@ -67,6 +67,7 @@ If :ref:`CAST_RENDITION_TASK_BACKEND <cast_rendition_task_backend>` names a work
 versions of each photo while the others are still uploading. Without a worker the upload of each photo
 takes longer instead, so that the post itself is published quickly. Both need Wagtail's own image model.
 With an image model of its own a site does not get the menu item.
+:ref:`CAST_POST_PHOTOS <cast_post_photos>` turns the page and the button in galleries off.
 
 .. _upload_gps_privacy:
 

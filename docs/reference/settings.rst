@@ -983,6 +983,18 @@ in different formats share a feed.
 
     CAST_AUDIO_UPLOAD_SINGLE_FILE = True
 
+.. _cast_post_photos:
+
+CAST_POST_PHOTOS
+================
+
+Whether the CMS has the page *Post photos* and the button *Add several photos* in galleries
+(:ref:`post_photos`). Defaults to ``True``. With ``False`` neither is shown, and the addresses of the page answer 404.
+
+.. code-block:: python
+
+    CAST_POST_PHOTOS = False
+
 CAST_AUDIO_UPLOAD_MAX_BYTES
 ===========================
 
