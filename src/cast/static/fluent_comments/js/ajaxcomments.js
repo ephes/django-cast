@@ -219,6 +219,12 @@
 			}, isModerated ? 1e4 : 4e3);
 			return el;
 		};
+		const toggleFailedMessage = (form, visible) => {
+			const message = document.getElementById(`comment-failed-message-${getObjectIdFromForm(form)}`);
+			if (!message) return false;
+			message.style.display = visible ? "" : "none";
+			return true;
+		};
 		const onCommentPosted = (data, inserted) => {
 			const message = showMessage(data.object_id, awaitsApproval(data));
 			if (inserted) {
@@ -262,6 +268,7 @@
 				if (preview) formData.append("preview", "1");
 				const waiting = form.querySelector(".comment-waiting");
 				if (waiting && !preview) waiting.style.display = "inline";
+				toggleFailedMessage(form, false);
 				try {
 					yield refreshOldSecurity(form, formData);
 					const data = yield (yield fetch(ajaxUrl, {
@@ -298,7 +305,7 @@
 							error: err,
 							form
 						}
-					}))) alert("Internal CMS error: failed to post comment data!");
+					})) && !toggleFailedMessage(form, true)) alert("Internal CMS error: failed to post comment data!");
 					if (window.console) console.error(err);
 				}
 			});

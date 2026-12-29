@@ -341,9 +341,14 @@ Features
   back to its original position.
 - **Moderation message**: If the comment requires moderation, a temporary
   message is shown for 4 seconds.
-- **Error event**: On network failure, a ``cast:comments:error`` custom event
-  is dispatched on ``window``. If no listener calls ``preventDefault()``, a
-  fallback ``alert()`` is shown.
+- **Error event**: When the request fails or the server refuses the comment
+  without a JSON answer, for example because comments have been closed in the
+  meantime, a ``cast:comments:error`` custom event is dispatched on ``window``.
+  If no listener calls ``preventDefault()``, the script shows the translated
+  text in ``#comment-failed-message-<object id>``, which
+  ``{% ajax_comment_tags %}`` puts next to the submit buttons. A template
+  without this element gets an ``alert()``. The text of the comment stays in
+  the form.
 
 Template Integration
 ^^^^^^^^^^^^^^^^^^^^

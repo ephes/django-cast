@@ -11,3 +11,6 @@
 <div class="comment-moderated-message" id="comment-moderated-message-{{ target_object.pk }}"{% if not awaiting_approval %} style="display: none;"{% endif %}>
   {% trans "Your comment has been posted, it will be visible for other users after approval." %}
 </div>
+<div class="comment-failed-message" id="comment-failed-message-{{ target_object.pk }}" role="alert" style="display: none;">
+  {% trans "Your comment could not be sent. Please try again. If that does not help, copy your text and reload the page: comments may have been closed in the meantime." %}
+</div>

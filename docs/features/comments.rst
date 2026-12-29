@@ -261,7 +261,9 @@ On success or form-validation errors, the AJAX endpoint returns a JSON object
 with the following fields. Early failures (missing fields, invalid content
 type, security hash mismatch) return a plain-text HTTP 400 response instead.
 An inaccessible Wagtail page target returns HTTP 403 instead of the JSON
-response, including when requesting a comment preview.
+response, including when requesting a comment preview. The bundled script then
+says next to the form that the comment could not be sent (see
+:doc:`/features/frontend`).
 
 JSON fields:
 

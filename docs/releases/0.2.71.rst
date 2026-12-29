@@ -383,6 +383,10 @@ Fixes
 - The custom audio player says "Playback failed. Try again." when an audio file is missing or
   damaged, and tries again when the button is pressed. It showed "Loading…" forever. If there
   is another format, the player goes on with that one. Run ``collectstatic``.
+- A comment that the server refuses, for example because comments were closed in the meantime,
+  gets a translated text next to the form. It was a popup with "Internal CMS error". Sites that
+  override ``fluent_comments/templatetags/ajax_comment_tags.html`` keep the popup until they
+  add the element ``comment-failed-message-…`` from the new template.
 
 - Posts and episodes that are published on schedule show the scheduled date and time in
   the feeds, the lists and on their page. They showed the date on which the draft was

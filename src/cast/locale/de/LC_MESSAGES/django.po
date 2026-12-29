@@ -294,6 +294,16 @@ msgstr "Bitte warten …"
 msgid "Your comment has been posted!"
 msgstr "Dein Kommentar wurde veröffentlicht!"
 
+#: comments/templates/fluent_comments/templatetags/ajax_comment_tags.html
+msgid ""
+"Your comment could not be sent. Please try again. If that does not help, "
+"copy your text and reload the page: comments may have been closed in the "
+"meantime."
+msgstr ""
+"Dein Kommentar konnte nicht gesendet werden. Bitte versuche es noch einmal. "
+"Wenn das nicht hilft, kopiere deinen Text und lade die Seite neu: Vielleicht "
+"sind die Kommentare inzwischen geschlossen."
+
 #: filters.py
 msgid "All"
 msgstr "Alle"

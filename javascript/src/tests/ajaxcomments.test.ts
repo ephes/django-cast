@@ -71,6 +71,43 @@ describe("ajaxcomments", () => {
     expect(document.getElementById("c42")).not.toBeNull();
   });
 
+  it.each([true, false])("says next to the form that a comment was refused (message in the template: %s)", async (message) => {
+    document.body.innerHTML = `
+      <form class="js-comments-form" action="/ajax" id="comment-form-1">
+        <input type="hidden" name="object_pk" value="1" />
+        <textarea name="comment">hello</textarea>
+        <button type="submit" name="post">Post</button>
+        ${message ? '<div id="comment-failed-message-1" role="alert" style="display: none;">Not sent</div>' : ""}
+      </form>
+    `;
+    const alert = vi.spyOn(window, "alert").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const refused = () => new Response("<h1>Bad Request</h1>", { status: 400, headers: { "Content-Type": "text/html" } });
+    const fetchMock = vi.spyOn(window, "fetch").mockResolvedValueOnce(refused());
+    Object.defineProperty(document, "readyState", { value: "complete", configurable: true });
+    vi.resetModules();
+    await import("../comments/ajaxcomments");
+    const form = document.querySelector("form.js-comments-form") as HTMLFormElement;
+    const submit = () => form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+
+    submit();
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect((form.elements.namedItem("comment") as HTMLTextAreaElement).value).toBe("hello");
+    expect(alert).toHaveBeenCalledTimes(message ? 0 : 1);
+    const failed = document.getElementById("comment-failed-message-1");
+    if (!message) return;
+    expect(failed?.style.display).toBe("");
+
+    // Gone while the next attempt runs, and it stays away if the page handles the failure itself.
+    window.addEventListener("cast:comments:error", (event) => event.preventDefault(), { once: true });
+    fetchMock.mockResolvedValueOnce(refused());
+    submit();
+    expect(failed?.style.display).toBe("none");
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalledTimes(2));
+    expect(failed?.style.display).toBe("none");
+    expect(alert).not.toHaveBeenCalled();
+  });
+
   it("adds preview=1 when submitting via the preview button", async () => {
     document.body.innerHTML = `
       <div id="comments-1" class="comments empty"></div>

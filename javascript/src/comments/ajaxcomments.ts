@@ -247,6 +247,14 @@
     return el;
   };
 
+  // The translated text next to the submit button; false if the template of the form has none.
+  const toggleFailedMessage = (form: HTMLFormElement, visible: boolean): boolean => {
+    const message = document.getElementById(`comment-failed-message-${getObjectIdFromForm(form)}`);
+    if (!message) return false;
+    message.style.display = visible ? "" : "none";
+    return true;
+  };
+
   const onCommentPosted = (data: AjaxCommentResult, inserted: boolean) => {
     const message = showMessage(data.object_id, awaitsApproval(data));
     if (inserted) {
@@ -298,6 +306,7 @@
 
     const waiting = form.querySelector(".comment-waiting") as HTMLElement | null;
     if (waiting && !preview) waiting.style.display = "inline";
+    toggleFailedMessage(form, false);
 
     try {
       await refreshOldSecurity(form, formData);
@@ -345,7 +354,7 @@
           detail: { error: err as any, form },
         }),
       );
-      if (!handled) alert("Internal CMS error: failed to post comment data!");
+      if (!handled && !toggleFailedMessage(form, true)) alert("Internal CMS error: failed to post comment data!");
       // eslint-disable-next-line no-console
       if (window.console) console.error(err);
     }

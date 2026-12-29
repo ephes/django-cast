@@ -488,6 +488,12 @@ class TestAwaitingApproval:
         notice = re.search(r'<div class="comment-moderated-message"[^>]*>', content).group(0)
         assert "display: none" in notice  # rendered for every visitor, shown by the script
 
+    def test_post_page_has_the_hidden_text_for_a_refused_comment(self, client, post, comments_enabled):
+        content = client.get(post.get_url()).content.decode("utf-8")
+        message = re.search(rf'<div [^>]*id="comment-failed-message-{post.pk}"[^>]*>', content).group(0)
+        assert "display: none" in message
+        assert 'role="alert"' in message
+
     def test_done_page_follows_only_the_flag(self, client, post, comments_enabled):
         held = get_comments_model().objects.create(
             content_object=post,
