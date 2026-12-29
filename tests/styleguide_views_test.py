@@ -7,7 +7,7 @@ from django.http import Http404
 from django.urls import reverse
 
 from cast.models import Blog, Podcast, Post, TemplateBaseDirectory
-from cast.styleguide import preview, scraping, seed, themes
+from cast.styleguide import preview, seed, themes
 from cast.views import styleguide as styleguide_view
 from cast.views.styleguide import STYLEGUIDE_BLOG_SLUG, STYLEGUIDE_PODCAST_SLUG
 
@@ -394,30 +394,6 @@ def test_styleguide_missing_templates_without_warning(monkeypatch, rf):
     assert theme.warning is None
 
 
-def test_styleguide_extract_cover_image_url():
-    html = '<meta property="og:image" content="/media/cover.jpg">'
-    url = scraping.extract_cover_image_url(html, "https://example.com/show/episode/")
-    assert url == "https://example.com/media/cover.jpg"
-
-
-def test_styleguide_extract_transcript_data_from_section():
-    html = """
-    <section class="transcript-segment">
-      <p class="transcript-meta"><time>00:00:01.000</time></p>
-      <p class="transcript-text">Hello world</p>
-    </section>
-    """
-    data = scraping.extract_transcript_data(html, max_segments=2)
-    assert data is not None
-    assert data["transcripts"][0]["text"] == "Hello world"
-
-
-def test_styleguide_extract_podlove_player_api_url():
-    html = '<podlove-player data-url="/api/audios/podlove/82/post/140/"></podlove-player>'
-    url = scraping.extract_podlove_player_api_url(html, "https://python-podcast.de/show/data-science/")
-    assert url == "https://python-podcast.de/api/audios/podlove/82/post/140/"
-
-
 @pytest.mark.django_db
 @pytest.mark.slow
 def test_styleguide_resets_invalid_blog_and_podcast_themes(settings, admin_client, site, user):
@@ -464,3 +440,34 @@ def test_styleguide_without_auth_middleware_redirects_to_login(settings, rf):
     settings.CAST_ENABLE_STYLEGUIDE = True
     response = styleguide_view.styleguide(rf.get(reverse("cast:styleguide")))
     assert response.status_code == 302
+
+
+def test_styleguide_view_opts_out_of_atomic_requests():
+    assert getattr(styleguide_view.styleguide, "_non_atomic_requests", set()) == {"default"}
+
+
+@pytest.mark.django_db
+@pytest.mark.slow
+def test_settings_of_the_removed_remote_media_have_no_effect(settings, admin_client, site, monkeypatch):
+    """Sites may still set them: the styleguide renders its own media and opens no connection."""
+    settings.CAST_ENABLE_DEV_TOOLS = True
+    settings.CAST_STYLEGUIDE_REMOTE_MEDIA = True
+    settings.CAST_STYLEGUIDE_IMAGE_SOURCE_URLS = ["https://example.com/gallery"]
+    settings.CAST_STYLEGUIDE_VIDEO_SOURCE_URL = "https://example.com/video"
+    settings.CAST_STYLEGUIDE_PODCAST_SOURCE_URL = "https://example.com/podcast"
+    settings.CAST_STYLEGUIDE_TRANSCRIPT_SOURCE_URL = "https://example.com/podcast/transcript"
+    settings.CAST_STYLEGUIDE_REMOTE_ALLOWED_ORIGINS = ["https://media.example.com"]
+    settings.CAST_STYLEGUIDE_REMOTE_ALLOW_PRIVATE = True
+    settings.CAST_STYLEGUIDE_REMOTE_TIMEOUT = 8
+    settings.CAST_STYLEGUIDE_IMAGE_LIMIT = 6
+    settings.CAST_STYLEGUIDE_TRANSCRIPT_MAX_SEGMENTS = 12
+    settings.CAST_STYLEGUIDE_GALLERY_CHUNK_SIZE = 6
+    lookups = []
+    monkeypatch.setattr("socket.getaddrinfo", lambda *args, **kwargs: lookups.append(args) or [])
+
+    response = admin_client.get(reverse("cast:styleguide") + "?theme=plain")
+
+    assert response.status_code == 200
+    assert lookups == []
+    assert "example.com" not in response.context["styleguide_video"].original.url
+    assert response.context["styleguide_transcript"] == seed._styleguide_transcript_data()

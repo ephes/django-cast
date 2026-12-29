@@ -262,7 +262,8 @@ commits paid for twice.
   `cast/styleguide/{seed,remote,context}.py`, expose seeding as a `cast_styleguide_seed` command, make the view
   read-only — keeping the `cast/{theme}/styleguide/index.html` and `sections.html` contracts for the theme repos.
   Fix note (2026-12-22, partial): scraping, remote media, themes, seeding and context live in the `cast.styleguide`
-  package and both commands use it. The staff-only view still seeds on GET.
+  package and both commands use it. The staff-only view still seeds on GET. Since 2026-12-29 the scraping and the
+  remote media are removed; the styleguide only uses its own demo media.
 - **V9. Facet filtering and counting are implemented three times** (medium, duplication) —
   `modal_facet_counts.py:141`. `_apply_selection` re-implements the three `*FacetFilter.filter` methods,
   `_fetch_date_counts` the `TruncMonth` aggregation, `_fetch_*_counts`/`_fetch_*_universe`

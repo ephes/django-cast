@@ -3,6 +3,11 @@
 Date: 2026-09-16   Status: Implemented in commits ``f1162cf5``, ``7e98f13f``, ``db38dba8``, ``72ddd2dd``,
 ``52f9b9f3``, ``8c5928e3``, ``1cf0e857``, ``4f700564``, and this note's closing private-address-policy commit.
 
+## Removed (2026-12-29)
+
+`fetch_bytes`, `FetchPolicy` and the private-address check are gone together with the styleguide's remote media, their
+only user. `cast.safe_fetch` keeps the helpers of the Voxhelm client. The fetcher parts below are historical.
+
 ## Implemented follow-up (2026-12-09)
 
 `fetch_bytes` now pins the connection to the addresses approved by the private-address check (no second DNS

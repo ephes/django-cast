@@ -42,13 +42,11 @@ from cast.models import (
     Post,
     Transcript,
     Video,
-    get_or_create_gallery,
     get_template_base_dir_choices,
 )
 from cast.post_media import prepare_post_media
 
-from . import remote_media, themes
-from .remote_media import StyleguideRemoteMedia
+from . import themes
 
 STYLEGUIDE_BLOG_SLUG = "styleguide-blog"
 STYLEGUIDE_PODCAST_SLUG = "styleguide-podcast"
@@ -74,14 +72,11 @@ class StyleguideSeedData:
     podcast: Podcast
     episode: Episode
     transcript: dict[str, Any]
-    video_url: str | None = None
-    video_poster_url: str | None = None
 
 
 @dataclass(frozen=True)
 class StyleguideAssets:
     user: User
-    remote_media: StyleguideRemoteMedia
     galleries: list[Gallery]
     media: StyleguideMedia
 
@@ -107,15 +102,9 @@ def prepare_styleguide_assets() -> StyleguideAssets:
         user = create_user(name=STYLEGUIDE_USER_NAME, password=STYLEGUIDE_USER_NAME)
         user = _harden_styleguide_user(user)
 
-    remote = remote_media.fetch_styleguide_remote_media(user)
-    galleries = _create_styleguide_galleries(remote.gallery_images, user)
-    media = _create_styleguide_media(
-        audio=remote.audio,
-        gallery=galleries[0] if galleries else None,
-        gallery_images=remote.gallery_images,
-        user=user,
-    )
-    return StyleguideAssets(user, remote, galleries, media)
+    galleries = _create_styleguide_galleries()
+    media = _create_styleguide_media(galleries[0], user)
+    return StyleguideAssets(user, galleries, media)
 
 
 def ensure_styleguide_seed_data(*, assets: StyleguideAssets | None = None) -> StyleguideSeedData:
@@ -126,30 +115,23 @@ def ensure_styleguide_seed_data(*, assets: StyleguideAssets | None = None) -> St
 
 def _seed_styleguide_pages(assets: StyleguideAssets) -> StyleguideSeedData:
     site = _ensure_site()
-    user, remote, galleries, media = assets.user, assets.remote_media, assets.galleries, assets.media
+    user, galleries, media = assets.user, assets.galleries, assets.media
     blog = _ensure_blog(site, user)
     posts = _ensure_posts(blog, user, media, galleries)
     _ensure_styleguide_tags_and_categories(posts)
 
     podcast = _ensure_podcast(site, user)
-    episode, transcript = _ensure_episode(
-        podcast,
-        user,
-        media,
-        galleries,
-        remote.transcript_data,
-    )
+    episode, transcript = _ensure_episode(podcast, user, media, galleries)
     _ensure_podlove_transcript(media.audio, transcript)
     if posts:
         for post in posts:
             _ensure_styleguide_comments(post, site=site, user=user)
-    cover_image = remote.cover_image or media.image
     _apply_styleguide_cover_images(
         blog=blog,
         podcast=podcast,
         posts=posts,
         episode=episode,
-        image=cover_image,
+        image=media.image,
     )
 
     return StyleguideSeedData(
@@ -160,8 +142,6 @@ def _seed_styleguide_pages(assets: StyleguideAssets) -> StyleguideSeedData:
         podcast=podcast,
         episode=episode,
         transcript=transcript,
-        video_url=remote.video_url,
-        video_poster_url=remote.video_poster_url,
     )
 
 
@@ -323,9 +303,8 @@ def _ensure_episode(
     user: User,
     media: StyleguideMedia,
     galleries: list[Gallery],
-    transcript_seed: dict[str, Any] | None,
 ) -> tuple[Episode, dict[str, Any]]:
-    transcript_seed = transcript_seed or _styleguide_transcript_data()
+    transcript_seed = _styleguide_transcript_data()
     if galleries and len(galleries) > 1:
         galleries_for_body = galleries[1:]
     else:
@@ -412,25 +391,8 @@ def _styleguide_post_count() -> int:
     return max(12, pagination_size + 1)
 
 
-def _create_styleguide_galleries(images: list[Image] | None, user: User) -> list[Gallery]:
-    galleries: list[Gallery] = []
-    if images:
-        image_ids = [image.pk for image in images if image and image.pk]
-        images_by_id = {image.pk: image for image in Image.objects.filter(pk__in=image_ids)}
-        ordered_images = [images_by_id[image_id] for image_id in image_ids if image_id in images_by_id]
-        chunk_size = int(appsettings.CAST_STYLEGUIDE_GALLERY_CHUNK_SIZE)
-        for start in range(0, len(ordered_images), chunk_size):
-            chunk = ordered_images[start : start + chunk_size]
-            if not chunk:  # pragma: no cover
-                continue
-            gallery = get_or_create_gallery([image.pk for image in chunk]) or create_gallery(images=chunk)
-            galleries.append(gallery)
-    if not galleries:
-        for _ in range(2):
-            gallery_images = [create_image() for _ in range(4)]
-            gallery = create_gallery(images=gallery_images)
-            galleries.append(gallery)
-    return galleries
+def _create_styleguide_galleries() -> list[Gallery]:
+    return [create_gallery(images=[create_image() for _ in range(4)]) for _ in range(2)]
 
 
 def _styleguide_should_refresh_body(page: Page, serialized_body: str) -> bool:
@@ -445,31 +407,12 @@ def _styleguide_should_refresh_body(page: Page, serialized_body: str) -> bool:
     return current_data != desired_data
 
 
-def _create_styleguide_media(
-    *,
-    audio: Audio | None = None,
-    gallery: Gallery | None = None,
-    gallery_images: list[Image] | None = None,
-    user: Any = None,
-) -> StyleguideMedia:
-    if gallery is None:
-        if gallery_images is None or len(gallery_images) == 0:
-            gallery_images = [create_image() for _ in range(3)]
-        image = gallery_images[0] if gallery_images else create_image()
-        gallery = get_or_create_gallery([image.pk for image in gallery_images]) or create_gallery(
-            images=gallery_images
-        )
-    else:
-        image = gallery.images.first() or create_image()
-    mp4_file = create_mp4_file(fixture_name="test_video.mp4")
-    video = create_video(mp4_file=mp4_file, user=user)
-    if audio is None:
-        audio = create_audio(user=user, unique_filenames=True)
+def _create_styleguide_media(gallery: Gallery, user: User) -> StyleguideMedia:
     return StyleguideMedia(
-        audio=audio,
+        audio=create_audio(user=user, unique_filenames=True),
         gallery=gallery,
-        image=image,
-        video=video,
+        image=gallery.images.order_by("pk")[0],
+        video=create_video(mp4_file=create_mp4_file(fixture_name="test_video.mp4"), user=user),
     )
 
 

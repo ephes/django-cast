@@ -13,16 +13,7 @@ from cast.http_types import HtmxHttpRequest
 from cast.styleguide import preview, themes
 
 # Moved names keep their former import path.
-from cast.styleguide.preview import (
-    StyleguideData as StyleguideData,
-    StyleguideRemoteFile as StyleguideRemoteFile,
-    StyleguideRemoteVideo as StyleguideRemoteVideo,
-)
-from cast.styleguide.remote_media import (
-    STYLEGUIDE_REMOTE_BYTE_LIMITS as STYLEGUIDE_REMOTE_BYTE_LIMITS,
-    STYLEGUIDE_USER_AGENT as STYLEGUIDE_USER_AGENT,
-    StyleguideRemoteMedia as StyleguideRemoteMedia,
-)
+from cast.styleguide.preview import StyleguideData as StyleguideData
 from cast.styleguide.seed import (
     STYLEGUIDE_BLOG_SLUG as STYLEGUIDE_BLOG_SLUG,
     STYLEGUIDE_EPISODE_SLUG as STYLEGUIDE_EPISODE_SLUG,
