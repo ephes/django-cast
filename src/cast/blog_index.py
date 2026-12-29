@@ -134,11 +134,13 @@ def create_theme_form(next_path: str, template_base_dir: str) -> django.forms.fo
     return SelectThemeForm(initial={"template_base_dir": template_base_dir, "next": next_path})
 
 
-def cover_image_context(blog: Blog) -> dict[str, str]:
+def cover_image_context(blog: Blog, *, for_feed: bool = False) -> dict[str, str]:
     """Return the blog cover values consumed by repositories and templates."""
+    from cast.renditions import get_cover_image_url
+
     context = {"cover_image_url": "", "cover_alt_text": ""}
     if blog.cover_image is not None:
-        context["cover_image_url"] = cast("Image", blog.cover_image).file.url
+        context["cover_image_url"] = get_cover_image_url(cast("Image", blog.cover_image), for_feed=for_feed)
         context["cover_alt_text"] = blog.cover_alt_text
     return context
 

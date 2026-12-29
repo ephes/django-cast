@@ -300,8 +300,8 @@ class Blog(Page):
     def get_theme_form(self, next_path: str, template_base_dir: str) -> "Form":
         return create_theme_form(next_path, template_base_dir)
 
-    def get_cover_image_context(self) -> dict[str, str]:
-        return cover_image_context(self)
+    def get_cover_image_context(self, *, for_feed: bool = False) -> dict[str, str]:
+        return cover_image_context(self, for_feed=for_feed)
 
     @staticmethod
     def get_context_from_repository(context: ContextDict, repository: BlogIndexContext) -> ContextDict:

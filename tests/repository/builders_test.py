@@ -65,7 +65,7 @@ def test_blog_index_repository_uses_post_cover_image(rf, blog, image):
     repository = BlogIndexContext.create_from_django_models(request=request, blog=blog)
 
     [post_from_repo] = repository.pagination_context["object_list"]
-    assert post_from_repo.cover_image_url == image.file.url
+    assert post_from_repo.cover_image_url == image.renditions.get(filter_spec="max-512x512|format-webp").url
     assert post_from_repo.cover_alt_text_display == post.cover_alt_text
 
 
@@ -262,7 +262,7 @@ def test_queryset_data_create_from_post_queryset_and_post_detail_cover_is_not_no
 
     # make sure the cover is not None for post detail repository
     repository = PostDetailContext.create_from_django_models(request=request, post=post)
-    assert repository.cover_image_url == image.file.url
+    assert repository.cover_image_url == image.renditions.get(filter_spec="max-512x512|format-webp").url
     assert repository.cover_alt_text == "foo alt text"
 
     # make sure it is not None even if the cover is None

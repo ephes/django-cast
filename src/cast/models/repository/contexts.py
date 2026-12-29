@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING, Any, Optional, cast
 from django.contrib.auth import get_user_model
 from django.db.models import QuerySet, prefetch_related_objects
 from django.http import Http404, HttpRequest
-from wagtail.images.models import Image
 from wagtail.models import Site
 
 from cast import appsettings
@@ -16,6 +15,7 @@ from cast.blog_index import (
     unfiltered_published_posts,
 )
 
+from ...renditions import get_cover_image_url
 from .builders import _blog_url_from_referer, apply_cover_fallback, build_media_lookup
 from .snapshot import (
     PostQuerySnapshot,
@@ -150,9 +150,6 @@ class PostDetailContext:
             prime_page_links([post])
             renditions = post.get_all_renditions_from_queryset([post])
             has_audio = post.has_audio
-        cover_image_url = ""
-        if post.cover_image is not None:
-            cover_image_url = cast(Image, post.cover_image).file.url
 
         episode_contributors = None
         if isinstance(post, Episode):
@@ -176,7 +173,7 @@ class PostDetailContext:
             absolute_page_url=cast(str, post.get_full_url(request=request)),
             owner_username=owner_username,
             blog_url=_blog_url_from_referer(request, blog.get_url(request=request)),
-            cover_image_url=cover_image_url,
+            cover_image_url=get_cover_image_url(post.cover_image),
             cover_alt_text=post.cover_alt_text,
             audio_by_id=audio_by_id,
             video_by_id=video_by_id,

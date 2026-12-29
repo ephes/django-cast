@@ -20,7 +20,7 @@ from wagtail.snippets.models import register_snippet
 
 from ..form_widgets import PrivateClearableFileInput
 from ..media_derivation import normalize_model_save_arguments
-from ..renditions import get_rendition_or_none
+from ..renditions import browsers_can_show, get_rendition_or_none
 from ..transcripts.glossary import letters_key, normalize_phrase
 
 CONTRIBUTOR_ROLE_HOST = "host"
@@ -128,6 +128,8 @@ class Contributor(ClusterableModel):
     def get_avatar_url(self, request: HttpRequest | None = None) -> str:
         if self.avatar is None:
             return ""
+        if not browsers_can_show(self.avatar.file.name):
+            return self.get_avatar_rendition_url(request)
         avatar_url = self.avatar.file.url
         if request is not None and hasattr(request, "build_absolute_uri"):
             return request.build_absolute_uri(avatar_url)

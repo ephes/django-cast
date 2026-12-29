@@ -47,7 +47,7 @@ from cast.post_media import (
 )
 from cast.presenters import render_post_description
 from cast.publication import PublicationRejected, PublicationViolation, episode_audio_violation
-from cast.renditions import get_rendition_or_none
+from cast.renditions import PODLOVE_POSTER_RENDITION_SPEC, get_rendition_or_none
 from cast.robots import apply_blog_robots_header
 from cast.teaser import post_teaser
 from cast.wagtail_panels import EpisodeFeedStatusPanel, EpisodeTranscriptStatusPanel, VisibleDatePanel
@@ -84,7 +84,6 @@ BODY_HELP_TEXT = _(
 comment_model = get_comment_model()
 user_model = get_user_model()
 SOCIAL_COVER_RENDITION_SPEC = "fill-1200x630|format-jpeg|jpegquality-75"
-PODLOVE_POSTER_RENDITION_SPEC = "max-512x512|format-webp"
 
 
 TypeToIdSet = dict[str, set[int]]
@@ -596,7 +595,7 @@ class Post(Page):
             # if the cover image is set in the context, use it
             return {"cover_image_url": cover_image_url_from_post, "cover_alt_text": context.get("cover_alt_text", "")}
         if blog is not None:
-            return blog.get_cover_image_context()
+            return blog.get_cover_image_context(for_feed=context.get("render_for_feed", False))
 
         # no cover image set
         return {"cover_image_url": "", "cover_alt_text": ""}

@@ -27,6 +27,7 @@ from modelsearch.backends.base import BaseSearchResults
 from rest_framework import generics, status
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied
+from rest_framework.fields import Field
 from rest_framework.permissions import AllowAny, BasePermission, IsAdminUser, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -34,7 +35,9 @@ from rest_framework.views import APIView
 from wagtail.api.v2.filters import SearchFilter
 from wagtail.api.v2.router import WagtailAPIRouter
 from wagtail.api.v2.views import PagesAPIViewSet
+from wagtail.images.api.v2.serializers import ImageSerializer
 from wagtail.images.api.v2.views import ImagesAPIViewSet
+from wagtail.images.models import AbstractImage
 from wagtail.models import Site
 
 from .. import appsettings
@@ -55,6 +58,7 @@ from ..models import (
 )
 from ..player import build_player_payload
 from ..podlove import build_podlove_player_config
+from ..renditions import browsers_can_show, get_rendition_or_none
 from ..search_suggestions import get_search_suggestions
 from ..storage_errors import is_transient_storage_error
 from ..transcripts.visibility import (
@@ -479,6 +483,9 @@ class FilteredPagesAPIViewSet(RemoveNullBytesMixin, PagesAPIViewSet):
         return super().get_queryset()
 
 
+DOWNLOAD_RENDITION_SPEC = "max-2560x2560|format-jpeg"
+
+
 def public_images_api_enabled() -> bool:
     # Fail closed: only a real ``True`` opens the endpoint (``cast.E001`` reports non-bool values).
     return appsettings.CAST_PUBLIC_IMAGES_API is True
@@ -499,7 +506,26 @@ class CastImagesAPIPermission(BasePermission):
         return bool(user and user.is_active and user.is_staff)
 
 
+class ImageDownloadUrlField(Field):
+    """The original, or a JPEG of an original that not every browser shows, such as HEIC."""
+
+    def get_attribute(self, instance: AbstractImage) -> AbstractImage:
+        return instance
+
+    def to_representation(self, image: AbstractImage) -> str:
+        if browsers_can_show(image.file.name):
+            return image.file.url
+        rendition = get_rendition_or_none(image, DOWNLOAD_RENDITION_SPEC)
+        return rendition.url if rendition else ""
+
+
+class CastImageSerializer(ImageSerializer):
+    download_url = ImageDownloadUrlField(read_only=True)
+
+
 class CastImagesAPIViewSet(RemoveNullBytesMixin, ImagesAPIViewSet):
+    # Public pages describe their cover image with this serializer, too.
+    base_serializer_class = CastImageSerializer
     permission_classes = (CastImagesAPIPermission,)
 
     def finalize_response(self, request: Request, response: Response, *args: Any, **kwargs: Any) -> Response:

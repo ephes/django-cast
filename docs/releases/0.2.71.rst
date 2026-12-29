@@ -4,6 +4,10 @@
 Upgrade actions
 ~~~~~~~~~~~~~~~
 
+- If a theme or template of yours shows ``cover_image_url`` larger than 512 pixels, use
+  ``{% image page.cover_image ... %}`` instead: the address now leads to a small WebP and not
+  to the original (see Fixes). The themes of django-cast need no change. The first view of a
+  page or list after the upgrade creates the sizes that are missing.
 - Run ``python manage.py update_index`` once, so that the audio search finds the
   tags and subtitles of existing audio files (see the fix below).
 
@@ -358,6 +362,12 @@ Security and hardening
 Fixes
 ~~~~~
 
+- The cover of a post in lists and players is a WebP of at most 512 pixels instead of the
+  original, which often has several megabytes. This concerns ``cover_image_url`` in lists and on
+  the page of a post, such as the start button of the Podlove player and the player of the
+  Svelte theme. Feeds and pictures for social networks stay as they are. In the page API,
+  ``cover_image.meta.download_url`` stays the original, but is a JPEG if the original is in a
+  format that not every browser shows, such as HEIC; ``cover_image_poster_url`` is the small one.
 - Chrome plays videos with the extension ``.mov``. Pages named the type ``video/quicktime``,
   which Chrome refuses without a look at the file (:ref:`video_mime_type`).
 - A worker that stops right after it saved a transcript from Voxhelm no longer imports the

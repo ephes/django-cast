@@ -619,8 +619,11 @@ BlogIndexContext
 Repository for blog index pages with filtering.
 
 Listed posts carry the account name of their owner, but no other account data.
-``cover_image_url`` is the address of their cover image, including the fallback to
-the blog's cover.
+``cover_image_url`` is the address of their cover, including the fallback to the
+blog's cover: a WebP of at most 512 × 512 pixels, as in the players. The page of a post
+has the same value in its context. Use Wagtail's ``{% image %}`` with ``page.cover_image``
+where a theme shows the cover larger. In feeds the value stays the original, unless it is
+in a format that not every browser shows, such as HEIC.
 
 The return-to-blog link preserves a same-blog Referer query. Missing, malformed
 or foreign-host Referer values fall back to the base blog URL.

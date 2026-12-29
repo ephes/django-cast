@@ -190,7 +190,9 @@ class TestBlogModel:
 
         # cover image via blog.cover_image - using mock object because of the ImageField setter
         mock_image = mocker.MagicMock()
-        mock_image.file.url = "https://example.org/cover.jpg"
+        mock_image.pk = 1
+        mock_image.file.name = "cover.jpg"
+        mock_image.get_rendition.return_value.url = "https://example.org/cover.jpg"
         mocker.patch("cast.models.Blog.cover_image", mock_image)
         assert blog.get_cover_image_context() == {
             "cover_image_url": "https://example.org/cover.jpg",
@@ -202,7 +204,9 @@ class TestPodcastModel:
     def test_cover_image_from_super(self, mocker):
         podcast = Podcast(id=1)
         mocker_image = mocker.MagicMock()
-        mocker_image.file.url = "https://example.org/cover.jpg"
+        mocker_image.pk = 1
+        mocker_image.file.name = "cover.jpg"
+        mocker_image.get_rendition.return_value.url = "https://example.org/cover.jpg"
         mocker.patch("cast.models.Blog.cover_image", mocker_image)
         assert podcast.get_cover_image_context() == {
             "cover_image_url": "https://example.org/cover.jpg",

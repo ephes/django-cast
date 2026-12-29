@@ -18,6 +18,8 @@ Width = NewType("Width", int)
 Height = NewType("Height", int)
 
 _RETRY_SECONDS = 10 * 60
+# The cover in the players and in lists. Every current browser shows WebP.
+PODLOVE_POSTER_RENDITION_SPEC = "max-512x512|format-webp"
 
 
 def get_rendition_or_none(image: AbstractImage, filter_spec: str) -> AbstractRendition | None:
@@ -35,6 +37,24 @@ def get_rendition_or_none(image: AbstractImage, filter_spec: str) -> AbstractRen
         logger.warning("Could not create the rendition %s of image %s", filter_spec, image.pk, exc_info=True)
         cache.set(failed, True, _RETRY_SECONDS)
         return None
+
+
+def browsers_can_show(file_name: str) -> bool:
+    """Tell by the name whether every current browser shows this original. HEIC and TIFF only work in Safari."""
+    return get_image_format_by_name(file_name) is not None or file_name.lower().endswith(".gif")
+
+
+def get_cover_image_url(image: AbstractImage | None, *, for_feed: bool = False) -> str:
+    """Return the address of a cover in the size of lists and players, "" if there is none that can be read.
+
+    Feeds list hundreds of posts, so they name the original as long as every browser shows it.
+    """
+    if image is None:
+        return ""
+    if image.file.name.lower().endswith(".svg") or (for_feed and browsers_can_show(image.file.name)):
+        return image.file.url
+    rendition = get_rendition_or_none(image, PODLOVE_POSTER_RENDITION_SPEC)
+    return rendition.url if rendition else ""
 
 
 @dataclass

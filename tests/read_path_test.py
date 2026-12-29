@@ -92,9 +92,9 @@ class TestLists:
         assert (listed.owner.username, listed.owner.email, listed.owner.pk) == (post.owner.username, "", None)
         with django_assert_num_queries(0):
             assert listed.cover_image == image
-        assert listed.cover_image_url == image.file.url
+        assert listed.cover_image_url == image.renditions.get(filter_spec="max-512x512|format-webp").url
 
-    def test_player_facade_in_lists_shows_the_cover_file_without_a_new_rendition(self, rf, episode, image):
+    def test_player_facade_in_lists_shows_the_rendition_of_the_players(self, rf, episode, image):
         episode.cover_image = image
         episode.save()
         repository = BlogIndexContext.create_from_django_models(rf.get("/"), episode.podcast)
@@ -105,8 +105,9 @@ class TestLists:
             {"value": episode.podcast_audio, "page": listed, "podlove_load_mode": "facade"},
         )
 
-        assert f'<img src="{image.file.url}"' in html
-        assert not image.renditions.filter(filter_spec="fill-400x400").exists()
+        assert f'<img src="{image.renditions.get().url}"' in html
+        assert image.renditions.get().filter_spec == "max-512x512|format-webp"
+        assert image.file.url not in html
 
     def test_feed_entries_make_no_social_card_rendition(self, client, post, image, use_dummy_cache_backend):
         post.cover_image = image

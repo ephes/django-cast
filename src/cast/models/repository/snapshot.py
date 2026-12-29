@@ -2,11 +2,12 @@ from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 from django.core.exceptions import ObjectDoesNotExist
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Prefetch, QuerySet, prefetch_related_objects
 from django.http import HttpRequest
 from wagtail.images.models import Image
 from wagtail.models import Site
 
+from ...renditions import browsers_can_show, get_cover_image_url
 from .types import (
     AudioById,
     AudiosByPostID,
@@ -188,6 +189,14 @@ class PostQuerySnapshot:
         absolute_page_url_by_id: PageUrlByID = {}
         episode_by_id: dict[int, Episode] = {}
         posts = list(queryset)
+        # Feeds only need a rendition of the covers that not every browser shows.
+        covers = [
+            cast(Image, post.cover_image)
+            for post in posts
+            if post.cover_image is not None and not (for_feed and browsers_can_show(post.cover_image.file.name))
+        ]
+        prefetch_related_objects(covers, "renditions")
+        cover_url_by_image_id: dict[int, str] = {}
         specific_post_by_id: PostByID = {}
         pks_by_specific_model: dict[type[Post], list[int]] = {}
         for post in posts:
@@ -228,10 +237,11 @@ class PostQuerySnapshot:
                 has_audio_by_id[post.pk] = False
             page_url_by_id[post.pk] = post.get_url(request=request, current_site=site)
             absolute_page_url_by_id[post.pk] = post.full_url
-            cover_image_url = ""
-            if post.cover_image is not None:
-                cover_image_url = cast(Image, post.cover_image).file.url
-            cover_by_post_id[post.pk] = cover_image_url
+            cover_by_post_id[post.pk] = ""
+            if (cover := cast(Image | None, post.cover_image)) is not None:
+                if cover.pk not in cover_url_by_image_id:
+                    cover_url_by_image_id[cover.pk] = get_cover_image_url(cover, for_feed=for_feed)
+                cover_by_post_id[post.pk] = cover_url_by_image_id[cover.pk]
             cover_alt_by_post_id[post.pk] = post.cover_alt_text
 
             for _, image in post.get_all_images():
