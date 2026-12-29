@@ -43,6 +43,7 @@
           {% else %}
             <a href="{{ video.original.url }}" class="nolink">{{ video.filename }}</a>
           {% endif %}
+          {% if video.web_rendition %}<div class="help-text">{{ video.web_rendition.state_text }}</div>{% endif %}
         </td>
         <td>{{ video.type }}</td>
         <td><div class="human-readable-date" title="{{ video.created|date:"d M Y H:i" }}">{% blocktrans with time_period=video.created|timesince %}{{ time_period }} ago{% endblocktrans %}</div></td>

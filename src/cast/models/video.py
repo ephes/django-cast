@@ -1,13 +1,12 @@
 import json
 import logging
-import math
 import os
 import re
 import subprocess
 import tempfile
-from fractions import Fraction
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from django.contrib.auth import get_user_model
 from django.core.files import File as DjangoFile
@@ -21,7 +20,11 @@ from wagtail.models import CollectionMember, PageManager
 from wagtail.search import index
 from wagtail.search.queryset import SearchableQuerySetMixin
 
-from ..media_probe import input_protocol_args, run_media_probe
+from .. import appsettings
+from ..media_probe import input_protocol_args, run_media_probe, shown_video_size
+
+if TYPE_CHECKING:
+    from .video_rendition import VideoRendition
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +34,19 @@ GENERATED_POSTER_PREFIX = "poster_"
 # mkstemp adds eight characters, the storage a suffix if the name is taken. Uploads through the forms and the
 # API get a hyphen; older ones and those through the Django admin can look the same in rare cases.
 GENERATED_POSTER_NAME = re.compile(GENERATED_POSTER_PREFIX + r"[a-z0-9_]{8}(_[A-Za-z0-9]+)?\.jpg")
+
+
+@dataclass(frozen=True)
+class PlayableVideo:
+    """What a page offers to its visitors."""
+
+    url: str
+    mime_type: str
+
+
+def videos_to_prefetch() -> str:
+    """Name what a list of posts loads at once, so that no video needs a query of its own."""
+    return "videos__renditions" if appsettings.CAST_VIDEO_CONVERTER else "videos"
 
 
 class VideoQuerySet(SearchableQuerySetMixin, models.QuerySet):
@@ -47,37 +63,10 @@ def get_video_dimensions(lines: list[str]) -> tuple[int | None, int | None]:
     if not isinstance(streams, list):
         return None, None
     stream = next((item for item in streams if isinstance(item, dict) and item.get("codec_type") == "video"), None)
-    if stream is None:
+    size = shown_video_size(stream) if stream is not None else None
+    if size is None or max(size) > MAX_POSTER_SIDE or size[0] * size[1] > MAX_POSTER_PIXELS:
         return None, None
-    width, height = stream.get("width"), stream.get("height")
-    if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
-        return None, None
-    aspect_text = str(stream.get("sample_aspect_ratio", "1:1"))
-    # ffprobe emits rational pairs. Refuse excessive or exponential metadata
-    # before Fraction can materialize an arbitrarily large power of ten.
-    if len(aspect_text) > 64 or "e" in aspect_text.lower():
-        return None, None
-    try:
-        sample_aspect = Fraction(aspect_text.replace(":", "/"))
-        if sample_aspect > 0:
-            width = max(1, round(width * sample_aspect))
-    except (ValueError, ZeroDivisionError):
-        pass
-    if width > MAX_POSTER_SIDE or height > MAX_POSTER_SIDE or width * height > MAX_POSTER_PIXELS:
-        return None, None
-    tags = stream.get("tags")
-    rotation = tags.get("rotate", 0) if isinstance(tags, dict) else 0
-    side_data = stream.get("side_data_list")
-    if isinstance(side_data, list):
-        for entry in side_data:
-            if isinstance(entry, dict) and "rotation" in entry:
-                rotation = entry["rotation"]
-                break
-    try:
-        quarter_turn = math.isclose(float(rotation) % 180, 90, abs_tol=0.001)
-    except (TypeError, ValueError, OverflowError):
-        quarter_turn = False
-    return (height, width) if quarter_turn else (width, height)
+    return size
 
 
 class Video(CollectionMember, index.Indexed, TimeStampedModel):
@@ -257,6 +246,24 @@ class Video(CollectionMember, index.Indexed, TimeStampedModel):
             "mov": "video/quicktime",
             "avi": "video/x-msvideo",
         }.get(ending, "video/mp4")
+
+    @property
+    def web_rendition(self) -> "VideoRendition | None":
+        """The converted version or the state of its conversion, if this site converts videos."""
+        if not appsettings.CAST_VIDEO_CONVERTER:
+            return None
+        from .video_rendition import VideoRendition
+
+        return next((rendition for rendition in self.renditions.all() if rendition.name == VideoRendition.WEB), None)
+
+    def playable(self) -> PlayableVideo | None:
+        """The converted version of the current file, else the original if everybody may have it."""
+        rendition = self.web_rendition
+        if rendition is not None and rendition.file and rendition.source_name == self.original.name:
+            return PlayableVideo(rendition.file.url, "video/mp4")
+        if appsettings.CAST_VIDEO_ORIGINAL_ACCESS == "public":
+            return PlayableVideo(self.original.url, self.get_mime_type())
+        return None
 
     def save(self, *args: Any, **kwargs: Any) -> Optional["Video"]:  # type: ignore[override]
         generate_poster = kwargs.pop("poster", None)

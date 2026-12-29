@@ -231,6 +231,7 @@ required FFmpeg tools are installed on your application hosts:
 
 - ``ffprobe`` for audio duration extraction, chapter-mark import, and video dimension detection
 - ``ffmpeg`` for video poster generation
+- ``ffmpeg`` for the conversion of uploaded videos (:ref:`video_conversion`), on the machine of the worker
 
 django-cast passes ``-protocol_whitelist`` to every ``ffprobe``/``ffmpeg``
 call. A local media file may only open local files (``file``), and a media URL

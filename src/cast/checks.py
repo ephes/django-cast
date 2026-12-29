@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 from collections.abc import Sequence
 from pathlib import Path
 from stat import S_ISREG
@@ -12,6 +13,7 @@ from django.conf import settings
 from django.core.checks import Error, Warning, register
 from django.template import TemplateDoesNotExist, TemplateSyntaxError
 from django.template.loader import get_template
+from django.utils.module_loading import import_string
 
 from cast import appsettings
 from cast.apps import CAST_MIDDLEWARE
@@ -526,3 +528,60 @@ def check_rendition_task_backend(
             id="cast.E015",
         )
     ]
+
+
+@register("cast")
+def check_video_conversion(
+    app_configs: Sequence[AppConfig] | None = None,
+    databases: Sequence[str] | None = None,
+    **kwargs: Any,
+) -> list[Error | Warning]:
+    """Validate the settings that turn on the conversion of uploaded videos."""
+    from cast.video_conversion import FFmpegConverter
+
+    messages: list[Error | Warning] = []
+
+    def error(message: str) -> None:
+        messages.append(Error(message, id="cast.E016"))
+
+    if appsettings.CAST_VIDEO_ORIGINAL_ACCESS not in ("public", "editors"):
+        error('CAST_VIDEO_ORIGINAL_ACCESS must be "public" or "editors".')
+    path = appsettings.CAST_VIDEO_CONVERTER
+    if not path:
+        if appsettings.CAST_VIDEO_ORIGINAL_ACCESS == "editors":
+            messages.append(
+                Warning(
+                    'CAST_VIDEO_ORIGINAL_ACCESS is "editors", but no CAST_VIDEO_CONVERTER is set, '
+                    "so visitors cannot play any video.",
+                    hint='Set CAST_VIDEO_CONVERTER to "cast.video_conversion.FFmpegConverter".',
+                    id="cast.W004",
+                )
+            )
+        return messages
+
+    try:
+        converter = import_string(path)
+    except Exception as exc:
+        error(f"CAST_VIDEO_CONVERTER cannot be imported: {exc}")
+    else:
+        missing = [program for program in ("ffmpeg", "ffprobe") if shutil.which(program) is None]
+        if converter is FFmpegConverter and missing:
+            messages.append(
+                Warning(
+                    f"CAST_VIDEO_CONVERTER needs {' and '.join(missing)}, which cannot be found.",
+                    hint="Install ffmpeg on the machine of the task worker.",
+                    id="cast.W005",
+                )
+            )
+    alias = appsettings.CAST_VIDEO_TASK_BACKEND
+    if alias not in list(getattr(settings, "TASKS", {"default": {}})):
+        error(f'CAST_VIDEO_TASK_BACKEND is "{alias}", but settings.TASKS has no backend with that name.')
+    for name, lowest, highest in (
+        ("CAST_VIDEO_LONG_EDGE", 320, 8192),
+        ("CAST_VIDEO_MAX_FPS", 1, 120),
+        ("CAST_VIDEO_TIME_LIMIT", 60, 7 * 24 * 60 * 60),
+    ):
+        value = getattr(appsettings, name)
+        if type(value) is not int or not lowest <= value <= highest:
+            error(f"{name} must be a whole number from {lowest} to {highest}.")
+    return messages

@@ -191,12 +191,14 @@ class _MailContent(HTMLParser):
             return
         attributes = {name: value or "" for name, value in attrs}
         hidden = "hidden" in dict(attrs) or attributes.get("aria-hidden") == "true"
-        if tag in {"video", "audio", "iframe"} and not hidden:
-            self._media_link(tag)
+        # Its text only describes the moment of sending.
+        is_pending_video = "cast-video-pending" in attributes.get("class", "").split()
+        if (tag in {"video", "audio", "iframe"} or is_pending_video) and not hidden:
+            self._media_link("video" if is_pending_video else tag)
         if tag in _VOID:
             if not hidden:
                 self._void(tag, attributes)
-        elif hidden or tag in _DROPPED or tag in {"video", "audio", "iframe"}:
+        elif hidden or is_pending_video or tag in _DROPPED or tag in {"video", "audio", "iframe"}:
             self.dropping, self.dropped_depth = tag, 1
         else:
             self._open(tag, attributes)

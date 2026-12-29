@@ -1,0 +1,26 @@
+{% load i18n %}
+{% with rendition=video.web_rendition %}
+  <section class="cast-video-conversion">
+    <h2>{% translate "Version for visitors" %}</h2>
+    <p>
+      <strong>{% if rendition %}{{ rendition.state_text }}{% else %}{% translate "Not converted yet" %}{% endif %}</strong>
+      {% if rendition.error_text %}<br>{{ rendition.error_text }}{% endif %}
+    </p>
+    {% if rendition.is_active %}<p>{% translate "This can take several minutes. Reload the page to see the current state." %}</p>{% endif %}
+    {% if rendition.file and rendition.source_name == video.original.name %}
+      <p><a href="{{ rendition.file.url }}">{% translate "Open the converted video" %}</a> ({{ rendition.width }} × {{ rendition.height }})</p>
+    {% elif conversion_hides_original %}
+      <p>{% translate "Until it is converted, visitors only see the poster." %}</p>
+    {% else %}
+      <p>{% translate "Until it is converted, visitors get the uploaded file." %}</p>
+    {% endif %}
+    <form action="{% url 'castvideo:convert' video.id %}" method="POST">
+      {% csrf_token %}
+      {% if rendition.is_active %}
+        <button class="button button-secondary no" type="submit" name="action" value="cancel">{% translate "Cancel the conversion" %}</button>
+      {% else %}
+        <button class="button button-secondary" type="submit" name="action" value="convert">{% if rendition %}{% translate "Convert again" %}{% else %}{% translate "Convert" %}{% endif %}</button>
+      {% endif %}
+    </form>
+  </section>
+{% endwith %}

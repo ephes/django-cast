@@ -159,6 +159,10 @@ def save_video_with_derivations(
                     "using": using,
                 }
                 result = video.save(**update_save_kwargs)
+        if selected_fields is None or "original" in selected_fields:
+            from .video_tasks import queue_conversion
+
+            queue_conversion(video)
     return result
 
 

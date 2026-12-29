@@ -163,6 +163,16 @@ def test_players_and_embeds_become_links_to_the_post():
     )
 
 
+def test_a_video_that_is_still_converted_becomes_a_link_as_well():
+    result = convert(
+        '<figure class="cast-video-pending"><video poster="/p.jpg"></video><figcaption>Soon</figcaption></figure>'
+        "<p>Done</p>"
+    )
+
+    assert "Soon" not in result.html
+    assert result.text == f"Watch the video on the website ({POST_URL})\n\nDone"
+
+
 def test_unbalanced_markup_is_closed():
     result = convert("<div><p>One <b>two</div></i><p>three")
 

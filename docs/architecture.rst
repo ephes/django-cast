@@ -109,6 +109,8 @@ Cast models are organized into:
    - Wagtail ``Image``: Images with collection/uploader ownership semantics
    - ``Audio`` (``models/audio.py``): Audio files with duration and metadata
    - ``Video`` (``models/video.py``): Video files with poster frames
+   - ``VideoRendition`` (``models/video_rendition.py``): The converted version of a
+     video and the state of its conversion
    - ``ChapterMark`` (``models/audio.py``): Timestamps for podcast chapters
    - ``Transcript`` (``models/transcript.py``): Text for audio/video
 
@@ -354,6 +356,7 @@ Code Organization
     │   ├── pages.py                # Post, Episode, HomePage
     │   ├── index_pages.py          # Blog, Podcast, Season
     │   ├── audio.py, video.py, gallery.py, transcript.py
+    │   ├── video_rendition.py      # Converted version of a video
     │   ├── contributors.py, snippets.py, itunes.py, moderation.py
     │   ├── theme.py, voxhelm_settings.py, transcript_generation.py
     │   ├── transcript_glossary.py   # Glossary entries and transcript corrections
@@ -396,6 +399,8 @@ Code Organization
     ├── artwork_chooser.py          # Window to upload the podcast cover
     ├── renditions.py               # Responsive image slots and widths
     ├── rendition_tasks.py          # django-tasks task for renditions (path is stable)
+    ├── video_conversion.py         # Converters for uploaded videos, without models
+    ├── video_tasks.py              # django-tasks task for video conversion (path is stable)
     ├── gallery_tokens.py           # Signed gallery image lists
     ├── private_storage.py          # Private media storage
     ├── storage_errors.py           # Tells storage outages from missing files

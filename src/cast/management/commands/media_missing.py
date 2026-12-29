@@ -9,7 +9,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Model
 from wagtail.images import get_image_model
 
-from ...models import Audio, Video
+from ...models import Audio, Video, VideoRendition
 from ...utils import validate_storage_component
 from ._media_storage import is_media_staging_key
 
@@ -17,13 +17,14 @@ MEDIA_TYPES = ("audio", "video", "image")
 
 
 def references(media_type: str | None) -> dict[str, list[str]]:
-    sources: dict[str, tuple[type[Model], Sequence[str]]] = {
-        "audio": (Audio, Audio.audio_formats),
-        "video": (Video, ("original", "poster")),
-        "image": (get_image_model(), ("file",)),
-    }
+    sources: tuple[tuple[str, type[Model], Sequence[str]], ...] = (
+        ("audio", Audio, Audio.audio_formats),
+        ("video", Video, ("original", "poster")),
+        ("video", VideoRendition, ("file",)),
+        ("image", get_image_model(), ("file",)),
+    )
     by_key: dict[str, list[str]] = {}
-    for kind, (model, fields) in sources.items():
+    for kind, model, fields in sources:
         if media_type and kind != media_type:
             continue
         rows = model._base_manager.order_by("pk").values_list("pk", *fields)

@@ -131,6 +131,7 @@ class PostDetailContext:
         if post.owner is not None:
             owner_username = post.owner.username
         from ..pages import Episode
+        from ..video import videos_to_prefetch
 
         if preview:
             from cast.preview_media import PreviewMedia
@@ -141,7 +142,9 @@ class PostDetailContext:
             has_audio = bool(audio_by_id) or (isinstance(post, Episode) and post.podcast_audio is not None)
         else:
             # The lookups below read these relations several times and the renditions once per image.
-            prefetch_related_objects([post], "audios", "videos", "images__renditions", "gallery_images__renditions")
+            prefetch_related_objects(
+                [post], "audios", videos_to_prefetch(), "images__renditions", "gallery_images__renditions"
+            )
             image_by_id = {image.pk: image for _, image in post.get_all_images()}
             audio_by_id = post.media_lookup.get("audio", {})
             video_by_id = post.media_lookup.get("video", {})

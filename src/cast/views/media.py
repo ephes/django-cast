@@ -518,7 +518,7 @@ class MediaAdminViews:
                 )
 
         items = config.permission_policy.instances_user_has_permission_for(request.user, "choose")
-        items = config.order_items(items)
+        items = config.order_items(config.prepare_queryset(items))
 
         search_form = NonEmptySearchForm()
 

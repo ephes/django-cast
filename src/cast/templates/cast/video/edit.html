@@ -53,6 +53,7 @@
             </li>
           </ul>
         </form>
+        {% if converts_videos and video.original %}{% include "cast/video/_conversion.html" %}{% endif %}
       </div>
       <div class="col2">
         <dl>

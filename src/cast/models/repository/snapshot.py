@@ -158,6 +158,7 @@ class PostQuerySnapshot:
         and the contributors of episodes.
         """
         from ..pages import Episode, Post
+        from ..video import videos_to_prefetch
 
         using = queryset.db
         site = _site_for_database(site, using)
@@ -170,7 +171,7 @@ class PostQuerySnapshot:
         queryset = queryset.prefetch_related(
             "audios",
             "images",
-            "videos",
+            videos_to_prefetch(),
             "gallery_images",
             "images__renditions",
             "gallery_images__renditions",

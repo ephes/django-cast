@@ -7,6 +7,7 @@ import pytest
 from django.core.checks import Warning
 from django.core.checks.registry import registry
 
+from cast import checks
 from cast.apps import CAST_MIDDLEWARE
 from cast.appsettings import CAST_SETTING_REGISTRY
 from cast.checks import (
@@ -223,6 +224,12 @@ class TestCheckCastSettingTypes:
             ("CAST_GALLERY_IMAGE_SLOT_DIMENSIONS", list),
             ("CAST_GALLERY_THUMBNAIL_RENDITIONS_SRGB", bool),
             ("CAST_RENDITION_TASK_BACKEND", str),
+            ("CAST_VIDEO_CONVERTER", str),
+            ("CAST_VIDEO_LONG_EDGE", int),
+            ("CAST_VIDEO_MAX_FPS", int),
+            ("CAST_VIDEO_ORIGINAL_ACCESS", str),
+            ("CAST_VIDEO_TASK_BACKEND", str),
+            ("CAST_VIDEO_TIME_LIMIT", int),
             ("CAST_FEED_ITUNES_SUMMARY", bool),
             ("CAST_FEED_ALL_EPISODES", bool),
             ("CAST_FEED_BODY_ONLY", bool),
@@ -525,3 +532,46 @@ class TestCheckBlogFeedItemLimit:
         settings.CAST_BLOG_FEED_ITEM_LIMIT = value
         errors = check_blog_feed_item_limit(None)
         assert [error.id for error in errors] == ["cast.E011"]
+
+
+class TestCheckVideoConversion:
+    FFMPEG = "cast.video_conversion.FFmpegConverter"
+
+    def ids(self):
+        return [message.id for message in checks.check_video_conversion()]
+
+    def test_is_silent_by_default_and_with_ffmpeg(self, settings, monkeypatch):
+        assert self.ids() == []
+        settings.CAST_VIDEO_CONVERTER = self.FFMPEG
+        monkeypatch.setattr("cast.checks.shutil.which", lambda program: f"/usr/bin/{program}")
+        assert self.ids() == []
+
+    def test_warns_if_visitors_cannot_play_any_video(self, settings):
+        settings.CAST_VIDEO_ORIGINAL_ACCESS = "editors"
+        assert self.ids() == ["cast.W004"]
+
+    def test_warns_without_ffmpeg_unless_another_converter_is_used(self, settings, monkeypatch):
+        monkeypatch.setattr("cast.checks.shutil.which", lambda program: None)
+        settings.CAST_VIDEO_CONVERTER = self.FFMPEG
+        [warning] = checks.check_video_conversion()
+        assert warning.id == "cast.W005" and "ffmpeg and ffprobe" in warning.msg
+        settings.CAST_VIDEO_CONVERTER = "cast.video_conversion.VideoConverter"
+        assert self.ids() == []
+
+    @pytest.mark.parametrize(
+        "name, value",
+        [
+            ("CAST_VIDEO_CONVERTER", "cast.video_conversion.Missing"),
+            ("CAST_VIDEO_TASK_BACKEND", "missing"),
+            ("CAST_VIDEO_ORIGINAL_ACCESS", "nobody"),
+            ("CAST_VIDEO_LONG_EDGE", 100),
+            ("CAST_VIDEO_MAX_FPS", 29.97),
+            ("CAST_VIDEO_TIME_LIMIT", True),
+        ],
+    )
+    def test_names_wrong_settings(self, settings, monkeypatch, name, value):
+        monkeypatch.setattr("cast.checks.shutil.which", lambda program: program)
+        settings.CAST_VIDEO_CONVERTER = self.FFMPEG
+        setattr(settings, name, value)
+        [error] = checks.check_video_conversion()
+        assert error.id == "cast.E016" and name in error.msg

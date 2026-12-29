@@ -2570,6 +2570,70 @@ msgstr "Vorschaubild"
 msgid "poster seconds"
 msgstr "Zeitpunkt des Vorschaubilds in Sekunden"
 
+#: models/video_rendition.py
+msgid ""
+"The file contains no video that can be read. Upload it again or in another "
+"format."
+msgstr ""
+"Die Datei enthält kein lesbares Video. Bitte lade sie noch einmal oder in "
+"einem anderen Format hoch."
+
+#: models/video_rendition.py
+msgid ""
+"The server cannot convert HDR videos. Its ffmpeg is too old or lacks zscale."
+msgstr ""
+"Der Server kann HDR-Videos nicht umwandeln. Sein ffmpeg ist zu alt oder "
+"kennt zscale nicht."
+
+#: models/video_rendition.py
+msgid ""
+"The converted video was incomplete. The uploaded file is probably damaged."
+msgstr ""
+"Das umgewandelte Video war unvollständig. Wahrscheinlich ist die "
+"hochgeladene Datei beschädigt."
+
+#: models/video_rendition.py
+msgid "The uploaded file is missing."
+msgstr "Die hochgeladene Datei fehlt."
+
+#: models/video_rendition.py
+msgid "The conversion took too long."
+msgstr "Die Umwandlung hat zu lange gedauert."
+
+#: models/video_rendition.py
+msgid "The conversion was interrupted, for example by a restart of the server."
+msgstr ""
+"Die Umwandlung wurde unterbrochen, zum Beispiel durch einen Neustart des "
+"Servers."
+
+#: models/video_rendition.py
+msgid "The conversion could not be started."
+msgstr "Die Umwandlung konnte nicht gestartet werden."
+
+#: models/video_rendition.py
+msgid "Waiting for conversion"
+msgstr "Wartet auf die Umwandlung"
+
+#: models/video_rendition.py
+msgid "Is being converted"
+msgstr "Wird umgewandelt"
+
+#: models/video_rendition.py
+msgid "Converted"
+msgstr "Umgewandelt"
+
+#: models/video_rendition.py
+msgid "Conversion failed"
+msgstr "Umwandlung fehlgeschlagen"
+
+#: models/video_rendition.py
+msgid "Conversion canceled"
+msgstr "Umwandlung abgebrochen"
+
+#: models/video_rendition.py
+msgid "An error occurred. Your administrator finds it in the log."
+msgstr "Es ist ein Fehler aufgetreten. Näheres steht im Log des Servers."
+
 #: models/voxhelm_settings.py
 msgid ""
 "Bearer token used for Voxhelm job submission and artifact access. The API "
@@ -4295,6 +4359,45 @@ msgstr ""
 msgid "Audio unavailable."
 msgstr "Audio nicht verfügbar."
 
+#: templates/cast/video/_conversion.html
+msgid "Version for visitors"
+msgstr "Fassung für Besucher"
+
+#: templates/cast/video/_conversion.html
+msgid "Not converted yet"
+msgstr "Noch nicht umgewandelt"
+
+#: templates/cast/video/_conversion.html
+msgid ""
+"This can take several minutes. Reload the page to see the current state."
+msgstr ""
+"Das kann einige Minuten dauern. Lade die Seite neu, um den aktuellen Stand "
+"zu sehen."
+
+#: templates/cast/video/_conversion.html
+msgid "Open the converted video"
+msgstr "Umgewandeltes Video öffnen"
+
+#: templates/cast/video/_conversion.html
+msgid "Until it is converted, visitors only see the poster."
+msgstr "Bis zur Umwandlung sehen Besucher nur das Vorschaubild."
+
+#: templates/cast/video/_conversion.html
+msgid "Until it is converted, visitors get the uploaded file."
+msgstr "Bis zur Umwandlung bekommen Besucher die hochgeladene Datei."
+
+#: templates/cast/video/_conversion.html
+msgid "Cancel the conversion"
+msgstr "Umwandlung abbrechen"
+
+#: templates/cast/video/_conversion.html
+msgid "Convert again"
+msgstr "Noch einmal umwandeln"
+
+#: templates/cast/video/_conversion.html
+msgid "Convert"
+msgstr "Umwandeln"
+
 #: templates/cast/video/add.html templates/cast/video/index.html
 msgid "Add video"
 msgstr "Video hinzufügen"
@@ -4358,6 +4461,14 @@ msgid ""
 msgstr ""
 "Du hast noch keine Videos hochgeladen. Du kannst <a "
 "href=\"%(castmedia_add_video_url)s\">Videodateien</a> hochladen."
+
+#: templates/cast/video/video.html
+msgid "The video will be here soon."
+msgstr "Das Video ist bald hier zu sehen."
+
+#: templates/cast/video/video.html
+msgid "This video cannot be played."
+msgstr "Dieses Video lässt sich nicht abspielen."
 
 #: templates/cast/wagtail/_file_field.html
 msgid "Change media file:"
@@ -5218,6 +5329,22 @@ msgstr "Die Prüfung der Videodatei hat zu lange gedauert."
 #: views/video.py
 msgid "Video probing failed."
 msgstr "Die Videodatei konnte nicht gelesen werden."
+
+#: views/video.py
+msgid "The conversion was canceled."
+msgstr "Die Umwandlung wurde abgebrochen."
+
+#: views/video.py
+msgid "The conversion has already ended."
+msgstr "Die Umwandlung ist schon beendet."
+
+#: views/video.py
+msgid "The video is already being converted."
+msgstr "Das Video wird schon umgewandelt."
+
+#: views/video.py
+msgid "The video will be converted."
+msgstr "Das Video wird umgewandelt."
 
 #: views/voxhelm.py
 #, python-format

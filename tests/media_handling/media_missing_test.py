@@ -4,7 +4,7 @@ import pytest
 from django.core.files.storage import FileSystemStorage
 from django.core.management import CommandError, call_command
 
-from cast.models import Audio, Video
+from cast.models import Audio, Video, VideoRendition
 from tests.management_command_helpers import StubOverwriteStorage
 from tests.preview_image_app.models import PreviewImage, PreviewRendition
 
@@ -155,3 +155,12 @@ def test_invalid_options(mocker):
         call_command("media_missing", type="other")
     with pytest.raises(CommandError, match="Cannot resolve"):
         call_command("media_missing", check_backup=True)
+
+
+def test_converted_videos_are_checked(user, mocker):
+    (video,) = Video.objects.bulk_create([Video(user=user, original="movie")])
+    rendition = VideoRendition.objects.create(video=video, source_name="movie", file="cast_videos/web/a.mp4")
+    mocker.patch(STORAGES, {"production": StubOverwriteStorage({"movie": b"movie"})})
+    output = StringIO()
+    call_command("media_missing", "--type", "video", stdout=output)
+    assert f"cast.VideoRendition id={rendition.pk} field=file" in output.getvalue()

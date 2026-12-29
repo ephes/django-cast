@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import math
 import os
 import subprocess
 import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
+from fractions import Fraction
 from queue import Empty, Queue
 from threading import Thread
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 _probe_deadline: ContextVar[float | None] = ContextVar("cast_probe_deadline", default=None)
 
@@ -21,6 +23,16 @@ def media_probe_budget(seconds: float) -> Iterator[None]:
     if parent_deadline is not None:
         deadline = min(deadline, parent_deadline)
     token = _probe_deadline.set(deadline)
+    try:
+        yield
+    finally:
+        _probe_deadline.reset(token)
+
+
+@contextmanager
+def without_media_probe_budget() -> Iterator[None]:
+    """Suspend the budget of an upload for work that has a time limit of its own."""
+    token = _probe_deadline.set(None)
     try:
         yield
     finally:
@@ -131,3 +143,34 @@ def input_protocol_args(source: str | os.PathLike[str]) -> list[str]:
     if is_http_media_url(str(source)):
         return ["-protocol_whitelist", REMOTE_INPUT_PROTOCOLS]
     return ["-protocol_whitelist", LOCAL_INPUT_PROTOCOLS]
+
+
+def shown_video_size(stream: dict[str, Any]) -> tuple[int, int] | None:
+    """Return the size of a video stream in ffprobe's JSON as a player shows it: square pixels, rotated."""
+    width, height = stream.get("width"), stream.get("height")
+    if type(width) is not int or type(height) is not int or width <= 0 or height <= 0:
+        return None
+    aspect_text = str(stream.get("sample_aspect_ratio", "1:1"))
+    # ffprobe emits rational pairs. Refuse excessive or exponential metadata
+    # before Fraction can materialize an arbitrarily large power of ten.
+    if len(aspect_text) > 64 or "e" in aspect_text.lower():
+        return None
+    try:
+        sample_aspect = Fraction(aspect_text.replace(":", "/"))
+        if sample_aspect > 0:
+            width = max(1, round(width * sample_aspect))
+    except (ValueError, ZeroDivisionError):
+        pass
+    tags = stream.get("tags")
+    rotation = tags.get("rotate", 0) if isinstance(tags, dict) else 0
+    side_data = stream.get("side_data_list")
+    if isinstance(side_data, list):
+        for entry in side_data:
+            if isinstance(entry, dict) and "rotation" in entry:
+                rotation = entry["rotation"]
+                break
+    try:
+        quarter_turn = math.isclose(float(rotation) % 180, 90, abs_tol=0.001)
+    except (TypeError, ValueError, OverflowError):
+        quarter_turn = False
+    return (height, width) if quarter_turn else (width, height)

@@ -15,6 +15,7 @@ from wagtail.images import get_image_model
 from wagtail.images.exceptions import InvalidFilterSpecError
 from wagtail.images.models import Filter, SourceImageIOError
 
+from . import appsettings
 from .blocks import gallery_item_parts
 from .models.image_renditions import get_all_filterstrings
 from .models.repository.types import AudioById, ImageById, RenditionsForPosts, VideoById
@@ -92,7 +93,9 @@ class PreviewMedia:
         return cls(
             draft_images.images,
             Audio.objects.using(using).in_bulk(ids["audio"]),
-            Video.objects.using(using).in_bulk(ids["video"]),
+            Video.objects.using(using)
+            .prefetch_related(*(["renditions"] if appsettings.CAST_VIDEO_CONVERTER else []))
+            .in_bulk(ids["video"]),
             draft_images.renditions,
         )
 

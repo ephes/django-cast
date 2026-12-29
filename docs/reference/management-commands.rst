@@ -495,6 +495,22 @@ posters. Duplicate IDs count once. If a selected video disappears before its
 page is loaded, the command reports its ID and stops. Omit the option to scan
 all videos.
 
+convert_videos
+--------------
+
+Queue the conversion of all videos that have no converted version yet or one in another size
+(:ref:`video_conversion`). Requires ``CAST_VIDEO_CONVERTER``. The command prints ``queued=<n>``;
+the worker does the rest. It also queues conversions whose task was lost, and a conversion that is only waiting gets a new task.
+Videos whose conversion somebody canceled stay as they are.
+
+.. code-block:: bash
+
+    python manage.py convert_videos
+    python manage.py convert_videos --retry-failed
+
+``--retry-failed``
+    Convert videos again whose conversion failed.
+
 Media Files
 ===========
 
@@ -517,8 +533,8 @@ Find database references to missing files without changing media or records.
     python manage.py media_missing
     python manage.py media_missing --type audio --check-backup
 
-By default the command checks every populated audio format, video original
-and poster, and the original ``file`` of the configured Wagtail image model.
+By default the command checks every populated audio format, video original,
+poster and converted version, and the original ``file`` of the configured Wagtail image model.
 It skips empty fields and image renditions. Use ``--type audio``, ``--type video``
 or ``--type image`` to reduce storage requests. The command groups references
 in memory and checks each distinct key once on ``production``. For each missing

@@ -102,6 +102,107 @@ management command::
     its poster first, persist that change, and then re-run the command or call
     ``save_video_with_derivations(video)``.
 
+.. _video_conversion:
+
+Converting uploaded videos
+==========================
+
+Phones record videos that not every browser plays, that are larger than a page needs, and that
+name the place where they were recorded. django-cast can convert them in the background: visitors
+get an MP4 with H.264 and AAC in at most Full HD with at most 30 frames per second and without a
+place, and editors upload the video as it is. This is off by default.
+
+Turning it on
+-------------
+
+.. code-block:: python
+
+    CAST_VIDEO_CONVERTER = "cast.video_conversion.FFmpegConverter"
+    CAST_VIDEO_TASK_BACKEND = "videos"  # a database backend in TASKS
+
+    TASKS = {
+        "default": {"BACKEND": "django_tasks.backends.immediate.ImmediateBackend"},
+        "videos": {"BACKEND": "django_tasks_db.DatabaseBackend"},
+    }
+
+.. code-block:: bash
+
+    python manage.py db_worker --backend videos
+    python manage.py convert_videos  # once, for the videos that exist already
+
+The machine of the worker needs ``ffmpeg`` and ``ffprobe``. HDR videos, the default of many
+iPhones, need an ffmpeg with ``zscale``, as in Debian and Ubuntu, or ffmpeg 8 or later. All settings:
+:ref:`cast_video_converter`.
+
+- **Use a worker.** On an immediate backend, the upload waits until the video is converted, which can
+  take many minutes.
+- **One worker does one thing at a time.** A site that already runs a ``db_worker`` can reuse its backend.
+  Waiting mails and images go before a waiting video, but a conversion that runs is not interrupted for
+  them. A backend and a worker of its own for videos avoids that. Monitoring that limits how long a task may
+  run or wait has to allow for conversions.
+- **Memory and disk.** ffmpeg runs with low priority. It took about 1 GB of memory for a 4K HDR video; on Linux
+  it may use at most 3 GiB. The result is stored in ``FILE_UPLOAD_TEMP_DIR`` or else the temporary directory
+  until it is complete.
+- **Signed addresses.** ffmpeg reads the uploaded file from the address of the storage. If that address expires, as
+  signed addresses of S3 do after an hour by default, it has to be valid for as long as a conversion takes.
+
+What visitors get
+-----------------
+
+The uploaded file is never changed and never deleted. The converted version is stored next to it, below
+``cast_videos/web/``. A video that fits already is only repacked, without a loss of quality. Videos are never
+enlarged.
+
+.. list-table::
+   :header-rows: 1
+
+   * - State
+     - ``CAST_VIDEO_ORIGINAL_ACCESS = "public"``
+     - ``"editors"``
+   * - No converter set
+     - The uploaded file
+     - No video
+   * - Converted
+     - The converted version
+     - The converted version
+   * - Waiting or running
+     - The uploaded file
+     - The poster with "The video will be here soon."
+   * - Failed, canceled or never queued
+     - The uploaded file
+     - The poster with "This video cannot be played."
+
+While a video is converted again, visitors keep the version there is. A newsletter links to the page as long as there is
+nothing to play.
+
+.. warning::
+
+    ``"editors"`` only stops pages, feeds and newsletters from naming the address of the uploaded file. The file itself stays
+    where it is, and with a public storage everybody who knows the address can load it, with the place in it. A site
+    that decides itself who may load a media file has to add ``VideoRendition.file`` to that decision, and
+    refuse ``Video.original`` to visitors if it should be private.
+
+For editors
+-----------
+
+The page of a video in the Wagtail admin shows the state and the reason of a failure, with buttons to convert, cancel and convert again.
+Canceling stops ffmpeg within seconds. If a new file is uploaded, the conversion starts anew, and a late result of the
+old file is thrown away. If somebody replaces the bytes in the storage under the same name, such as with
+``media_replace``, django-cast does not notice; use **Convert again**.
+
+If the worker dies, a second task finds the attempt after ten minutes and starts it once more. After two attempts
+the video counts as failed. This needs a backend that can defer tasks, like the database backend. ``convert_videos``
+starts lost conversions as well, and ``convert_videos --retry-failed`` also those that failed.
+
+A converter of your own
+-----------------------
+
+``CAST_VIDEO_CONVERTER`` names a class with one method, ``convert(job)``, which knows no Django models:
+``cast.video_conversion`` describes ``Job``, ``Converted`` and ``ConversionError``. To convert on another machine, write such a class that
+hands ``job.source`` to the service, waits for it, calls ``job.alive()`` at least once a minute and downloads the result into ``job.workdir``;
+the worker is busy during that time. Not included are the service itself with its access protection, signed addresses for a
+storage that is not public, and falling back to this machine if the service cannot be reached.
+
 .. _video_dimensions:
 
 Dimension Detection
