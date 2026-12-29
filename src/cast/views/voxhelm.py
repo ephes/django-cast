@@ -17,7 +17,7 @@ from wagtail.models import Site
 
 from .. import appsettings
 from ..media_permissions import audio_permission_policy
-from ..models import Audio, Episode
+from ..models import Audio, Episode, Transcript
 from ..models.transcript_generation import TranscriptGeneration
 from ..models.voxhelm_settings import VoxhelmSettingsConflict, VoxhelmSettingsForm
 from ..transcripts.editing import episode_from_latest_revision
@@ -115,14 +115,32 @@ def _add_generation_error_message(request: HttpRequest, exc: VoxhelmError) -> No
     messages.error(request, _("Transcript generation failed: %(message)s") % {"message": exc})
 
 
+def _replaces_outdated(request: HttpRequest, transcript: Transcript) -> bool:
+    """Whether the editor clicked "Generate again" in the notice that this transcript is outdated.
+
+    The notice says what happens, so there is no second question. If the transcript or the
+    audio has changed since, the usual confirmation shows what is there now.
+    """
+    since = transcript.outdated_since
+    return since is not None and request.POST.get("replace_outdated") == since.isoformat()
+
+
+def _regeneration_token(request: HttpRequest, audio: Audio) -> str:
+    if hasattr(audio, "transcript") and _replaces_outdated(request, audio.transcript):
+        return sign_regeneration(audio, audio.transcript)
+    return request.POST.get("regeneration_token", "")
+
+
 def _confirm_regeneration(request: HttpRequest, *, audio: Audio, redirect_url: str) -> HttpResponse | None:
     if not hasattr(audio, "transcript"):
         return redirect(redirect_url) if request.method == "GET" else None
-    if request.method == "POST":
+    transcript = audio.transcript
+    if request.method == "POST" and "replace_outdated" not in request.POST:
         if request.POST.get("confirm_regeneration") != "yes":
             return HttpResponse(_("Confirm replacement of the existing transcript first."), status=400)
         return None
-    transcript = audio.transcript
+    if _replaces_outdated(request, transcript):
+        return None
     mappings = (
         transcript.speaker_mappings.filter(active=True).exclude(review_state="unmapped").select_related("contributor")
     )
@@ -166,7 +184,7 @@ def generate_episode_transcript(request: HttpRequest, episode_id: int) -> HttpRe
             request_or_site=site,
             requested_by=request.user,
             episode=draft_episode,
-            regeneration_token=request.POST.get("regeneration_token", ""),
+            regeneration_token=_regeneration_token(request, audio),
         )
     except StaleRegenerationConfirmation as exc:
         return HttpResponse(str(exc), status=409)
@@ -200,7 +218,7 @@ def generate_audio_transcript(request: HttpRequest, audio_id: int) -> HttpRespon
             audio=audio,
             request_or_site=resolve_site_for_audio(request=request, audio=audio),
             requested_by=request.user,
-            regeneration_token=request.POST.get("regeneration_token", ""),
+            regeneration_token=_regeneration_token(request, audio),
         )
     except StaleRegenerationConfirmation as exc:
         return HttpResponse(str(exc), status=409)

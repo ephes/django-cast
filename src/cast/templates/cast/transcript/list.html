@@ -7,7 +7,7 @@
         <td><h2><a href="{% if choosing %}{% url 'cast-transcript:chosen' transcript.id %}{% else %}{% url 'cast-transcript:edit' transcript.id %}{% endif %}"{% if choosing %} class="media-choice"{% endif %}>
           {% for episode in transcript.audio.episodes.all %}{{ episode.title }}{% if not forloop.last %}, {% endif %}{% empty %}{{ transcript.audio.title }}{% endfor %}
         </a></h2></td>
-        <td>{{ transcript.audio.title }}</td>
+        <td>{{ transcript.audio.title }}{% if transcript.outdated_since %}<br><strong>{% trans "The transcript does not belong to the current audio file." %}</strong>{% endif %}</td>
         <td>{% if transcript.podlove %}{% trans "Player" %}{% endif %} {% if transcript.vtt %}WebVTT{% endif %} {% if transcript.dote %}DOTe{% endif %}</td>
         <td>{{ transcript.voices_named }} / {{ transcript.voices_total }}</td>
       </tr>

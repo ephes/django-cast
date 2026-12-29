@@ -1474,6 +1474,7 @@ Status document:
       "transcript": {
         "id": 77,
         "revision": "5f0c6f0e6c0b7a4b...",
+        "outdated_since": null,
         "complete": true,
         "edit_url": "/admin/transcript/transcript/edit/77/",
         "speaker_labels": ["Dominik", "Jochen", "Speaker 3"],
@@ -1518,7 +1519,9 @@ Fields:
   interrupted. Both fields use the same cutoff check within a response.
   ``error`` carries the failure message. Poll ``GET`` until ``active`` is false.
 - ``transcript`` is ``null`` until a transcript exists. ``revision`` is an opaque
-  value for ``base_revision`` of ``PUT`` (see below). ``speaker_labels`` are
+  value for ``base_revision`` of ``PUT`` (see below). ``outdated_since`` says when the
+  recording was replaced after this transcript was made (:ref:`replaced_recording`), and is
+  ``null`` while the two fit. ``speaker_labels`` are
   the labels stored in the transcript files. ``preview_speaker_labels`` are the
   names an editor sees in the preview after approved speaker mappings and the
   episode's contributor assignments are applied (the public labels for a live
@@ -1565,7 +1568,8 @@ The answer is the status document of ``GET`` plus ``changed``: ``201 Created`` f
 first transcript of the audio, otherwise ``200 OK``. If the site already stores exactly
 these files, ``changed`` is ``false`` and the transcript stays as it is, whatever the
 ``base_revision``. After a lost answer, send the same request again: it is stored once, and
-only for the recording that it names.
+only for the recording that it names. Either way the transcript then counts as made from the current files, so
+``outdated_since`` is ``null``.
 
 ``revision`` changes with every edit of the stored files, and when an editor gives a voice a
 name in Wagtail, because replacing the files loses it. The comparison and the
@@ -1725,6 +1729,8 @@ Audio result shape:
       "chaptermarks": "00:00:00 Intro\n00:12:30.500000 Interview",
       "metadata_revision": "b1946ac92492d234...",
       "files_revision": "5e884898da280471...",
+      "chaptermarks_outdated_since": null,
+      "transcript_outdated_since": null,
       "file_formats": "m4a mp3",
       "mp3": "/media/cast_audio/episode.mp3",
       "m4a": "/media/cast_audio/episode.m4a",
@@ -1741,6 +1747,9 @@ mode, but not with the files or tags. Send it back as ``base_metadata_revision``
 ``files_revision`` is an opaque value that changes when a file is added, replaced or removed, and with nothing
 else. Send it back as ``base_files_revision`` with what was made from the recording: its chapter marks (see
 below) and its :ref:`transcript <editor_api_finished_transcript>`.
+``chaptermarks_outdated_since`` and ``transcript_outdated_since`` say when the recording was replaced after
+the chapter marks or the transcript were made (:ref:`replaced_recording`), otherwise they are ``null``. Send the ones
+that fit, with ``PATCH`` or as a finished transcript, even if they are the same as before.
 
 Video result shape:
 

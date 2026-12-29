@@ -20,10 +20,14 @@
   <script>
     document.addEventListener('DOMContentLoaded', function() {
       var files = document.getElementById('files');
-      if (files && window.location.hash === '#files') {
-        files.open = true;
-        files.scrollIntoView();
-      }
+      var openFiles = function() {
+        if (files && window.location.hash === '#files') {
+          files.open = true;
+          files.scrollIntoView();
+        }
+      };
+      openFiles();
+      window.addEventListener('hashchange', openFiles);
       var bindSeekButtons = function(audio, buttons, seekAttribute, endAttribute) {
         if (!audio) {
           return;
@@ -353,6 +357,10 @@
   <div class="nice-padding">
     {% for episode in transcript_episodes %}<p><a href="{% url 'wagtailadmin_pages:edit' episode.pk %}">{% blocktrans with title=episode.title %}Episode: {{ title }}{% endblocktrans %}</a></p>{% endfor %}
   </div>
+
+  {% if outdated_transcript %}
+    <div class="nice-padding">{% include "cast/wagtail/_outdated_transcript.html" %}</div>
+  {% endif %}
 
   <p class="nice-padding"><a href="{% url 'cast-transcript:preview' transcript.pk %}">{% trans "Preview" %}</a></p>
   {% block form_row %}

@@ -325,7 +325,17 @@ class AudioForm(BaseCollectionMemberForm):
             return
         for cm in chaptermarks:
             cm.audio = audio
-        ChapterMark.objects.sync_chaptermarks(audio, chaptermarks, update_urls=False, using=self.using)
+        ChapterMark.objects.sync_chaptermarks(
+            audio,
+            chaptermarks,
+            update_urls=False,
+            using=self.using,
+            fit_recording=self.chaptermarks_fit_recording(),
+        )
+
+    def chaptermarks_fit_recording(self) -> bool:
+        """The page of an audio sends the stored marks with every save. Those from the new file fit."""
+        return not self.cleaned_data["chaptermarks"]
 
     def save(self, commit: bool = True) -> Audio:
         audio = super().save(commit=False)

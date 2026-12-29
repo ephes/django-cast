@@ -67,16 +67,17 @@ def bundle(transcript: Transcript) -> bytes:
                 "content": base64.b64encode(content).decode("ascii"),
             }
     mappings = list(transcript.speaker_mappings.values(*MAPPING_FIELDS))
-    payload = json.dumps(
-        {
-            "version": 1,
-            "saved_at": timezone.now().isoformat(),
-            "files": files,
-            "source_fingerprint": transcript.source_fingerprint,
-            "mappings": mappings,
-        },
-        default=str,
-    ).encode()
+    data = {
+        "version": 1,
+        "saved_at": timezone.now().isoformat(),
+        "files": files,
+        "source_fingerprint": transcript.source_fingerprint,
+        "mappings": mappings,
+    }
+    if transcript.outdated_since is not None:
+        # Only then: releases before 0.2.71 refuse a version with a key that they do not know.
+        data["outdated_since"] = transcript.outdated_since.isoformat()
+    payload = json.dumps(data, default=str).encode()
     if len(payload) > MAX_VERSION_JSON_BYTES:
         raise ValidationError(_("The previous version exceeds the 42 MiB backup limit."))
     return payload
@@ -148,8 +149,12 @@ def replace_artifacts(transcript: Transcript, artifacts: Mapping[str, bytes]) ->
 def _validate_previous(data: Any) -> None:
     from cast.models.transcript import TranscriptSpeakerMapping
 
-    if not isinstance(data, dict) or set(data) != {"version", "saved_at", "files", "source_fingerprint", "mappings"}:
+    if not isinstance(data, dict):
         raise ValueError
+    if set(data) - {"outdated_since"} != {"version", "saved_at", "files", "source_fingerprint", "mappings"}:
+        raise ValueError
+    if "outdated_since" in data:
+        datetime.fromisoformat(data["outdated_since"])
     if type(data["version"]) is not int or data["version"] != 1:
         raise ValueError
     if not isinstance(data["files"], dict) or not isinstance(data["mappings"], list):
@@ -225,6 +230,15 @@ def read_previous(transcript: Transcript) -> dict[str, Any]:
         raise ValidationError(_("The previous version could not be read.")) from error
 
 
+def _outdated_since(data: dict[str, Any], replaced: Transcript) -> datetime | None:
+    """Whether the previous version fits the recording that the audio has now."""
+    if "outdated_since" in data:
+        return datetime.fromisoformat(data["outdated_since"])
+    if replaced.outdated_since is not None and datetime.fromisoformat(data["saved_at"]) < replaced.outdated_since:
+        return replaced.outdated_since  # The recording was replaced after both versions.
+    return None
+
+
 def restore(transcript: Transcript) -> None:
     from cast.models import Contributor
 
@@ -248,11 +262,13 @@ def restore(transcript: Transcript) -> None:
                     else:
                         setattr(transcript, name, "")
                 transcript.source_fingerprint = data["source_fingerprint"]
+                transcript.outdated_since = _outdated_since(data, stored)
 
                 def save(instance: Transcript, **kwargs: Any) -> None:
                     kwargs["update_fields"] = [
                         *services.EDITOR_ARTIFACT_FIELDS,
                         "source_fingerprint",
+                        "outdated_since",
                         "previous_version",
                     ]
                     instance.save(preserve_source_fingerprint=True, **kwargs)

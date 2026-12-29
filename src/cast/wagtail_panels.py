@@ -47,6 +47,7 @@ class EpisodeTranscriptStatusPanel(Panel):
         def transcript_generation_context(self) -> dict[str, Any]:
             # Read the saved revision, not unsubmitted form values.
             from cast.transcripts.editing import episode_from_latest_revision
+            from cast.views.outdated import outdated_transcript_context
             from cast.views.voxhelm import generation_available, get_generation_readiness
 
             episode = episode_from_latest_revision(self.instance) if self.instance.pk else self.instance
@@ -64,6 +65,8 @@ class EpisodeTranscriptStatusPanel(Panel):
             if hasattr(audio, "transcript"):
                 context["transcript"] = audio.transcript
                 context["transcript_voices"] = transcript_voice_counts(audio.transcript)
+                generate_url = context["generate_transcript_url"]
+                context.update(outdated_transcript_context(self.request, audio, generate_url=generate_url))
             return context
 
         def is_shown(self) -> bool:

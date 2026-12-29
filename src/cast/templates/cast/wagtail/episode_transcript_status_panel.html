@@ -5,6 +5,7 @@
   {% else %}
     <p data-generation-message>{% if transcript_generation_status %}<strong>{% trans "Transcript status:" %}</strong> {{ transcript_generation_status }}. {{ transcript_generation_message }}{% endif %}</p>
     <p data-generation-error>{{ transcript_generation_error }}</p>
+    {% if outdated_transcript %}{% include "cast/wagtail/_outdated_transcript.html" %}{% endif %}
     {% if transcript and not transcript_generation_active %}
       {# The buttons below replace the status link; it only matters while polling an active run. #}
       <a data-generation-link hidden href="{{ transcript_generation_transcript_url }}">{% trans "Name the voices" %}</a>

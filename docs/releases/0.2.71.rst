@@ -26,6 +26,10 @@ Upgrade actions
   exported. ``cast.0112`` adds a column to this table; between two versions of the development branch run
   ``migrate`` and ``collectstatic`` again and load pages that are open in a browser once more. To go back to an earlier release, run ``python manage.py migrate cast 0110`` first: without it that
   release cannot delete a user, a post or an image that has such a receipt.
+- ``cast.0114`` adds two empty columns for replaced recordings (see Features). Existing transcripts and chapter marks
+  count as fitting, so nothing changes for them. An earlier release runs with the columns, but cannot restore a
+  previous version of a transcript that this release kept while it was outdated. If you replaced audio files
+  that had a transcript or chapter marks, check them once: django-cast did not record it.
 - Turn on ``CAST_VOXHELM_UPLOAD_AUDIO`` (see Features) only after all web processes and workers run
   this release. A transcript that waits for its upload has no Voxhelm job yet, and an earlier
   worker cannot upload: it marks the generation as failed. For the same reason, ask editors not to
@@ -267,6 +271,11 @@ Features
   ``409 audio_changed`` if the files are no longer those of the optional ``base_files_revision``, so that chapter marks
   of an old recording do not end up at a new one. Audio files uploaded in the Django admin get a unique name for this, as
   all others already did.
+- If the recording of an audio is replaced, the CMS says that its finished transcript and its chapter marks do not belong to it
+  (:ref:`replaced_recording`). They stayed at the new cut without a word. Editors generate a new
+  transcript with one click, upload another one or keep it. Until then everything stays public as it was, and
+  nothing is lost. Another format next to the existing files, or the same file again, raises no question. The editor API has the
+  dates in ``transcript_outdated_since`` and ``chaptermarks_outdated_since`` of an audio and ``outdated_since`` of a transcript.
 - A site can issue API tokens that change drafts only, never what is published or scheduled,
   by setting ``drafts_only`` on ``request.auth`` (:ref:`editor_api_drafts_only`).
 

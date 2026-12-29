@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from copy import deepcopy
 from datetime import time, timedelta
 from decimal import ROUND_HALF_EVEN, Decimal, localcontext
+from itertools import zip_longest
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional, Protocol, TypeGuard
 
@@ -101,6 +102,8 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
     opus = models.FileField("Opus", upload_to="cast_audio/", null=True, blank=True)
 
     data = models.JSONField("Metadata", blank=True, default=dict)
+    # When the recording was replaced after the chapter marks were made. Empty while they fit.
+    chapters_outdated_since = models.DateTimeField(null=True, blank=True, editable=False)
 
     mime_lookup: dict[str, str] = {
         "mp3": "audio/mpeg",
@@ -112,6 +115,8 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
     title_lookup: dict[str, str] = {key: f"Audio {key.upper()}" for key in audio_formats}
     # Voice samples whose approval the last save of the files withdrew; not a database field.
     voice_samples_to_review: int = 0
+    # Whether the last save of the files brought another recording; not a database field.
+    recording_replaced: bool = False
 
     admin_form_fields: tuple[str, ...] = (
         "title",
@@ -523,7 +528,7 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
         self._save_and_review_voice_samples(*args, **kwargs)
 
     def _save_and_review_voice_samples(self, *args: Any, **kwargs: Any) -> None:
-        """Save the row, withdraw the approval of voice samples and end a transcription if an audio file changed.
+        """Save the row and take care of what was made from the recording before, if an audio file changed.
 
         A source-range sample only stores times, so in another cut it points at
         other speech. It needs a new approval when a stored file is replaced, or
@@ -531,6 +536,10 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
 
         A transcription ends only if the file it works with is gone: otherwise the
         words of the old recording would end up at the new one.
+
+        A finished transcript and the chapter marks stay as they are, because the new cut is often
+        nearly the same and somebody may have corrected them by hand. They are marked as outdated
+        until an editor decides.
         """
         kwargs, using = normalize_model_save_arguments(self, args, kwargs)
         update_fields = kwargs.get("update_fields")
@@ -544,6 +553,7 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
             super().save(**kwargs)
             return
         self.voice_samples_to_review = 0
+        self.recording_replaced = False
         with transaction.atomic(using=using):
             # The same row lock as sample creation from a transcript, so that a
             # concurrent approval is either withdrawn here or refused there.
@@ -571,6 +581,56 @@ class Audio(CollectionMember, index.Indexed, TimeStampedModel):  # type: ignore[
                     .filter(source_audio_id=self.pk, start_seconds__isnull=False)
                     .update(status=ContributorVoiceReference.Status.PENDING)
                 )
+            # After the end of a transcription, whose lock keeps its transcript from arriving in between.
+            if uploads or before != after:
+                self._mark_outdated(before, after, uploads, using=using)
+
+    def _mark_outdated(self, before: dict[str, Any], after: dict[str, Any], uploads: set[str], *, using: str) -> None:
+        """Note that the transcript and the chapter marks were made from another recording."""
+        from .transcript import Transcript
+
+        transcripts = Transcript.objects.using(using).filter(audio_id=self.pk)
+        has_chapters = self.chaptermarks.using(using).exists()
+        if not (has_chapters or transcripts.exists()) or not self._is_other_recording(before, after, uploads):
+            return
+        self.recording_replaced = True
+        now = timezone.now()
+        transcripts.update(outdated_since=now)
+        # The cache holds ``None`` once somebody has asked for a transcript that does not exist.
+        if (transcript := self._state.fields_cache.get("transcript")) is not None:
+            transcript.outdated_since = now
+        if has_chapters:
+            Audio.objects.using(using).filter(pk=self.pk).update(chapters_outdated_since=now)
+            self.chapters_outdated_since = now
+
+    def _is_other_recording(self, before: dict[str, Any], after: dict[str, Any], uploads: set[str]) -> bool:
+        """Whether a file has other content than before, or no file is left of those before.
+
+        A file that is added next to others counts as another format of the same recording.
+        """
+        kept = [name for name in self.audio_formats if before[name] and after[name]]
+        if not kept:
+            return any(before.values())
+        return any(
+            (name in uploads or before[name] != after[name])
+            and not self._is_same_file(name, before[name], after[name])
+            for name in kept
+        )
+
+    def _is_same_file(self, audio_format: str, old_name: str, new_name: str) -> bool:
+        """Whether somebody uploaded the same file again. Reads the files only if they have the same size."""
+        if old_name == new_name:
+            return False  # The storage has overwritten the old one, so nobody can tell.
+        storage = getattr(self, audio_format).storage
+        try:
+            if storage.size(old_name) != storage.size(new_name):
+                return False
+            with storage.open(old_name, "rb") as old, storage.open(new_name, "rb") as new:
+                return all(ours == theirs for ours, theirs in zip_longest(old.chunks(), new.chunks()))
+        except Exception:
+            # Storage backends have their own errors, and a needless question is better than a wrong transcript.
+            logger.warning("Could not compare the %s files of audio %s", audio_format, self.pk, exc_info=True)
+            return False
 
     @classmethod
     def _source_file_name(cls, names: dict[str, Any]) -> str:
@@ -608,8 +668,18 @@ def sync_chapter_marks(
 class ChapterMarkManager(models.Manager):
     @staticmethod
     def sync_chaptermarks(
-        audio: Audio, from_cms: list["ChapterMark"], *, update_urls: bool = True, using: str | None = None
+        audio: Audio,
+        from_cms: list["ChapterMark"],
+        *,
+        update_urls: bool = True,
+        using: str | None = None,
+        fit_recording: bool = False,
     ) -> None:
+        """Store exactly these chapter marks.
+
+        They count as made for the current recording if a time differs from the stored ones,
+        or if the caller knows it (``fit_recording``). Other titles alone say nothing about the times.
+        """
         # Persist separate instances: a rolled-back write must not leave pks,
         # normalized starts or stored URLs on the caller's (retryable) inputs.
         start_field = ChapterMark._meta.get_field("start")
@@ -640,6 +710,11 @@ class ChapterMarkManager(models.Manager):
                 cm.save(using=using)
             for cm in to_remove:
                 cm.delete(using=using)
+            fit_recording = fit_recording or bool(to_add or to_remove)
+            if fit_recording:
+                Audio.objects.using(using).filter(pk=audio.pk).update(chapters_outdated_since=None)
+        if fit_recording:
+            audio.chapters_outdated_since = None
 
 
 class ChapterMark(models.Model):

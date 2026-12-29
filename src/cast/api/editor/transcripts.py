@@ -135,6 +135,7 @@ def transcript_payload(transcript: Transcript | None, *, episode: Episode, user:
     return {
         "id": transcript.pk,
         "revision": transcript_revision(transcript),
+        "outdated_since": transcript.outdated_since,
         "complete": transcript_complete(transcript),
         "edit_url": reverse("cast-transcript:edit", args=(transcript.pk,)),
         "speaker_labels": speaker_labels,
@@ -214,6 +215,8 @@ def store_finished_transcript(
         )
     if all(transcript._read_file_bytes(name) == content for name, content in artifacts.items()):
         # Whoever repeats a request whose answer got lost cannot know the revision.
+        # The request names the current files of the audio, so the stored transcript fits them.
+        transcripts.update(outdated_since=None)
         return False, False
     if generation_active:
         raise EditorFlatError(

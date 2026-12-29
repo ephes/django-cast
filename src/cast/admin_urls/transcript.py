@@ -7,12 +7,13 @@ from typing import Any
 
 from django.urls import path
 
-from ..views import transcript as views
+from ..views import outdated, transcript as views
 
 urlpatterns: list[Any] = [
     path("transcript", views.index, name="index"),
     path(r"transcript/add/", views.add, name="add"),
     path("transcript/edit/<int:transcript_id>/", views.edit, name="edit"),
+    path("transcript/keep/<int:transcript_id>/", outdated.keep_transcript, name="keep"),
     path("transcript/preview/<int:transcript_id>/", views.preview, name="preview"),
     path("transcript/delete/<int:transcript_id>/", views.delete, name="delete"),
     path("transcript/chooser/", views.chooser, name="chooser"),

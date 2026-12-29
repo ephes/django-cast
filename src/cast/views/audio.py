@@ -15,11 +15,12 @@ from wagtail.models import ReferenceIndex, Revision
 from ..forms import AudioForm, get_audio_upload_form
 from ..media_ingest import AUDIO_FILE_FIELDS, admin_policy
 from ..media_permissions import audio_permission_policy
-from ..models import Audio, Post
+from ..models import Audio, Post, Transcript
 from ..search_utils import normalize_modelsearch_query, safe_modelsearch_results
 from ..voxhelm import voxhelm_configured
 from . import AuthenticatedHttpRequest
 from .media import MediaAdminConfig, MediaAdminViews
+from .outdated import outdated_transcript_context
 from .voxhelm import (
     get_audio_transcript_status_context,
     get_generation_readiness,
@@ -53,6 +54,7 @@ def _extra_audio_edit_context(request: HttpRequest, audio: Audio) -> dict[str, A
         "user_can_generate_transcript": voxhelm_configured(request_or_site=request)
         and user_can_generate_transcript_for_audio(request=request, audio=audio),
         **get_audio_transcript_status_context(audio=audio),
+        **outdated_transcript_context(request, audio),
     }
 
 
@@ -138,6 +140,27 @@ def _warn_about_withdrawn_voice_samples(request: HttpRequest, audio: Audio) -> N
     )
 
 
+def _warn_about_other_recording(request: HttpRequest, audio: Audio) -> None:
+    if not audio.recording_replaced:
+        return
+    warnings = []
+    if Transcript.objects.filter(audio=audio, outdated_since__isnull=False).exists():
+        warnings.append(_("The transcript was made from the audio file before and may not fit the new one."))
+    if audio.chapters_outdated_since is not None:
+        warnings.append(_("The chapter marks were made for the audio file before and may not fit the new one."))
+    for warning in warnings:
+        messages.warning(
+            request,
+            warning,
+            buttons=[messages.button(reverse("castaudio:edit", args=(audio.pk,)), _("Check"))],
+        )
+
+
+def _after_update(request: HttpRequest, audio: Audio) -> None:
+    _warn_about_withdrawn_voice_samples(request, audio)
+    _warn_about_other_recording(request, audio)
+
+
 def _create_audio(user: Any) -> Audio:
     return Audio(user=user)
 
@@ -175,7 +198,7 @@ audio_admin_config = MediaAdminConfig(
     add_error_message=_("The audio file could not be saved due to errors."),
     updated_message=_("Audio file '{0}' updated"),
     update_error_message=_("The media could not be saved due to errors."),
-    after_update=_warn_about_withdrawn_voice_samples,
+    after_update=_after_update,
     deleted_message=_("Audio '{0}' deleted."),
     file_missing_message=_("The file could not be found. Please change the source or delete the audio file"),
     message_arg=_audio_message_arg,

@@ -53,6 +53,7 @@ from ..transcripts.dote import dote_timestamp_to_ms
 from ..transcripts.generation_status import get_diarization_warnings
 from . import AuthenticatedHttpRequest, transcript_glossary
 from .media import MediaAdminConfig, MediaAdminViews, reindex, reindex_saved
+from .outdated import outdated_transcript_context
 
 # Moved names keep their former import path.
 from .transcript_public import (
@@ -507,6 +508,14 @@ def _handle_transcript_form_save(
         reindex_saved(request, transcript, _transcript_message_arg)
 
         _missing_format_notice(request, transcript)
+        if transcript.outdated_since is not None and set(form.changed_data) & {"podlove", "vtt", "dote"}:
+            messages.warning(
+                request,
+                _(
+                    "Not all files of this transcript were replaced in one go. Once every file belongs to the current "
+                    "audio file, choose “Keep this transcript”."
+                ),
+            )
         messages.success(
             request,
             _("Transcript: {0} updated.").format(_transcript_message_arg(transcript)),
@@ -669,6 +678,7 @@ def _edit(request: HttpRequest, transcript: Transcript) -> HttpResponse:
             "transcript_episodes": transcript.audio.episodes.all(),
             "artifact_revision": services.artifact_revision(transcript),
             "form": form,
+            **outdated_transcript_context(request, transcript.audio),
             "diarization_warnings": get_diarization_warnings(transcript),
             "speaker_mapping_rows": speaker_mapping_rows,
             "speaker_mapping_form": speaker_mapping_form,

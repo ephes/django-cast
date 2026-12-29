@@ -107,6 +107,8 @@ class Transcript(CollectionMember, index.Indexed, models.Model):
             "unchanged; speaker application does not change it."
         ),
     )
+    # When the audio got another recording than the one these files were made from. Empty while they fit.
+    outdated_since = models.DateTimeField(null=True, blank=True, editable=False)
 
     admin_form_fields: tuple[str, ...] = ("audio", "podlove", "vtt", "dote")
 
@@ -133,6 +135,10 @@ class Transcript(CollectionMember, index.Indexed, models.Model):
         ``preserve_source_fingerprint=True`` so approved mappings stay
         current. Saves that do not change file names (metadata only) never
         touch the fingerprint.
+
+        New files also count as made from the current recording. They clear
+        ``outdated_since`` if no file from before is left: a site shows and
+        offers each format, so one old file is enough for wrong words.
         """
         sync_speaker_mappings = kwargs.pop("sync_speaker_mappings", False)
         preserve_source_fingerprint = kwargs.pop("preserve_source_fingerprint", False)
@@ -162,9 +168,11 @@ class Transcript(CollectionMember, index.Indexed, models.Model):
             if stored._artifact_names() != stored_names:
                 stored.mark_artifacts_received()
                 self.source_fingerprint = stored.source_fingerprint
-                type(self)._default_manager.using(alias).filter(pk=self.pk).update(
-                    source_fingerprint=self.source_fingerprint
-                )
+                values: dict[str, Any] = {"source_fingerprint": self.source_fingerprint}
+                names = set(stored._artifact_names()) - {""}
+                if names and names.isdisjoint(stored_names or ()):
+                    self.outdated_since = values["outdated_since"] = None
+                type(self)._default_manager.using(alias).filter(pk=self.pk).update(**values)
 
     def _artifact_names(self) -> tuple[str, ...]:
         return tuple(getattr(self, field_name).name or "" for field_name in TRANSCRIPT_SPEAKER_MAPPING_ARTIFACT_FIELDS)

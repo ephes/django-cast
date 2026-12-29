@@ -3356,6 +3356,25 @@ msgstr "%(title)s bearbeiten"
 msgid "Editing"
 msgstr "Bearbeiten"
 
+#: templates/cast/audio/edit.html
+msgid "The chapter marks do not belong to the current audio file."
+msgstr "Die Kapitelmarken gehören nicht zur aktuellen Audiodatei."
+
+#: templates/cast/audio/edit.html
+#, python-format
+msgid ""
+"The audio file was replaced on %(date)s, and the chapter marks were made "
+"before. Correct the times below and save, or keep them. Until then, visitors "
+"and podcast apps get them as before."
+msgstr ""
+"Die Audiodatei wurde am %(date)s ersetzt, die Kapitelmarken sind älter. "
+"Berichtige unten die Zeiten und speichere, oder behalte sie. Bis dahin "
+"bekommen Besucher und Podcast-Apps sie wie bisher."
+
+#: templates/cast/audio/edit.html
+msgid "Keep the chapter marks"
+msgstr "Kapitelmarken behalten"
+
 #: templates/cast/audio/edit.html templates/cast/transcript/_files.html
 #: templates/cast/video/edit.html
 msgid "Save"
@@ -4418,6 +4437,11 @@ msgid "Voices named"
 msgstr "Benannte Stimmen"
 
 #: templates/cast/transcript/list.html
+#: templates/cast/wagtail/_outdated_transcript.html
+msgid "The transcript does not belong to the current audio file."
+msgstr "Das Transkript gehört nicht zur aktuellen Audiodatei."
+
+#: templates/cast/transcript/list.html
 msgid "Player"
 msgstr "Player"
 
@@ -4672,6 +4696,39 @@ msgstr "Datei nicht gefunden"
 msgid "Size unavailable"
 msgstr "Größe nicht verfügbar"
 
+#: templates/cast/wagtail/_outdated_transcript.html
+#, python-format
+msgid ""
+"The audio file was replaced on %(date)s, and the transcript was made before. "
+"Words and times may be wrong, and what was cut out can still be in it. Until "
+"you decide, visitors and podcast apps get it as before."
+msgstr ""
+"Die Audiodatei wurde am %(date)s ersetzt, das Transkript ist älter. Wörter "
+"und Zeiten können falsch sein, und Herausgeschnittenes kann noch darin "
+"stehen. Bis zu deiner Entscheidung bekommen Besucher und Podcast-Apps es wie "
+"bisher."
+
+#: templates/cast/wagtail/_outdated_transcript.html
+msgid "Generate a new transcript"
+msgstr "Transkript neu erzeugen"
+
+#: templates/cast/wagtail/_outdated_transcript.html
+#: templates/cast/wagtail/episode_transcript_status_panel.html
+msgid "Upload replacement files"
+msgstr "Ersatzdateien hochladen"
+
+#: templates/cast/wagtail/_outdated_transcript.html
+msgid "Keep this transcript"
+msgstr "Dieses Transkript behalten"
+
+#: templates/cast/wagtail/_outdated_transcript.html
+msgid ""
+"A new transcript replaces names and corrections, too. The current one is "
+"kept: you can restore it on the transcript page."
+msgstr ""
+"Ein neues Transkript ersetzt auch Namen und Korrekturen. Das jetzige bleibt "
+"erhalten: Du kannst es auf der Seite des Transkripts wiederherstellen."
+
 #: templates/cast/wagtail/_thumbnail_field.html
 msgid "Change thumbnail file:"
 msgstr "Vorschaubild ändern:"
@@ -4803,10 +4860,6 @@ msgstr "Dateien ersetzen"
 #: templates/cast/wagtail/episode_transcript_status_panel.html
 msgid "Generate again…"
 msgstr "Erneut erzeugen…"
-
-#: templates/cast/wagtail/episode_transcript_status_panel.html
-msgid "Upload replacement files"
-msgstr "Ersatzdateien hochladen"
 
 #: templates/cast/wagtail/episode_transcript_status_panel.html views/photos.py
 msgid "Try again"
@@ -5144,6 +5197,26 @@ msgstr[1] ""
 "Stimmproben der Personen frei."
 
 #: views/audio.py
+msgid ""
+"The transcript was made from the audio file before and may not fit the new "
+"one."
+msgstr ""
+"Das Transkript stammt von der vorherigen Audiodatei und passt vielleicht "
+"nicht zur neuen."
+
+#: views/audio.py
+msgid ""
+"The chapter marks were made for the audio file before and may not fit the "
+"new one."
+msgstr ""
+"Die Kapitelmarken stammen von der vorherigen Audiodatei und passen "
+"vielleicht nicht zur neuen."
+
+#: views/audio.py
+msgid "Check"
+msgstr "Prüfen"
+
+#: views/audio.py
 msgid "Search audio files"
 msgstr "Audiodateien suchen"
 
@@ -5261,6 +5334,20 @@ msgstr "Die Testmail konnte nicht gesendet werden: %(error)s"
 #, python-format
 msgid "A test mail was sent to %(email)s."
 msgstr "Eine Testmail wurde an %(email)s gesendet."
+
+#: views/outdated.py
+msgid ""
+"The audio file was replaced again in the meantime. Please check once more."
+msgstr ""
+"Die Audiodatei wurde inzwischen noch einmal ersetzt. Bitte prüfe es erneut."
+
+#: views/outdated.py
+msgid "The transcript stays as it is."
+msgstr "Das Transkript bleibt, wie es ist."
+
+#: views/outdated.py
+msgid "The chapter marks stay as they are."
+msgstr "Die Kapitelmarken bleiben, wie sie sind."
 
 #: views/photos.py
 msgid "You are logged in with another account than the one that began this."
@@ -5574,6 +5661,15 @@ msgstr "An der Zuordnung der Stimmen wurde nichts geändert."
 #: views/transcript.py
 msgid "The speaker labels could not be updated due to errors."
 msgstr "Die Sprechernamen wurden wegen Fehlern nicht geändert."
+
+#: views/transcript.py
+msgid ""
+"Not all files of this transcript were replaced in one go. Once every file "
+"belongs to the current audio file, choose “Keep this transcript”."
+msgstr ""
+"Es wurden nicht alle Dateien dieses Transkripts auf einmal ersetzt. Sobald "
+"jede Datei zur aktuellen Audiodatei gehört, wähle „Dieses Transkript "
+"behalten“."
 
 #: views/transcript.py
 #, python-brace-format

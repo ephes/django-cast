@@ -43,6 +43,18 @@
     <div class="row row-flush nice-padding">
 
       <div class="col10 divider-after">
+        {% if outdated_transcript %}{% include "cast/wagtail/_outdated_transcript.html" %}{% endif %}
+        {% if audio.chapters_outdated_since %}
+          <form method="post" action="{% url 'castaudio:keep_chapters' audio.id %}">
+            {% csrf_token %}
+            <div class="help-block help-warning" data-cast-outdated-chapters>
+              {% icon name="warning" %}
+              <p><strong>{% trans "The chapter marks do not belong to the current audio file." %}</strong></p>
+              <p>{% blocktrans with date=audio.chapters_outdated_since|date:"DATETIME_FORMAT" %}The audio file was replaced on {{ date }}, and the chapter marks were made before. Correct the times below and save, or keep them. Until then, visitors and podcast apps get them as before.{% endblocktrans %}</p>
+              <p><button class="button button-small button-secondary" type="submit" name="outdated_since" value="{{ audio.chapters_outdated_since.isoformat }}">{% trans "Keep the chapter marks" %}</button></p>
+            </div>
+          </form>
+        {% endif %}
         <form action="{% url 'castaudio:edit' audio.id %}" method="POST" enctype="multipart/form-data" novalidate>
           {% csrf_token %}
           {% include "wagtailadmin/shared/non_field_errors.html" %}

@@ -587,7 +587,7 @@ restarted meanwhile, the next queued look goes on. Only an upload
 during it, the generation counts as interrupted after ``CAST_VOXHELM_STALE_AFTER`` and can be
 started again. If somebody replaces the audio file in the meantime, the generation fails with
 a message and imports nothing, because the text belongs to the old recording. Adding another
-format changes nothing. A backend that cannot defer
+format changes nothing. For a transcript that is finished already, see :ref:`replaced_recording`. A backend that cannot defer
 tasks, such as the immediate one, waits for the job in a single task.
 
 .. code-block:: bash
@@ -1652,7 +1652,9 @@ transcript page can restore (see "Previous transcript version"). After regenerat
 old mappings that need review start empty and show the former name as a hint.
 Saving them unchanged preserves the review state and publishes no stale name.
 The editor API retains its explicit generation POST replacement contract; this admin
-confirmation does not change management commands or API clients.
+confirmation does not change management commands or API clients. The notice about a
+:ref:`replaced recording <replaced_recording>` already says what happens, so its button does not lead to the
+confirmation, unless the transcript or the audio has changed since the notice was shown.
 
 Episode transcript panel
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1782,6 +1784,47 @@ no public download URL. The regeneration confirmation names the loss of manual
 text corrections explicitly. Restore checks the saved contributor IDs together
 on the transcript's database. A mapping whose contributor no longer exists there
 loses the contributor link and is marked stale for review.
+A version that was made from an earlier recording says so again after it was restored (see below).
+
+.. _replaced_recording:
+
+When the recording is replaced
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A transcript and chapter marks belong to one recording. If somebody replaces the file of an
+audio that has them, django-cast changes and hides nothing, because the new cut is often nearly
+the same and the words may have been corrected by hand. It asks the editors instead: with a
+message after saving the file and with a notice on the pages of the audio, the transcript and
+the episode, until somebody has decided. There an editor can
+
+- generate a new transcript with one click. There is no second question, because the current one is
+  kept as the previous version;
+- upload other files (see "Previous transcript version", too). The notice stays while one of the old files is
+  left, because the player and podcast apps use different ones: replace or remove all of them in one go, or
+  click *Keep this transcript* after the last one;
+- keep the transcript, for example because only the volume has changed.
+
+For chapter marks the page of the audio asks. They count as checked when somebody changes a time,
+adds or removes a mark, or clicks *Keep the chapter marks*. Another title alone is not enough.
+
+**The old transcript stays public until then**, on the page, in the player and in the feeds, as do the chapter
+marks. A transcript that is mostly right helps listeners more than none, and podcast apps that have
+seen it disappear may not ask again soon. But if you replaced the file to cut something out,
+its words are still public: generate or upload the transcript right away, or delete it.
+
+These changes raise no question:
+
+- another format next to the existing files, which counts as the same recording, and removing one of several files;
+- the same file again, byte for byte;
+- everything that was replaced before the upgrade to 0.2.71: django-cast did not record it.
+
+Another file in place of a stored one always raises it, also if it is only a new encoding of the same recording:
+nobody but the editor can tell. The dates are in ``Transcript.outdated_since`` and ``Audio.chapters_outdated_since``,
+empty while everything fits, and in the answers of the :doc:`editor API </reference/api>`.
+``Audio.save()`` sets them, so this also applies to the Django admin and to code of a site, but not to
+``QuerySet.update()``. A ``Transcript.save()`` that leaves none of the old files clears the date. Code that
+stores chapter marks for the current recording passes ``fit_recording=True`` to ``ChapterMark.objects.sync_chaptermarks``.
+``generate_transcripts`` still skips complete transcripts, also outdated ones, unless it gets ``--force``.
 
 Chapter import limits
 ~~~~~~~~~~~~~~~~~~~~~

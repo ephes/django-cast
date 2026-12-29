@@ -173,6 +173,8 @@ def serialize_audio(audio: Audio, *, user: Any) -> dict[str, Any]:
         "chaptermarks": audio.chapters_as_text,
         "metadata_revision": audio_metadata_revision(audio),
         "files_revision": audio_files_revision(audio),
+        "chaptermarks_outdated_since": audio.chapters_outdated_since,
+        "transcript_outdated_since": audio.transcript.outdated_since if hasattr(audio, "transcript") else None,
         "file_formats": audio.file_formats,
         "mp3": _relative_field_url(audio.mp3),
         "m4a": _relative_field_url(audio.m4a),
@@ -462,6 +464,10 @@ class EditorAudioUpdateForm(AudioForm):
         if self.sync_chaptermarks:
             super().save_chaptermarks(audio)
 
+    def chaptermarks_fit_recording(self) -> bool:
+        """A client sends marks on purpose, so also the same ones again are meant for the current files."""
+        return True
+
 
 class EditorAudioListCreateView(EditorMediaListMixin, EditorAPIView):
     required_scopes = {"GET": None, "POST": "write"}
@@ -471,7 +477,7 @@ class EditorAudioListCreateView(EditorMediaListMixin, EditorAPIView):
     def get(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         _reject_unsupported_query_params(request, self.allowed_query_params)
         queryset = audio_permission_policy.instances_user_has_permission_for(request.user, "choose").select_related(
-            "collection", "user"
+            "collection", "user", "transcript"
         )
         q = request.query_params.get("q")
         if q:
@@ -569,7 +575,7 @@ class EditorAudioDetailView(EditorAPIView):
     def _get_audio(self, request: Request, pk: int) -> Audio:
         audio = (
             audio_permission_policy.instances_user_has_permission_for(request.user, "choose")
-            .select_related("collection", "user")
+            .select_related("collection", "user", "transcript")
             .filter(pk=pk)
             .first()
         )

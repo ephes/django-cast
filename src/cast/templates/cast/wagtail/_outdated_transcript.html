@@ -1,0 +1,43 @@
+{% load i18n wagtailadmin_tags %}
+{# No submit buttons: in the page editor, Enter in a text field would press the first one and drop the changes. #}
+<div class="help-block help-warning" data-cast-outdated-transcript>
+  {% icon name="warning" %}
+  <p><strong>{% trans "The transcript does not belong to the current audio file." %}</strong></p>
+  <p>{% blocktrans with date=outdated_transcript.outdated_since|date:"DATETIME_FORMAT" %}The audio file was replaced on {{ date }}, and the transcript was made before. Words and times may be wrong, and what was cut out can still be in it. Until you decide, visitors and podcast apps get it as before.{% endblocktrans %}</p>
+  {% if generate_outdated_url or can_change_outdated_transcript %}
+    <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; margin-block: 1em">
+      {% if generate_outdated_url %}
+        <span><button class="button button-small" type="button" name="replace_outdated" value="{{ outdated_transcript.outdated_since.isoformat }}" data-action="{{ generate_outdated_url }}?next={{ outdated_next|urlencode:'' }}">{% trans "Generate a new transcript" %}</button></span>
+      {% endif %}
+      {% if can_change_outdated_transcript %}
+        <span><a class="button button-small button-secondary" href="{% url 'cast-transcript:edit' outdated_transcript.pk %}#files">{% trans "Upload replacement files" %}</a></span>
+        <span><button class="button button-small button-secondary" type="button" name="outdated_since" value="{{ outdated_transcript.outdated_since.isoformat }}" data-action="{% url 'cast-transcript:keep' outdated_transcript.pk %}?next={{ outdated_next|urlencode:'' }}">{% trans "Keep this transcript" %}</button></span>
+      {% endif %}
+    </div>
+    <p>{% trans "A new transcript replaces names and corrections, too. The current one is kept: you can restore it on the transcript page." %}</p>
+  {% endif %}
+</div>
+<script>
+  (() => {
+    const root = document.currentScript.previousElementSibling;
+    root.querySelectorAll("button[data-action]").forEach((button) => {
+      button.addEventListener("click", () => {
+      // A form of its own, so that the browser asks before unsaved changes of the page get lost.
+        const form = document.createElement("form");
+        form.method = "post";
+        form.action = button.dataset.action;
+        const token = document.querySelector("[name=csrfmiddlewaretoken]").value;
+        [["csrfmiddlewaretoken", token], [button.name, button.value]].forEach(([name, value]) => {
+          const input = document.createElement("input");
+          input.type = "hidden";
+          input.name = name;
+          input.value = value;
+          form.append(input);
+        });
+        document.body.append(form);
+        form.submit();
+        form.remove();
+      });
+    });
+  })();
+</script>

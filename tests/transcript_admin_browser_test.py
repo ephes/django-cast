@@ -4,9 +4,10 @@ import json
 import os
 
 import pytest
+from django.core.files.base import ContentFile
 from django.urls import reverse
 
-from cast.models import Contributor, EpisodeContributor
+from cast.models import ChapterMark, Contributor, EpisodeContributor
 from tests.transcripts.known_speaker_apply_helpers import make_transcript
 
 # Playwright is a browser-test extra: collect cleanly (and skip) where it is not installed.
@@ -246,5 +247,95 @@ def test_upload_and_contributor_defaults_in_browser(
             expect(page.get_by_text("No transcript yet for: web player.", exact=True)).to_be_visible()
             page.get_by_role("link", name="Preview", exact=True).click()
             expect(page.locator("[data-edit-text]")).to_have_text("Uploaded")
+        finally:
+            browser.close()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.skipif(os.environ.get("CAST_RUN_BROWSER") != "1", reason="Opt-in real Chromium journey")
+def test_replaced_recording_in_browser(client, pg_editor_actors, request, settings, live_server, monkeypatch):
+    admin_user, _ = pg_editor_actors
+    episode = request.getfixturevalue("episode")
+    monkeypatch.setenv("DJANGO_ALLOW_ASYNC_UNSAFE", "true")
+    settings.SESSION_ENGINE = "django.contrib.sessions.backends.db"
+    client.force_login(admin_user)
+    settings.CAST_VOXHELM_API_BASE = "https://voxhelm.example"
+    settings.CAST_VOXHELM_API_KEY = "test"
+    settings.WAGTAIL_AUTOSAVE_INTERVAL = 0  # otherwise newer versions of Wagtail save instead of asking
+    monkeypatch.setattr("cast.voxhelm.service.VoxhelmClient.from_settings", lambda **kwargs: BrowserVoxhelmClient())
+    monkeypatch.setattr(
+        "cast.voxhelm.service.resolve_audio_source_url", lambda audio: "https://media.example/audio.m4a"
+    )
+    episode.save_revision()
+    audio = episode.podcast_audio
+    transcript = make_transcript(audio, podlove={"transcripts": [{"start_ms": 0, "text": "Old words"}]})
+    ChapterMark.objects.create(audio=audio, start="00:01:00", title="Old chapter")
+
+    def replace_recording(content):
+        audio.m4a = ContentFile(content, name="new-cut.m4a")
+        audio.save(duration=False)
+
+    replace_recording(b"new cut")
+    episode_url = live_server.url + reverse("wagtailadmin_pages:edit", args=(episode.pk,))
+    transcript_url = live_server.url + reverse("cast-transcript:edit", args=(transcript.pk,))
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(executable_path=os.environ.get("CAST_BROWSER_EXECUTABLE"))
+        try:
+            context = browser.new_context()
+            name = settings.SESSION_COOKIE_NAME
+            context.add_cookies([{"name": name, "value": client.cookies[name].value, "url": live_server.url}])
+            page = context.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            notice = page.locator("[data-cast-outdated-transcript]")
+
+            page.goto(live_server.url + reverse("castaudio:edit", args=(audio.pk,)))
+            page.get_by_role("button", name="Keep the chapter marks").click()
+            expect(page.locator("[data-cast-outdated-chapters]")).to_have_count(0)
+            expect(notice).to_be_visible()
+
+            # Enter in a field must not press a button of the notice.
+            page.goto(episode_url)
+            decisions = []
+            page.on("request", lambda request: decisions.append(request.url) if request.method == "POST" else None)
+            page.evaluate(
+                "document.querySelector('#page-edit-form').addEventListener('submit', e => e.preventDefault())"
+            )
+            field = page.locator("#page-edit-form input[type=text]:visible").first
+            field.click()
+            field.press("Enter")
+            page.wait_for_timeout(300)
+            assert [url for url in decisions if "keep" in url or "generate" in url] == []
+            assert page.locator("[data-cast-outdated-transcript] [type=submit]").count() == 0
+            expect(notice).to_be_visible()
+
+            page.goto(episode_url)
+            page.wait_for_timeout(2500)  # Wagtail begins to look for changes some time after loading
+            page.locator("#id_title").fill("Unsaved title")
+            page.wait_for_timeout(1000)
+            questions = []
+            page.once("dialog", lambda dialog: (questions.append(dialog.type), dialog.dismiss()))
+            notice.get_by_role("button", name="Keep this transcript").click(no_wait_after=True)
+            page.wait_for_timeout(500)
+            assert questions == ["beforeunload"]
+            expect(notice).to_be_visible()
+            page.once("dialog", lambda dialog: dialog.accept())
+            notice.get_by_role("button", name="Keep this transcript").click()
+            expect(page).to_have_url(episode_url)
+            expect(page.get_by_text("The transcript stays as it is.")).to_be_visible()
+            expect(notice).to_have_count(0)
+
+            replace_recording(b"third cut")
+            page.goto(transcript_url)
+            notice.get_by_role("link", name="Upload replacement files").click()
+            expect(page.locator("#id_podlove")).to_be_visible()
+
+            page.goto(episode_url)
+            notice.get_by_role("button", name="Generate a new transcript").click()
+            expect(page).to_have_url(episode_url)
+            expect(notice).to_have_count(0)
+            transcript.refresh_from_db()
+            assert transcript.podlove_data["transcripts"][0]["text"] == "Regenerated"
+            assert errors == []
         finally:
             browser.close()
