@@ -358,6 +358,8 @@ Security and hardening
 Fixes
 ~~~~~
 
+- Chrome plays videos with the extension ``.mov``. Pages named the type ``video/quicktime``,
+  which Chrome refuses without a look at the file (:ref:`video_mime_type`).
 - A worker that stops right after it saved a transcript from Voxhelm no longer imports the
   same transcript a second time. The second import replaced the previous version, and with it
   the corrections made by hand that **Restore previous version** should bring back.

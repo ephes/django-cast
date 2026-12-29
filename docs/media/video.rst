@@ -126,6 +126,10 @@ extension:
 
 All other extensions default to ``video/mp4``.
 
+Pages leave out the type of ``.mov`` files: Chrome refuses ``video/quicktime``
+without a look at the file, although it plays H.264 in it. Whether a browser plays
+HEVC, which iPhones record by default, depends on the device.
+
 .. _video_streamfield:
 
 Using Videos in StreamField
