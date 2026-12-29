@@ -94,6 +94,7 @@ Upgrade actions
 - Refresh your application's lockfile when upgrading django-cast. The minimum
   Django versions are 5.2.20 on the 5.2 line, 6.0.11 on 6.0, and 6.1.4 on 6.1.
   These include the `December security fixes <https://www.djangoproject.com/weblog/2026/dec/02/security-releases/>`_.
+  urllib3 has to be 2.8.1 and sqlparse 0.6.1 or later.
 - Sites with a German ``LANGUAGE_CODE`` now show django-cast's template texts
   in German (see the fix below). Tests of your site that assert English
   django-cast texts on German pages, such as "Hosts and Guests" or

@@ -43,8 +43,10 @@ from packaging.utils import canonicalize_name
         ("soupsieve", "4.0.1", False),
         ("soupsieve", "4.1", True),  # Security floor including CVE-2026-126190 fixes.
         ("soupsieve", "4.1.1", True),
-        ("urllib3", "2.7.0", False),
-        ("urllib3", "2.8.0", True),
+        ("sqlparse", "0.6.0", False),
+        ("sqlparse", "0.6.1", True),
+        ("urllib3", "2.8.0", False),
+        ("urllib3", "2.8.1", True),
         ("urllib3", "2.9.0", True),
     ],
 )

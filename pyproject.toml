@@ -57,8 +57,8 @@ dependencies = [
     "requests>=2.33.0",  # security floor for Wagtail's runtime HTTP stack
     "rich",  # progress bars for management commands
     "soupsieve>=4.1",  # security floor for Wagtail's HTML parser stack
-    "sqlparse>=0.6.0",  # security floor for Django's SQL formatting dependency
-    "urllib3>=2.8.0",  # security floor for the runtime HTTP stack
+    "sqlparse>=0.6.1",  # security floor for Django's SQL formatting dependency
+    "urllib3>=2.8.1",  # security floor for the runtime HTTP stack
     "wagtail>=7.0.9,<9,!=7.1.*,!=7.2.*,!=7.3.*,!=7.4.0,!=7.4.1,!=7.4.2,!=7.4.3,!=7.4.4,!=8.0.0,!=8.0.1,!=8.1.0",  # supported LTS and current branches
 ]
 
