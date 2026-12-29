@@ -2,38 +2,47 @@
 (() => {
   const root = document.currentScript.previousElementSibling;
   if (!root || root.dataset.active !== "true") return;
-  const deadline = Date.now() + 30 * 60 * 1000;
-  let timer;
-  let stopped = false;
-  const stop = () => {
-    stopped = true;
-    clearTimeout(timer);
-    document.removeEventListener("visibilitychange", hidden);
+  let deadline = 0;
+  let timer = 0;
+  let finished = false;
+  const paused = () => finished || !root.isConnected || document.hidden || Date.now() >= deadline;
+  const finish = () => {
+    finished = true;
+    document.removeEventListener("visibilitychange", resume);
   };
-  const hidden = () => { if (document.hidden) stop(); };
   const poll = async () => {
-    if (stopped || document.hidden || Date.now() >= deadline) { stop(); return; }
+    if (paused()) return;
+    const turn = timer;
+    // Another turn has begun if the tab was hidden and shown again in the meantime.
+    const outdated = () => paused() || turn !== timer;
     try {
       const response = await fetch(root.dataset.statusUrl, {credentials: "same-origin", cache: "no-store"});
       if (!response.ok) throw new Error("status");
       const data = await response.json();
-      if (stopped || document.hidden || Date.now() >= deadline) { stop(); return; }
+      if (outdated()) return;
       root.querySelector("[data-generation-message]").textContent = data.transcript_generation_message;
       root.querySelector("[data-generation-error]").textContent = data.transcript_generation_error;
       const link = root.querySelector("[data-generation-link]");
       const url = data.transcript_generation_transcript_url;
       link.hidden = !url;
       if (url) link.href = url;
-      if (!data.transcript_generation_active) { stop(); return; }
+      if (!data.transcript_generation_active) { finish(); return; }
       timer = setTimeout(poll, 5000);
     } catch {
+      if (outdated()) return;
       // A failed status request is visible; avoid a silent retry loop.
       root.querySelector("[data-generation-error]").textContent = root.dataset.pollError;
-      stop();
+      finish();
     }
   };
-  document.addEventListener("visibilitychange", hidden);
-  if (document.hidden) stop();
-  else timer = setTimeout(poll, 5000);
+  // Thirty minutes at a time: each return to a tab that was in the background begins anew.
+  const start = (delay) => {
+    clearTimeout(timer);
+    deadline = Date.now() + 30 * 60 * 1000;
+    timer = document.hidden ? 0 : setTimeout(poll, delay);
+  };
+  const resume = () => start(0);
+  document.addEventListener("visibilitychange", resume);
+  start(5000);
 })();
 </script>

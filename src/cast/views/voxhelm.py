@@ -15,6 +15,7 @@ from wagtail.admin import messages
 from wagtail.contrib.settings.views import EditView as SettingsEditView
 from wagtail.models import Site
 
+from .. import appsettings
 from ..media_permissions import audio_permission_policy
 from ..models import Audio, Episode
 from ..models.transcript_generation import TranscriptGeneration
@@ -24,6 +25,7 @@ from ..transcripts.regeneration import StaleRegenerationConfirmation, sign_regen
 from ..voxhelm import (
     VoxhelmError,
     build_known_speaker_references,
+    configuration_error_for_editors,
     enqueue_audio_transcript_generation,
     get_transcript_generation_status_context,
     resolve_audio_diarization_enabled,
@@ -96,6 +98,9 @@ def _add_generation_queued_message(
 
 
 def _add_generation_configuration_error_message(request: HttpRequest, exc: ImproperlyConfigured) -> None:
+    if not appsettings.CAST_VOXHELM_SITE_SETTINGS:
+        messages.error(request, configuration_error_for_editors(exc))
+        return
     messages.error(
         request,
         _(
@@ -227,7 +232,7 @@ def get_generation_readiness(*, request: HttpRequest, audio: Audio, episode: Epi
         known_speaker, _source = resolve_bool_setting("CAST_VOXHELM_KNOWN_SPEAKER_ENABLED", request_or_site=site)
         uploads, _source = resolve_bool_setting("CAST_VOXHELM_UPLOAD_AUDIO")
     except ImproperlyConfigured as exc:
-        return {"readiness_error": str(exc)}
+        return {"readiness_error": configuration_error_for_editors(exc)}
     enabled = resolve_audio_diarization_enabled(audio, SimpleNamespace(diarization_enabled=diarization))
     reference_episode = resolve_audio_episode(audio, episode=episode)
     contributors = (

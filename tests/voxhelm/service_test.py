@@ -211,7 +211,7 @@ def test_generate_for_audio_creates_transcript(settings, user, m4a_audio):
         ]
     }
     with result.transcript.vtt.open("r") as handle:
-        assert handle.read() == "WEBVTT\n\n00:00:00.000 --> 00:00:01.500\nHello world\n"
+        assert handle.read() == "WEBVTT\n\n00:00:00.000 --> 00:00:01.500\n<v Speaker 1>Hello world\n"
     assert client.submit_calls == [
         (
             audio.m4a.url,

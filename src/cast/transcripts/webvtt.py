@@ -4,7 +4,7 @@ import html
 import re
 from collections.abc import Iterator, Mapping
 
-from . import parsing
+from . import parsing, podlove
 
 _PHYSICAL_LINE_RE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+")
 TIMING_SEPARATOR = "-->"
@@ -249,6 +249,21 @@ def apply_suggestions_to_content(content: str, names_by_start_ms: Mapping[int, s
 
     flush_payload()
     return "".join(rewritten_lines), applied, changed
+
+
+def add_missing_voices(content: str, podlove_data: Mapping[str, object]) -> str:
+    """Name the voices of a transcript whose speakers are only in its Podlove file, as Voxhelm writes it."""
+    segments = podlove_data.get("transcripts")
+    if not isinstance(segments, list) or get_speaker_labels(content):
+        return content
+    speakers: dict[int, str] = {}
+    for segment in segments:
+        start_ms = podlove.segment_start_ms(segment) if isinstance(segment, dict) else None
+        if start_ms is not None:
+            # Two voices that start at the same moment cannot be told apart in the cues.
+            label = parsing.clean_speaker_label(segment.get("speaker"))
+            speakers[start_ms] = label if speakers.get(start_ms, label) == label else ""
+    return apply_suggestions_to_content(content, speakers)[0]
 
 
 def set_cue_voice(lines: list[str], name: str) -> tuple[list[str], bool, bool]:

@@ -12,6 +12,11 @@ function mount(isActive = true) {
   new Function(script)();
 }
 
+function show(visible: boolean) {
+  Object.defineProperty(document, "hidden", {configurable: true, value: !visible});
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
 describe("transcript status polling", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -59,13 +64,37 @@ describe("transcript status polling", () => {
     await vi.advanceTimersByTimeAsync(10000);
     expect(fetch).not.toHaveBeenCalled();
   });
-  it("stops when the tab is hidden", async () => {
+  it("pauses while the tab is hidden and goes on at once when it is shown again", async () => {
     mount();
     await vi.advanceTimersByTimeAsync(5000);
-    Object.defineProperty(document, "hidden", {configurable: true, value: true});
-    document.dispatchEvent(new Event("visibilitychange"));
-    await vi.advanceTimersByTimeAsync(60000);
+    show(false);
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000);
     expect(fetch).toHaveBeenCalledTimes(1);
+    show(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+  it("begins when a tab that was opened in the background is shown", async () => {
+    Object.defineProperty(document, "hidden", {configurable: true, value: true});
+    mount();
+    show(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("does not poll twice after a short look at another tab", async () => {
+    const respond: ((value: Response) => void)[] = [];
+    vi.mocked(fetch).mockImplementation(() => new Promise(resolve => { respond.push(resolve); }));
+    mount();
+    await vi.advanceTimersByTimeAsync(5000);
+    show(false);
+    show(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    for (const answer of respond) answer({ok: true, json: async () => active} as Response);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
   it("ignores a pending response after the tab is hidden", async () => {
     let respond!: (value: Response) => void;

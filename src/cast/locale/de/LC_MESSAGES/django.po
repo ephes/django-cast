@@ -5155,6 +5155,10 @@ msgid "View status"
 msgstr "Status ansehen"
 
 #: views/voxhelm.py
+msgid "Transcripts cannot be generated at the moment."
+msgstr "Transkripte lassen sich gerade nicht erzeugen."
+
+#: views/voxhelm.py
 #, python-format
 msgid ""
 "Transcript generation failed: %(message)s Check Voxhelm configuration in "

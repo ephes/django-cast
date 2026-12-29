@@ -232,6 +232,7 @@ class TestCheckCastSettingTypes:
             ("CAST_AUDIO_PLAYER_COMPACT_ON_PHONES", bool),
             ("CAST_AUDIO_UPLOAD_SINGLE_FILE", bool),
             ("CAST_MEDIA_UPLOAD_LOCK_DIR", str),
+            ("CAST_VOXHELM_SITE_SETTINGS", bool),
             ("CAST_MEDIA_STALE_MIN_AGE_DAYS", int),
             ("CAST_TRANSCRIPT_UPLOAD_MAX_BYTES", int),
             ("CAST_CODE_BLOCK_MAX_SOURCE_LENGTH", int),

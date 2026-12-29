@@ -19,6 +19,7 @@ from ...transcripts.visibility import editor_speaker_preview_episode, speaker_pr
 from ...voxhelm import (
     VoxhelmError,
     build_known_speaker_references,
+    configuration_error_for_editors,
     count_episode_diarization_speakers,
     enqueue_audio_transcript_generation,
     resolve_bool_setting,
@@ -32,7 +33,7 @@ def _bool_setting_payload(name: str, site: Site | None) -> dict[str, Any]:
     try:
         enabled, source = resolve_bool_setting(name, False, request_or_site=site)
     except ImproperlyConfigured as exc:
-        return {"enabled": None, "source": "invalid", "error": str(exc)}
+        return {"enabled": None, "source": "invalid", "error": configuration_error_for_editors(exc)}
     return {"enabled": enabled, "source": source}
 
 
@@ -200,7 +201,7 @@ class EpisodeTranscriptView(EpisodeEditorMixin, EditorAPIView):
         except ImproperlyConfigured as exc:
             raise EditorFlatError(
                 "voxhelm_not_configured",
-                f"Transcript generation is not configured: {exc}",
+                f"Transcript generation is not configured: {configuration_error_for_editors(exc)}",
                 status_code=status.HTTP_409_CONFLICT,
             ) from exc
         except VoxhelmError as exc:

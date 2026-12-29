@@ -243,6 +243,9 @@ Features
   ``CAST_VOXHELM_PRIORITY`` sets the priority of all jobs (``low``, ``normal`` or ``high``).
   Without these settings the requests to Voxhelm stay the same.
 
+- ``CAST_VOXHELM_SITE_SETTINGS = False`` removes the Voxhelm settings from the Wagtail admin, for
+  sites whose editors must not see or change the configuration. Stored values no longer count then.
+
 - The transcript page warns when Voxhelm doubts that it told the voices apart: the number
   of voices does not match the contributors of the episode, or one voice has hardly any
   speech. This needs a Voxhelm that reports it, and applies to transcripts generated from
@@ -354,6 +357,10 @@ Security and hardening
 Fixes
 ~~~~~
 
+- The WebVTT file of a transcript from Voxhelm names the speakers, as the other two files
+  already did. This applies to transcripts generated from now on.
+- The status of a transcript in the Wagtail admin goes on updating when you come back to the
+  tab. It stopped for good as soon as the tab was in the background.
 - The windows to upload audio and video scroll to the message when the server refuses a file
   or the title is missing. On a phone the message was far out of sight, and nothing seemed to
   happen. Run ``collectstatic``.

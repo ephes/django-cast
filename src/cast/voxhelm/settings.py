@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import logging
 import math
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.http import HttpRequest
+from django.utils.translation import gettext
 from wagtail.models import Site
 
+from cast import appsettings
 from cast.models.voxhelm_settings import VoxhelmSettings
 
 from ..setting_resolution import (
@@ -17,6 +20,8 @@ from ..setting_resolution import (
     parse_bool_setting,
     resolve_layered_setting,
 )
+
+logger = logging.getLogger(__name__)
 
 API_BASE_SETTING = "CAST_VOXHELM_API_BASE"
 API_KEY_SETTING = "CAST_VOXHELM_API_KEY"
@@ -39,9 +44,21 @@ SITE_SETTING_FIELD_MAP = {
 }
 
 
+def configuration_error_for_editors(exc: ImproperlyConfigured) -> str:
+    """Return what editors read about a wrong configuration.
+
+    Without the site settings nobody in the admin can change it, so the names of
+    the settings are only for the log.
+    """
+    if appsettings.CAST_VOXHELM_SITE_SETTINGS:
+        return str(exc)
+    logger.error("Transcript generation is not configured: %s", exc)
+    return gettext("Transcripts cannot be generated at the moment.")
+
+
 def get_site_setting_value(name: str, request_or_site: HttpRequest | Site | None) -> object:
     field_name = SITE_SETTING_FIELD_MAP.get(name)
-    if field_name is None or request_or_site is None:
+    if field_name is None or request_or_site is None or not appsettings.CAST_VOXHELM_SITE_SETTINGS:
         return None
 
     if isinstance(request_or_site, Site):

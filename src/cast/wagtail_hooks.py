@@ -37,6 +37,7 @@ from wagtail.snippets.views.snippets import (
     SnippetViewSet,
 )
 
+from . import appsettings
 from .admin_urls import audio, contributors, newsletter, transcript, video, voxhelm
 from .artwork_chooser import ArtworkChooserViewSet, artwork_chooser_viewset
 from .forms import GroupAudioPermissionFormSet, GroupTranscriptPermissionFormSet, GroupVideoPermissionFormSet
@@ -93,6 +94,8 @@ def register_admin_urls() -> list:
 
 @hooks.register("register_admin_urls", order=-1)
 def register_voxhelm_settings_edit_url() -> list:
+    if not appsettings.CAST_VOXHELM_SITE_SETTINGS:
+        return []
     # Match this setting before Wagtail's generic settings route. The stock
     # namespace still supplies the canonical URL for reverse and redirects.
     # Wagtail resolves model names case-insensitively, so match every casing.

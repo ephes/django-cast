@@ -550,6 +550,16 @@ still send the episode's contributor count. Voxhelm-returned results are stored 
 reviewable per-segment suggestions and are not shown publicly until an editor
 reviews and approves them.
 
+CAST_VOXHELM_SITE_SETTINGS
+==========================
+
+Whether the Wagtail admin has the ``Settings -> Voxhelm settings`` screen. Defaults to
+``True``. Set this Django setting to ``False`` if editors must not see or change the
+configuration, for example on sites that you host for customers. The screen and its
+address are gone then, values that were stored there no longer count, and the
+API key, model, language and speaker settings come only from Django settings or environment
+variables. A missing configuration is described in the log instead of the admin.
+
 .. _cast_voxhelm_upload_audio:
 
 CAST_VOXHELM_UPLOAD_AUDIO

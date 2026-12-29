@@ -14,6 +14,7 @@ from django.utils.translation import gettext_lazy as _
 from model_utils.models import TimeStampedModel
 from wagtail.models import Site
 
+from .. import appsettings
 from ..transcripts.glossary import is_common_word, normalize_phrase, parse_term_variants
 from .voxhelm_settings import VoxhelmSettings
 
@@ -82,9 +83,8 @@ def get_podcast_transcript_language(podcast: Podcast) -> str:
         .order_by("-root_page__depth", "-is_default_site", "pk")
         .first()
     )
-    language = (
-        VoxhelmSettings.objects.using(podcast._state.db).filter(site=site).values_list("language", flat=True).first()
-    )
+    stored = VoxhelmSettings.objects.using(podcast._state.db).filter(site=site)
+    language = stored.values_list("language", flat=True).first() if appsettings.CAST_VOXHELM_SITE_SETTINGS else None
     candidates = (
         language or "",
         getattr(settings, "CAST_VOXHELM_LANGUAGE", None) or "",

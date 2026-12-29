@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 from django.utils import timezone
 from django_tasks import task
 
 from .models import Episode, TranscriptGeneration
 from .transcripts.editing import episode_from_latest_revision
-from .voxhelm import TERMINAL_JOB_STATES, VoxhelmError, VoxhelmTranscriptService
+from .voxhelm import TERMINAL_JOB_STATES, VoxhelmError, VoxhelmTranscriptService, configuration_error_for_editors
 from .voxhelm.service import StaleTranscriptAttempt
 
 CHECK_AGAIN_AFTER = timedelta(seconds=30)
@@ -90,9 +91,10 @@ def complete_transcript_generation(
     except StaleTranscriptAttempt:
         return
     except Exception as exc:
+        error_message = configuration_error_for_editors(exc) if isinstance(exc, ImproperlyConfigured) else str(exc)
         changed = current.filter(status=TranscriptGeneration.Status.RUNNING).update(
             status=TranscriptGeneration.Status.FAILED,
-            error_message=str(exc),
+            error_message=error_message,
             completed_at=timezone.now(),
             updated_at=timezone.now(),
         )

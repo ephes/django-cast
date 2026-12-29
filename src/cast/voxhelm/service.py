@@ -16,7 +16,7 @@ from wagtail.models import Site
 from cast.models.contributors import ContributorVoiceReference, validate_voice_reference_range
 from cast.models.transcript import Transcript
 from cast.models.transcript_generation import TranscriptGeneration
-from cast.transcripts import parsing
+from cast.transcripts import parsing, webvtt
 from cast.transcripts.corrections import refresh_transcript_corrections
 from cast.transcripts.generation_status import DIARIZATION_WARNINGS, get_transcript_generation, transcript_complete
 from cast.transcripts.services import artifact_revision
@@ -645,6 +645,11 @@ class VoxhelmTranscriptService:
         speakers: bytes | None = None,
     ) -> None:
         validate_transcript_artifacts(podlove=podlove, dote=dote, vtt=vtt, speakers=speakers)
+        # Voxhelm names the speakers only in the other two files.
+        cues = vtt.decode("utf-8-sig")
+        named_cues = webvtt.add_missing_voices(cues, parse_json_artifact(podlove, format_name="podlove"))
+        if named_cues != cues:
+            vtt = named_cues.encode()
         file_stem = f"audio-{audio.pk}"
         replacements = StagedFileReplacementGroup()
         from ..transcripts.versions import replacing

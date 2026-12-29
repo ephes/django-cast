@@ -65,6 +65,8 @@ class TestTranscriptLanguage:
         setting.language = " de "
         setting.save()
         assert get_podcast_transcript_language(podcast) == "de"
+        settings.CAST_VOXHELM_SITE_SETTINGS = False
+        assert get_podcast_transcript_language(podcast) == "en"
 
     def test_django_setting_then_environment(self, podcast, settings, monkeypatch):
         settings.CAST_VOXHELM_LANGUAGE = "fr"

@@ -14,6 +14,7 @@ from wagtail.admin.forms import WagtailAdminModelForm
 from wagtail.admin.panels import FieldPanel
 from wagtail.contrib.settings.models import BaseSiteSetting, register_setting
 
+from .. import appsettings
 from ..media_derivation import normalize_model_save_arguments
 from ..setting_resolution import (
     SETTING_SOURCE_DEFAULT,
@@ -25,7 +26,6 @@ from ..setting_resolution import (
 )
 
 
-@register_setting(icon="cog")
 class VoxhelmSettings(BaseSiteSetting):
     base_form_class: type[WagtailAdminModelForm] | None = None
 
@@ -298,3 +298,12 @@ class VoxhelmSettingsForm(WagtailAdminModelForm):
 
 
 VoxhelmSettings.base_form_class = VoxhelmSettingsForm
+
+
+def register_voxhelm_settings() -> None:
+    """Offer the settings in the Wagtail admin, unless only the deployment may configure Voxhelm."""
+    if appsettings.CAST_VOXHELM_SITE_SETTINGS:
+        register_setting(VoxhelmSettings, icon="cog")
+
+
+register_voxhelm_settings()

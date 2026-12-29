@@ -691,6 +691,9 @@ are hashed for every output until its artifacts are saved again.
 When no episode is specified, the allowed contributor names and one-off names
 are collected using the same set of live, unrestricted episodes for the audio.
 
+Voxhelm writes no speakers into the WebVTT file. The import takes them from the
+Podlove file: a cue gets the speaker of the segment that starts at the same time.
+
 WebVTT speaker labels come from cue voice spans (``<v Speaker 1>``) and from
 generic ``Speaker N:`` cue prefixes. Read-time mapping, sanitization, and the
 destructive ``Transcript.rewrite_speaker_labels()`` treat both forms the same

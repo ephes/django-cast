@@ -56,6 +56,7 @@ from .service import (
 )
 from .settings import (
     SITE_SETTING_FIELD_MAP,
+    configuration_error_for_editors,
     get_bool_setting,
     get_float_setting,
     get_setting,
@@ -110,6 +111,7 @@ __all__ = [
     "build_known_speaker_references",
     "client_diarization_enabled",
     "client_known_speaker_enabled",
+    "configuration_error_for_editors",
     "count_episode_diarization_speakers",
     "enqueue_audio_transcript_generation",
     "ensure_diarized_task_ref",
