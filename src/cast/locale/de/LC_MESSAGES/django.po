@@ -3779,15 +3779,11 @@ msgstr "Vorgeschlagene Namen"
 #: templates/cast/transcript/_speakers.html
 #, python-format
 msgid ""
-"\n"
-"              Voxhelm returned %(total)s known-speaker suggestions: "
-"%(confident)s confident and %(uncertain)s uncertain (needs review).\n"
-"            "
+"Voxhelm returned %(total)s known-speaker suggestions: %(confident)s "
+"confident and %(uncertain)s uncertain (needs review)."
 msgstr ""
-"\n"
-"              Voxhelm hat %(total)s Vorschläge für bekannte Sprecher "
-"geliefert: %(confident)s sichere und %(uncertain)s unsichere (zu prüfen).\n"
-"            "
+"Voxhelm hat %(total)s Vorschläge für bekannte Sprecher geliefert: "
+"%(confident)s sichere und %(uncertain)s unsichere (zu prüfen)."
 
 #: templates/cast/transcript/_speakers.html
 msgid "confident segments"

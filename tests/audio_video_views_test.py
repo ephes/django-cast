@@ -20,7 +20,7 @@ def test_default_media_pages_with_tied_timestamps(model, view, admin_client, use
     monkeypatch.setattr("cast.views.media.CHOOSER_PAGINATION", 2)
 
     # The highest ID is older. The other three tie across the page boundary.
-    first, second, third, older = [model.objects.create(user=user, title=f"File {i}") for i in range(4)]
+    first, second, third, older = (model.objects.create(user=user, title=f"File {i}") for i in range(4))
     created = timezone.now()
     model.objects.filter(pk__in=[first.pk, second.pk, third.pk]).update(created=created)
     model.objects.filter(pk=older.pk).update(created=created - timedelta(days=1))
