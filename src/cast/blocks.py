@@ -19,7 +19,7 @@ from pygments.lexers import ClassNotFound, get_lexer_by_name
 from wagtail.blocks import CharBlock, ChoiceBlock, ListBlock, StructBlock, StructBlockValidationError, TextBlock
 from wagtail.blocks.list_block import ListValue
 from wagtail.images.blocks import ChooserBlock, ImageChooserBlock
-from wagtail.images.models import AbstractImage, AbstractRendition, Image, SourceImageIOError
+from wagtail.images.models import AbstractImage, AbstractRendition, Filter, Image
 
 from . import appsettings as settings
 from .gallery_tokens import MAX_GALLERY_IMAGES, sign_gallery_image_pks
@@ -31,6 +31,7 @@ from .renditions import (
     Rectangle,
     RenditionFilters,
     Width,
+    get_rendition_or_none,
     shared_original,
 )
 
@@ -162,20 +163,23 @@ def get_repository(context: dict | None) -> Any:
 
 
 def get_or_create_renditions(image: AbstractImage, image_type: ImageType) -> dict[str, AbstractRendition]:
-    """Return the renditions of an image that no repository prepared, creating missing ones."""
+    """Return the renditions of an image that no repository prepared, creating missing ones.
+
+    After the first one that cannot be created, the page shows what is stored or the original:
+    asking a silent storage for each of them would keep the visitor waiting.
+    """
     rendition_filters = RenditionFilters.from_wagtail_image_with_type(image=image, image_type=image_type)
-    renditions = {}
-    unavailable = []
+    specs = rendition_filters.filter_strings
+    stored = image.find_existing_renditions(*(Filter(spec) for spec in specs))
+    renditions = {rendition_filter.spec: rendition for rendition_filter, rendition in stored.items()}
     with shared_original(image):
-        for filter_spec in rendition_filters.filter_strings:
-            try:
-                renditions[filter_spec] = image.get_rendition(filter_spec)
-            except SourceImageIOError:
-                unavailable.append(filter_spec)
-    if unavailable:
-        logger.warning(
-            "Cannot open the original of image %s; skipping missing renditions %s.", image.pk, ", ".join(unavailable)
-        )
+        for spec in specs:
+            if spec in renditions:
+                continue
+            rendition = get_rendition_or_none(image, spec)
+            if rendition is None:
+                break
+            renditions[spec] = rendition
     return renditions
 
 

@@ -281,6 +281,11 @@ renditions for its place, it therefore queues them again, at most once an hour p
 only on a backend that does not run tasks inside the request. ``sync_renditions``
 creates everything that is missing at once.
 
+A page that shows images without the data of a blog, such as a ``HomePage``, creates missing
+renditions itself while it is rendered. If that fails, because the storage does not answer
+or the file is damaged, it shows the original, logs a warning and tries again after ten minutes.
+The place of a GIF, which has no such stand-in, stays empty until then.
+
 A newsletter with whole posts creates the missing renditions of its post before the
 first mail, because a mail keeps its image addresses.
 

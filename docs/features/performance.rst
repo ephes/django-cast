@@ -344,6 +344,8 @@ So take everything personal out of the request first, and render the page from w
 - Drop the pages when the content changes: after publishing, after a change in the Django admin or
   of a privacy setting, by a management command or a background worker. Every process has to notice
   it, for example by reading a version number from the database on each request.
+- Limit how long a page is kept, for example to a few hours, even if nothing changes. A page rendered
+  while the storage did not answer shows originals instead of small images, or lacks a cover.
 - Limit the size, and do not keep search results.
 - django-cast hands out a finished feed for five minutes, so the page cache can get an outdated one.
   Keep feeds only for some minutes, or switch the feed cache of django-cast off if yours drops them

@@ -341,6 +341,10 @@ Fixes
   the picture for social media and the player. The page answered with an error 500, and so did
   one with a broken avatar of a contributor. The failure is logged and tried again after ten
   minutes.
+- An image in the text shows its original if its renditions are missing and cannot be created,
+  because the storage does not answer or the file is damaged. The whole page answered with an
+  error 500 before. The failure is logged and tried again after ten minutes. This concerns
+  pages that create renditions while they are shown, such as a ``HomePage``.
 - Deleting an audio that a post still contains leaves a gap in the text. The page of the post
   answered with an error 500, with the Podlove player also the list of the blog.
 - Uploading a new file for a video creates a new poster. The still of the old video stayed.

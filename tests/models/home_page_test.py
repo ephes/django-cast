@@ -2,10 +2,13 @@
 
 import json
 import re
+import time
 from io import BytesIO
 
 import pytest
+from bs4 import BeautifulSoup
 from django.contrib.staticfiles import finders
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 from PIL import Image as PILImage
@@ -72,7 +75,7 @@ def test_home_page_renders_when_the_original_file_is_missing(client, home_page, 
 
     assert response.status_code == 200
     assert cached.url in response.content.decode()
-    assert f"Cannot open the original of image {big_image.pk};" in caplog.text
+    assert f"of image {big_image.pk}" in caplog.text
 
 
 def test_gallery_without_repository_loads_known_renditions_at_once(home_page, django_assert_num_queries):
@@ -164,3 +167,54 @@ def test_every_media_block_renders_without_repository(with_context, home_page, i
     assert "cast-gallery-thumbnail" in rendered[1]
     assert ("<podlove-player" in rendered[3]) is with_context
     assert "<video" in rendered[4]
+
+
+class StorageOutage(Exception):
+    """Like the errors of botocore, which are no ``OSError``."""
+
+
+@pytest.mark.parametrize("error", [StorageOutage("no answer"), OSError("no answer")])
+def test_images_without_renditions_show_their_original_while_the_storage_fails(
+    client, home_page, big_image, monkeypatch, caplog, error
+):
+    set_body(home_page, ("image", big_image.pk), ("gallery", [big_image.pk]))
+    storage = big_image.file.storage
+    asked = []
+
+    def no_answer(name, mode="rb"):
+        asked.append(name)
+        raise error
+
+    with monkeypatch.context() as outage:
+        outage.setattr(storage, "_open", no_answer)
+        response = client.get(home_page.get_url())
+        # A silent storage is not asked again for every size, use or view of the image.
+        assert client.get(home_page.get_url()).status_code == 200
+        assert len(asked) == 1
+
+    assert response.status_code == 200
+    page = BeautifulSoup(response.content, "html.parser")
+    for selector in (".cast-image", ".cast-gallery-thumbnail"):
+        assert page.select_one(selector)["src"] == big_image.file.url
+    assert f"of image {big_image.pk}" in caplog.text
+    assert not big_image.renditions.exists()
+
+    # The failure is forgotten by itself, and the next view creates the renditions.
+    noted = [key for key in cache._cache if "cast:rendition-failed:" in key]
+    assert noted and all(0 < cache._expire_info[key] - time.time() <= 10 * 60 for key in noted)
+    cache.clear()
+    html = client.get(home_page.get_url()).content.decode()
+    assert f'src="{big_image.renditions.get(filter_spec="width-107|srgb").url}"' in html
+
+
+def test_a_failed_rendition_keeps_the_stored_ones(client, home_page, big_image, monkeypatch):
+    set_body(home_page, ("gallery", [big_image.pk]))
+    stored = big_image.get_rendition("width-107|srgb")
+
+    def no_answer(name, mode="rb"):
+        raise StorageOutage
+
+    monkeypatch.setattr(big_image.file.storage, "_open", no_answer)
+    page = BeautifulSoup(client.get(home_page.get_url()).content, "html.parser")
+
+    assert page.select_one(".cast-gallery-thumbnail")["src"] == stored.url

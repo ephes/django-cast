@@ -1,6 +1,7 @@
 import pytest
+from django.core.cache import cache
 
-from cast.models import Post
+from cast.models import Episode, Post
 from cast.models.image_renditions import (
     get_all_filterstrings,
     get_gallery_thumbnail_srgb_counterpart_filterstrings,
@@ -132,3 +133,30 @@ def test_post_get_obsolete_and_missing_rendition_strings_for_disabled_srgb_polic
         rendition_queryset.srgb_gallery_avif_thumbnail_pk,
     }
     assert "width-240" in missing_renditions[1]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("linked", [True, False], ids=["linked", "not linked"])
+def test_pages_with_an_image_in_the_text_work_while_the_storage_fails(
+    client, blog, post_with_image, podcast, episode, monkeypatch, linked
+):
+    """Of an image that is not linked to its post, the page creates the renditions itself."""
+    [image] = post_with_image.images.all()
+    Episode.objects.filter(pk=episode.pk).update(body=post_with_image.body)
+    for page in (post_with_image, episode):
+        page.images.set([image] if linked else [])
+    image.renditions.all().delete()
+    cache.clear()
+    asked = []
+
+    def no_answer(name, mode="rb"):
+        asked.append(name)
+        raise RuntimeError("no answer")
+
+    monkeypatch.setattr(image.file.storage, "_open", no_answer)
+    pages = [post_with_image, episode, blog, podcast]
+    for url in [page.get_url() for page in pages] + [f"{blog.get_url()}?search=entry"]:
+        response = client.get(url)
+        assert response.status_code == 200, url
+        assert f'src="{image.file.url}"' in response.content.decode(), url
+    assert bool(asked) is not linked
