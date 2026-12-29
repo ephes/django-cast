@@ -32,6 +32,7 @@ from .renditions import (
     RenditionFilters,
     Width,
     get_rendition_or_none,
+    get_stand_in,
     shared_original,
 )
 
@@ -69,7 +70,8 @@ def get_srcset_images_for_slots(
 
     When nothing is stored at all, such as right after a publication or after the image file
     was replaced, the original stands in for every format, also for one that is not its own:
-    browsers go by the content of an image, not by the ``type`` of its ``<source>``. If a
+    browsers go by the content of an image, not by the ``type`` of its ``<source>``. For an
+    original that pages must not show, such as HEIC, ``get_stand_in`` has a small one. If a
     slot has none of its own renditions, they are queued again in case their task was lost.
     In a preview, whose renditions a worker still creates, a light placeholder
     (``cast_preview_url``) stands in instead of the original.
@@ -82,6 +84,7 @@ def get_srcset_images_for_slots(
     rendition_filters.set_filter_to_url_via_wagtail_renditions(renditions)
     fallback_specs = rendition_filters.format_fallback_specs
     original_url: str | None = getattr(image, "cast_preview_url", None)
+    original_width = image.width
     is_marked = original_url is not None
     renditions_lost = False
     for slot in rendition_filters.slots:
@@ -101,12 +104,13 @@ def get_srcset_images_for_slots(
         for image_format in dict.fromkeys(rendition_filters.image_formats):
             if image_format in slot_image.src:
                 continue
-            if image_format == rendition_filters.original_format or (
-                nothing_stored and rendition_filters.original_format is not None
-            ):
+            if image_format == rendition_filters.original_format or nothing_stored:
                 if original_url is None:
-                    original_url = image.file.url
-                url, width = original_url, image.width
+                    if rendition_filters.original_format is not None:
+                        original_url = image.file.url
+                    else:
+                        original_url, original_width = get_stand_in(image, renditions.values())
+                url, width = original_url, original_width
             elif (rendition := renditions.get(fallback_specs[image_format])) is not None:
                 url = rendition_filters.filter_to_url[fallback_specs[image_format]]
                 width = rendition.width or image.width

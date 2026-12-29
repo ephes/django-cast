@@ -24,7 +24,7 @@ from .models.image_renditions import (
     get_used_image_types,
     group_images_by_database,
 )
-from .renditions import ImageType, get_image_format_by_name
+from .renditions import ImageType, is_left_to_worker
 
 if TYPE_CHECKING:
     from .models import Post
@@ -92,13 +92,13 @@ def queue_replaced_image_renditions(image: AbstractImage) -> None:
 def queue_post_renditions(post: Post) -> None:
     """Queue the missing renditions of a published post, one task per image, once the publication is committed.
 
-    Until then pages show the originals. A format they cannot show, such as GIF,
-    gets its renditions right here. One broken original affects no other image.
+    Until then pages show the originals, or a small preview of a HEIC. Another format they cannot
+    show, such as GIF, gets its renditions right here. One broken original affects no other image.
     """
     for using, images in group_images_by_database(post.get_all_images()).items():
         _, missing = get_obsolete_and_missing_rendition_strings(images, using=using)
         for image in {image.pk: image for _, image in images if image.pk in missing}.values():
-            if get_image_format_by_name(image.file.name) is None:
+            if not is_left_to_worker(image.file.name):
                 try:
                     create_missing_renditions_for_images({image.pk: missing[image.pk]}, using=using)
                 except Exception:
@@ -124,7 +124,7 @@ def draft_renditions_are_queued(image: AbstractImage) -> bool:
     Otherwise the preview creates them itself: on a backend that runs tasks right away,
     for a custom image model and for a format that pages cannot show, such as GIF.
     """
-    if not isinstance(image, Image) or get_image_format_by_name(image.file.name) is None:
+    if not isinstance(image, Image) or not is_left_to_worker(image.file.name):
         return False
     try:
         return not isinstance(_on_backend(create_draft_renditions).get_backend(), ImmediateBackend)

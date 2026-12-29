@@ -4,7 +4,6 @@ import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote
 
 from django.db import connections, router
 from django.db.models import Model, Prefetch
@@ -20,7 +19,7 @@ from .blocks import gallery_item_parts
 from .models.image_renditions import get_all_filterstrings
 from .models.repository.types import AudioById, ImageById, RenditionsForPosts, VideoById
 from .rendition_tasks import draft_renditions_are_queued, queue_draft_renditions
-from .renditions import ImageType, shared_original
+from .renditions import ImageType, browsers_can_show, get_stand_in, shared_original
 
 if TYPE_CHECKING:
     from .models import Post
@@ -31,11 +30,6 @@ logger = logging.getLogger(__name__)
 # the script finds them in any theme.
 PENDING_MARKER = "#cast-pending"
 FAILED_MARKER = "#cast-failed"
-# As large as the image, so that nothing moves when the image takes its place.
-EMPTY_PICTURE = (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}">'
-    '<rect width="100%" height="100%" fill="#888" fill-opacity=".25"/></svg>'
-)
 
 
 def _media_id(value: Any, *, max_id: int = 2**63 - 1) -> int | None:
@@ -73,7 +67,11 @@ class PreviewMedia:
             image = draft_images.images[image_id]
             if draft_renditions_are_queued(image):
                 waiting = queue_draft_renditions(image, draft_images.types[image_id], using)
-                image.cast_preview_url = _pending_url(image) if waiting else image.file.url + FAILED_MARKER
+                if waiting or not browsers_can_show(image.file.name):
+                    url, _width = get_stand_in(image, image.renditions.all())
+                else:
+                    url = image.file.url
+                image.cast_preview_url = url + (PENDING_MARKER if waiting else FAILED_MARKER)
                 continue
             # Keep obsolete cache rows. create_rendition uses get_or_create
             # without publishing to Wagtail's shared, alias-blind cache.
@@ -181,14 +179,6 @@ def announce_pending_images(response: SimpleTemplateResponse) -> None:
     ).encode()
     before, body_end, after = response.content.rpartition(b"</body>")
     response.content = before + script + body_end + after if body_end else after + script
-
-
-def _pending_url(image: Any) -> str:
-    """Return the largest preview Wagtail has made of the image, or a grey area, marked for the script."""
-    stored = [rendition for rendition in image.renditions.all() if rendition.filter_spec.startswith("max-")]
-    if stored:
-        return max(stored, key=lambda rendition: rendition.width).url + PENDING_MARKER
-    return "data:image/svg+xml," + quote(EMPTY_PICTURE.format(image.width, image.height)) + PENDING_MARKER
 
 
 def _database_of(post: "Post") -> str:

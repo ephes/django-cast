@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 from typing import Literal, NewType, cast, get_args
+from urllib.parse import quote
 
 from django.core.cache import cache
 from django.utils.functional import SimpleLazyObject
@@ -20,6 +21,11 @@ Height = NewType("Height", int)
 _RETRY_SECONDS = 10 * 60
 # The cover in the players and in lists. Every current browser shows WebP.
 PODLOVE_POSTER_RENDITION_SPEC = "max-512x512|format-webp"
+# As large as the image, so that nothing moves when the image takes its place.
+EMPTY_PICTURE = (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}">'
+    '<rect width="100%" height="100%" fill="#888" fill-opacity=".25"/></svg>'
+)
 
 
 def get_rendition_or_none(image: AbstractImage, filter_spec: str) -> AbstractRendition | None:
@@ -42,6 +48,26 @@ def get_rendition_or_none(image: AbstractImage, filter_spec: str) -> AbstractRen
 def browsers_can_show(file_name: str) -> bool:
     """Tell by the name whether every current browser shows this original. HEIC and TIFF only work in Safari."""
     return get_image_format_by_name(file_name) is not None or file_name.lower().endswith(".gif")
+
+
+def is_left_to_worker(file_name: str) -> bool:
+    """Tell by the name whether a page can wait for the renditions of this original.
+
+    Phones make HEIC photos, often many at once. Rarer formats, such as GIF, get their renditions at once.
+    """
+    return get_image_format_by_name(file_name) is not None or file_name.lower().endswith((".heic", ".heif"))
+
+
+def get_stand_in(image: AbstractImage, renditions: Iterable[AbstractRendition]) -> tuple[str, int]:
+    """Return address and width of what a page shows in place of an original it must not show.
+
+    That is the largest preview Wagtail has made of the image for its admin, or a grey area.
+    """
+    stored = [rendition for rendition in renditions if rendition.filter_spec.startswith("max-")]
+    if stored:
+        largest = max(stored, key=lambda rendition: rendition.width)
+        return largest.url, largest.width
+    return "data:image/svg+xml," + quote(EMPTY_PICTURE.format(image.width, image.height)), image.width
 
 
 def get_cover_image_url(image: AbstractImage | None, *, for_feed: bool = False) -> str:

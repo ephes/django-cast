@@ -219,7 +219,7 @@ Working with Media
 Images
 ======
 
-- **Supported formats**: JPEG, PNG, AVIF, WebP
+- **Supported formats**: JPEG, PNG, AVIF, WebP, HEIC
 - **Automatic optimization**: Responsive images using picture element
 - **Organization**: Create collections for better management
 

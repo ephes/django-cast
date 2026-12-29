@@ -8,6 +8,10 @@ Upgrade actions
   ``{% image page.cover_image ... %}`` instead: the address now leads to a small WebP and not
   to the original (see Fixes). The themes of django-cast need no change. The first view of a
   page or list after the upgrade creates the sizes that are missing.
+- Editors can upload HEIC photos after the upgrade (see Features). If your site sets
+  ``WAGTAILIMAGES_EXTENSIONS``, add ``"heic"`` and ``"heif"``; if it should not accept them, set
+  Wagtail's default there. Check templates and code of your own for ``image.file.url``: only
+  Safari shows HEIC, so use a rendition.
 - Run ``python manage.py update_index`` once, so that the audio search finds the
   tags and subtitles of existing audio files (see the fix below).
 
@@ -167,6 +171,9 @@ Upgrade actions
 Features
 ~~~~~~~~
 
+- Editors can upload photos as iPhones store them, with the extension ``.heic`` or ``.heif``.
+  Visitors get JPEG and AVIF (:ref:`heic_photos`). The renditions are created like those
+  of other photos: by the worker, if there is one.
 - Every podcast feed can list all episodes, whatever the format of their audio. A podcast
   that started with MP3 and went on with M4A had no complete feed. With the new setting
   :ref:`CAST_FEED_ALL_EPISODES <cast_feed_all_episodes>` an episode without a file in

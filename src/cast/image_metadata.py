@@ -7,6 +7,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile, File
 from PIL import ExifTags, Image, ImageSequence
+from wagtail.images.fields import get_allowed_image_extensions
 from wagtail.images.forms import BaseImageForm, get_image_base_form
 from wagtail.utils.file import hash_filelike
 from willow.image import Image as WillowImage
@@ -73,6 +74,14 @@ class GPSImageFormMixin(BaseImageForm):
     Replacing the file of a stored image also queues the renditions that posts need.
     """
 
+    def __init__(self: Any, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        upload = self.files.get(self.add_prefix("file"))
+        name = getattr(upload, "name", None) or ""
+        if name.lower().endswith(".heif"):
+            # Wagtail knows the format by its other extension only. It still checks the content.
+            upload.name = f"{name[:-5]}.heic"
+
     def save(self: Any, commit: bool = True) -> Any:
         replaces_file = bool(self.instance.pk and "file" in self.changed_data)
         image = super().save(commit=commit)
@@ -110,6 +119,15 @@ def install_upload_gps_form() -> None:
         return
     GPSImageForm = type("GPSImageForm", (GPSImageFormMixin, get_image_base_form()), {})
     settings.WAGTAILIMAGES_IMAGE_FORM_BASE = path
+
+
+def allow_heic_uploads() -> None:
+    """Accept photos as iPhones store them, unless the site chooses its formats itself.
+
+    Visitors get renditions in ``CAST_IMAGE_FORMATS``, never the HEIC.
+    """
+    if not hasattr(settings, "WAGTAILIMAGES_EXTENSIONS"):
+        settings.WAGTAILIMAGES_EXTENSIONS = [*get_allowed_image_extensions(), "heic", "heif"]
 
 
 def strip_upload_gps(sender: type, instance: Any, **kwargs: Any) -> None:

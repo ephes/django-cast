@@ -15,6 +15,24 @@ Images are mostly just the normal Wagtail Images. But they are
 rendered using a ``picture`` tag supporting ``srcset`` and ``sizes`` attributes
 for :ref:`responsive images <response_images_overview>`.
 
+.. _heic_photos:
+
+Photos in HEIC
+--------------
+
+iPhones and some Android phones store photos as HEIC. Editors can upload them as they are, with
+the extension ``.heic`` or ``.heif``; a ``.heif`` file is stored as ``.heic``. Only Safari shows this
+format, so visitors never get it: posts, lists and feeds show renditions in
+:ref:`CAST_IMAGE_FORMATS <cast_image_formats>`, and covers and pictures for social networks
+are WebP and JPEG.
+
+django-cast adds both extensions to Wagtail's default list. A site that sets
+``WAGTAILIMAGES_EXTENSIONS`` itself keeps its own list. Add ``"heic"`` and ``"heif"`` there
+to accept these photos, or leave them out to refuse them.
+
+Templates of your own must not link ``image.file.url``, because that is the HEIC.
+``{% image %}`` creates a JPEG by itself.
+
 Upload GPS privacy
 ------------------
 
@@ -250,8 +268,8 @@ The preview of the editor API works the same way, but its pictures are not repla
 because the script has no API token. Fetch it again instead.
 
 The preview creates missing renditions itself, inside the request, on an immediate backend
-(the default), for a custom image model, and for a GIF or another format django-cast has no
-renditions for.
+(the default), for a custom image model, and for a GIF or another format that browsers
+cannot show or django-cast has no renditions for. HEIC is left to the worker, like JPEG.
 
 .. _published_images:
 
@@ -271,8 +289,9 @@ by :ref:`cast_rendition_task_backend`:
 
 Until the renditions of an image exist, pages and feeds show its original. That
 is only slower to load. The task writes the image row together with the renditions, so
-that a page cache with database triggers notices them. A GIF or another format django-cast has no renditions
-for cannot be shown that way; its renditions are created during the publication.
+that a page cache with database triggers notices them. For a HEIC, a small preview stands in
+that Wagtail made for its admin, or else a grey area. A GIF or another format django-cast has no renditions
+for gets its renditions during the publication.
 
 If an original cannot be read, the post is published anyway, the failed task is
 logged and the other images are not affected. A task can also get lost, for
@@ -284,7 +303,7 @@ creates everything that is missing at once.
 A page that shows images without the data of a blog, such as a ``HomePage``, creates missing
 renditions itself while it is rendered. If that fails, because the storage does not answer
 or the file is damaged, it shows the original, logs a warning and tries again after ten minutes.
-The place of a GIF, which has no such stand-in, stays empty until then.
+For a GIF or a HEIC, the preview of the admin or a grey area stands in until then.
 
 A newsletter with whole posts creates the missing renditions of its post before the
 first mail, because a mail keeps its image addresses.
@@ -297,7 +316,7 @@ Replacing an Image File
 When an editor replaces the file of an image in the Wagtail admin, Wagtail
 deletes the image's renditions. If a post uses the image, by itself or in a
 gallery, saving then queues the same task for the new file. The post needs no new
-publication. Until the renditions exist, it shows the new original; a GIF or
+publication. Until the renditions exist, it shows the new original; a HEIC, a GIF or
 another format django-cast has no renditions for appears once the task has run.
 If the file is replaced again while the task runs, the task discards its
 renditions and the later replacement creates the current ones. A failed task is logged; ``sync_renditions`` creates

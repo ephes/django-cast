@@ -292,13 +292,22 @@ using an object store like S3 to store your images and want to avoid
 having your production images deleted when you try out stuff in your
 development environment.
 
+.. _cast_image_formats:
+
 CAST_IMAGE_FORMATS
 ==================
 For which image formats to generate thumbnails / srcset / source renditions. Defaults to
 ``["jpeg", "avif"]``.
 
-Originals in other formats that Wagtail accepts, such as GIF, are only shown as
+Originals in other formats that Wagtail accepts, such as GIF or HEIC, are only shown as
 renditions in these formats. An animated GIF appears as a still image.
+
+WAGTAILIMAGES_EXTENSIONS
+========================
+
+The extensions of images that editors may upload. If a site does not set this setting of
+Wagtail, django-cast sets it to Wagtail's default with ``"heic"`` and ``"heif"`` added
+(:ref:`heic_photos`).
 
 .. _cast_rendition_task_backend:
 

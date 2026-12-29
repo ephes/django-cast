@@ -235,8 +235,9 @@ Access images (active staff users only by default)::
 
 This is Wagtail's stock images endpoint. It lists every image in unrestricted
 collections, including images only used by draft or private posts, and each
-item's ``meta.download_url`` points at the original upload (which
-may still carry EXIF metadata such as GPS coordinates). It therefore requires an
+item's ``meta.download_url`` points at the original upload, or at a JPEG of an
+original that not every browser shows, such as HEIC (either may still carry EXIF
+metadata such as GPS coordinates). It therefore requires an
 authenticated, active staff user; anonymous and non-staff callers receive
 ``403`` (or ``401`` when the first configured authentication class sends an
 authentication challenge). Responses are marked ``Cache-Control: private,

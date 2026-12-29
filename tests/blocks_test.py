@@ -532,8 +532,8 @@ def test_gallery_block_with_layout_get_context():
     )
     [image] = context["images"]
     assert image is Repository.image_by_id[1]
-    # The GIF original does not stand in for the missing JPEG rendition.
-    assert image.modal.src == {}
+    # A grey area stands in for the missing JPEG rendition, not the GIF original.
+    assert image.modal.src["jpeg"].startswith("data:image/svg+xml,")
 
 
 @pytest.mark.skipif(
