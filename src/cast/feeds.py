@@ -1,6 +1,7 @@
 import hashlib
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable, Iterable
 from datetime import datetime, time
 from functools import update_wrapper, wraps
@@ -28,6 +29,7 @@ from django.utils.html import escape
 from django.utils.safestring import SafeText
 from django.utils.xmlutils import SimplerXMLGenerator
 from django.views.decorators.cache import cache_page
+from wagtail.models import PageLogEntry
 from wagtail.rich_text import expand_db_html
 
 from cast import appsettings
@@ -114,13 +116,41 @@ def _feed_description(blog: Blog, absolute_url: Callable[[str], str]) -> str:
     return _complete_addresses(html, absolute_url)
 
 
-def _without_repeated_aliases(posts: list[Post]) -> list[Post]:
-    """Leave out an alias whose GUID the feed already has; apps know an episode only by its GUID."""
-    sources_first = sorted(posts, key=lambda post: post.alias_of_id is not None)
+def _without_repeated_guids(posts: list[Post]) -> list[Post]:
+    """Leave out an alias whose GUID the feed already has; apps know an episode only by its GUID.
+
+    An editor can convert the alias into an ordinary page, which keeps the GUID. It is still
+    the same episode, unless it has another audio by now. Other pages with the same GUID are
+    copies from a time when a copy kept it. They are episodes of their own and stay.
+    """
+    guids = Counter(post.feed_guid for post in posts)
+    repeated = [post for post in posts if guids[post.feed_guid] > 1]
+    if not repeated:
+        return posts
+    converted = set(
+        PageLogEntry.objects.filter(
+            action="wagtail.convert_alias", page__in=[post.pk for post in repeated if post.alias_of_id is None]
+        ).values_list("page_id", flat=True)
+    )
+    # The feed of a blog has plain posts, which do not know their audio.
+    audio_ids = dict(
+        Episode.objects.filter(pk__in=[post.pk for post in repeated]).values_list("pk", "podcast_audio_id")
+        if converted
+        else ()
+    )
     post_by_guid: dict[str, Post] = {}
-    for post in sources_first:
+    for post in sorted(repeated, key=lambda post: (post.alias_of_id is not None, post.pk in converted, post.pk)):
         post_by_guid.setdefault(post.feed_guid, post)
-    return [post for post in posts if post.alias_of_id is None or post_by_guid[post.feed_guid] is post]
+
+    def is_repeated(post: Post) -> bool:
+        first = post_by_guid.get(post.feed_guid, post)
+        if first is post:
+            return False
+        if post.alias_of_id is not None:
+            return True
+        return post.pk in converted and audio_ids.get(post.pk) == audio_ids.get(first.pk)
+
+    return [post for post in posts if not is_repeated(post)]
 
 
 def _psc_start(iso: str) -> str:
@@ -410,7 +440,7 @@ class LatestEntriesFeed(RepositoryMixin):
         return self.object
 
     def items(self) -> list[Post]:
-        return _without_repeated_aliases(list(super().items()))
+        return _without_repeated_guids(list(super().items()))
 
     def title(self) -> str:
         return self.object.title
@@ -685,7 +715,7 @@ class PodcastFeed(RepositoryMixin):
 
     def items(self) -> list[Post]:
         # Both repository modes (and injected contexts) share this admission step.
-        return _without_repeated_aliases([post for post in super().items() if self.enclosure_format(post)])
+        return _without_repeated_guids([post for post in super().items() if self.enclosure_format(post)])
 
     def set_audio_format(self, audio_format: str) -> None:
         if audio_format not in Audio.mime_lookup:

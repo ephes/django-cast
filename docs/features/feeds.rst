@@ -290,6 +290,9 @@ with a GUID that was taken in the meantime is rejected and logged. Different
 podcasts may use the same value. Copying an episode in Wagtail clears the field
 and gives the copy a new UUID; an alias keeps the GUID of its source. If a feed
 contains both, it lists only the source, because apps know an episode by its GUID.
+This also holds after **Convert alias into an ordinary page**, which keeps the GUID,
+as long as the page has the same audio.
+To offer the episode a second time in the same podcast, copy it instead.
 An alias in another podcast stays in the feeds of that podcast.
 
 An import can use the field to find episodes from an earlier run:

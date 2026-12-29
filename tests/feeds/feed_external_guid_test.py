@@ -11,6 +11,7 @@ from django.core.management import call_command
 from django.db import connection
 from django.urls import reverse
 from django.utils import timezone
+from wagtail.actions.convert_alias import ConvertAliasPageAction
 from wagtail.actions.create_alias import CreatePageAliasAction
 
 from cast.models import Audio, Episode
@@ -192,6 +193,50 @@ def test_a_feed_lists_an_episode_and_its_alias_once(client, all_formats, use_dum
     elsewhere = alias("elsewhere", other)
     assert links("podcast_feed_rss", slug="other", audio_format="m4a") == [elsewhere.get_full_url()]
     assert first.feed_guid == elsewhere.feed_guid == guid
+
+
+@pytest.mark.parametrize("external_guid", ["", "old-guid"])
+def test_a_feed_lists_an_episode_and_its_converted_alias_once(
+    client, all_formats, use_dummy_cache_backend, external_guid
+):
+    all_formats.external_guid = external_guid
+    all_formats.save()
+    all_formats.save_revision().publish()
+    podcast = all_formats.podcast
+    alias = all_formats.create_alias(parent=podcast, update_slug="alias")
+    ConvertAliasPageAction(alias).execute(skip_permission_checks=True)
+    # Even as the newer entry of the feed, the converted alias does not replace its source.
+    Episode.objects.filter(pk=alias.pk).update(visible_date=timezone.now() + timedelta(minutes=1))
+
+    for url_name, kwargs in (("podcast_feed_rss", {"audio_format": "m4a"}), ("latest_entries_feed", {})):
+        root = feed_root(client, url_name, slug=podcast.slug, **kwargs)
+        assert [link.text for link in root.findall("./channel/item/link")] == [all_formats.get_full_url()]
+
+    all_formats.delete()
+    root = feed_root(client, "podcast_feed_rss", slug=podcast.slug, audio_format="m4a")
+    assert [element.text for element in root.iter("guid")] == [external_guid or str(alias.uuid)]
+
+
+def test_a_feed_keeps_episodes_that_only_share_a_guid(client, all_formats, use_dummy_cache_backend):
+    podcast = all_formats.podcast
+    # Until 0.2.71 the copy of an episode kept its UUID. Editors made new episodes from such copies.
+    copied = all_formats.copy(to=podcast, update_attrs={"slug": "copied", "title": "Another episode"}, keep_live=True)
+    Episode.objects.filter(pk=copied.pk).update(uuid=all_formats.uuid)
+    alias = all_formats.create_alias(parent=podcast, update_slug="alias")
+    ConvertAliasPageAction(alias).execute(skip_permission_checks=True)
+
+    def slugs(url_name, **kwargs):
+        links = feed_root(client, url_name, slug=podcast.slug, **kwargs).findall("./channel/item/link")
+        return {link.text.rstrip("/").rpartition("/")[2] for link in links}
+
+    assert slugs("podcast_feed_rss", audio_format="m4a") == {all_formats.slug, "copied"}
+    assert slugs("latest_entries_feed") == {all_formats.slug, "copied"}
+
+    # Another audio makes the converted alias an episode of its own.
+    audio = Audio.objects.create(user=all_formats.podcast_audio.user, m4a=all_formats.podcast_audio.m4a.name)
+    Episode.objects.filter(pk=alias.pk).update(podcast_audio=audio)
+    assert slugs("podcast_feed_rss", audio_format="m4a") == {all_formats.slug, "copied", "alias"}
+    assert slugs("latest_entries_feed") == {all_formats.slug, "copied", "alias"}
 
 
 def test_migration_is_reversible_and_lets_earlier_releases_insert_rows():
