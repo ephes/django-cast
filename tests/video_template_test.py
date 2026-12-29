@@ -1,6 +1,8 @@
 import pytest
 from django.template.loader import render_to_string
 
+from cast.models.video import PlayableVideo
+
 
 @pytest.mark.parametrize(
     "poster, preload",
@@ -12,9 +14,21 @@ def test_video_is_not_loaded_before_the_reader_starts_it(poster, preload):
 
     html = render_to_string("cast/video/video.html", {"value": value})
 
-    assert f'preload="{preload}" controls' in html
+    assert f'preload="{preload}" controls' in html and "aspect-ratio" not in html
     assert ('poster="/media/poster.jpg"' in html) is bool(poster)
     assert '<source src="/media/video.mp4" type="video/mp4">' in html
+
+
+@pytest.mark.parametrize("poster", [{"url": "/media/poster.jpg"}, None], ids=["poster", "no-poster"])
+def test_a_video_with_known_size_reserves_its_place(poster, settings):
+    settings.USE_THOUSAND_SEPARATOR = True
+    value = {"poster": poster, "playable": PlayableVideo("/media/video.mp4", "video/mp4", 1080, 1920)}
+
+    html = render_to_string("cast/video/video.html", {"value": value})
+
+    # As wide as the themes show it at a height of 800 pixels.
+    assert 'width="450" style="aspect-ratio: auto 1080 / 1920"' in html
+    assert PlayableVideo("/media/video.mp4", "video/mp4", 1280, 720).layout_width == 1280
 
 
 @pytest.mark.parametrize("poster", [{"url": "/media/poster.jpg"}, None], ids=["poster", "no-poster"])

@@ -175,6 +175,8 @@ def test_get_select_theme_view(client):
     assert response.status_code == 200
     select_template_name = response.templates[0].name
     assert select_template_name == "cast/select_theme_page.html"
+    # A theme does not know the classes of this page, so it brings its own look, without weight.
+    assert ":where(" in response.content.decode()
 
 
 @pytest.mark.django_db

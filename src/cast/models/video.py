@@ -42,6 +42,16 @@ class PlayableVideo:
 
     url: str
     mime_type: str
+    # Known for a converted version.
+    width: int | None = None
+    height: int | None = None
+
+    @property
+    def layout_width(self) -> int | None:
+        """The width in the page if there is enough space: the themes show a video at most 800 pixels high."""
+        if not self.width or not self.height:
+            return None
+        return round(self.width * min(1, 800 / self.height))
 
 
 def videos_to_prefetch() -> str:
@@ -260,7 +270,7 @@ class Video(CollectionMember, index.Indexed, TimeStampedModel):
         """The converted version of the current file, else the original if everybody may have it."""
         rendition = self.web_rendition
         if rendition is not None and rendition.file and rendition.source_name == self.original.name:
-            return PlayableVideo(rendition.file.url, "video/mp4")
+            return PlayableVideo(rendition.file.url, "video/mp4", rendition.width, rendition.height)
         if appsettings.CAST_VIDEO_ORIGINAL_ACCESS == "public":
             return PlayableVideo(self.original.url, self.get_mime_type())
         return None

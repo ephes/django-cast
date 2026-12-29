@@ -4,6 +4,15 @@
 {% block title %}{% translate "Select Theme" %}{% endblock title %}
 
 {% block content %}
+  {# Every theme shows this page. :where() has no weight, so the theme's own styles for lists and buttons win. #}
+  <style>
+    :where(.cast-select-theme ul) { list-style: none; padding: 0; }
+    :where(.cast-select-theme li) { margin-bottom: .5rem; }
+    :where(.cast-select-theme button) {
+      min-height: 2.75rem; padding: .5rem 1rem; border: 1px solid; border-radius: .5rem;
+      background: transparent; color: inherit; font: inherit; cursor: pointer;
+    }
+  </style>
   <div class="cast-select-theme">
     <h1>{% translate "Select Theme" %}</h1>
     <ul class="list-unstyled">

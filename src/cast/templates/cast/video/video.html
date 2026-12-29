@@ -1,19 +1,19 @@
-{% load i18n %}{% with playable=value.playable %}{# Chrome refuses video/quicktime without a look at the file, which it can often play. #}
-{% if not playable %}
+{% load i18n l10n %}{% with playable=value.playable %}{# Chrome refuses video/quicktime without a look at the file, which it can often play. #}
+  {% if not playable %}
   {# A player without a file shows its poster in the size that every theme gives a video. #}
-  <figure class="cast-video-pending">
-    {% if value.poster %}<video class="cast-video" preload="none" poster="{{ value.poster.url }}"></video>{% endif %}
-    <figcaption>{% if value.web_rendition.is_active %}{% translate "The video will be here soon." %}{% else %}{% translate "This video cannot be played." %}{% endif %}</figcaption>
-  </figure>
-{% elif value.poster %}
-  <video class="cast-video" preload="none" controls poster="{{ value.poster.url}}">
-    <source src="{{ playable.url }}"{% if playable.mime_type != "video/quicktime" %} type="{{ playable.mime_type }}"{% endif %}>
-    your browser does not support the video tag
-  </video>
-{% else %}
-  <video class="cast-video" preload="metadata" controls>
-    <source src="{{ playable.url }}"{% if playable.mime_type != "video/quicktime" %} type="{{ playable.mime_type }}"{% endif %}>
-    your browser does not support the video tag
-  </video>
-{% endif %}
+    <figure class="cast-video-pending">
+      {% if value.poster %}<video class="cast-video" preload="none" poster="{{ value.poster.url }}"></video>{% endif %}
+      <figcaption>{% if value.web_rendition.is_active %}{% translate "The video will be here soon." %}{% else %}{% translate "This video cannot be played." %}{% endif %}</figcaption>
+    </figure>
+  {% elif value.poster %}
+    <video class="cast-video" preload="none" controls poster="{{ value.poster.url}}"{% if playable.layout_width %} width="{{ playable.layout_width|unlocalize }}" style="aspect-ratio: auto {{ playable.width|unlocalize }} / {{ playable.height|unlocalize }}"{% endif %}>
+      <source src="{{ playable.url }}"{% if playable.mime_type != "video/quicktime" %} type="{{ playable.mime_type }}"{% endif %}>
+      your browser does not support the video tag
+    </video>
+  {% else %}
+    <video class="cast-video" preload="metadata" controls{% if playable.layout_width %} width="{{ playable.layout_width|unlocalize }}" style="aspect-ratio: auto {{ playable.width|unlocalize }} / {{ playable.height|unlocalize }}"{% endif %}>
+      <source src="{{ playable.url }}"{% if playable.mime_type != "video/quicktime" %} type="{{ playable.mime_type }}"{% endif %}>
+      your browser does not support the video tag
+    </video>
+  {% endif %}
 {% endwith %}
