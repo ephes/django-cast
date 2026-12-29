@@ -30,8 +30,8 @@ function file(name: string, lastModified = 0, content: BlobPart = name) {
   return new File([content], name, { type: "image/jpeg", lastModified });
 }
 /* A TIFF with the date of recording, as it stands in a photo. */
-function exif(date: string, little: boolean, fraction = "") {
-  const view = new DataView(new ArrayBuffer(110));
+function exif(date: string, little: boolean, fraction = "", offset = "") {
+  const view = new DataView(new ArrayBuffer(120));
   const ascii = (at: number, text: string) => [...text].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
   const start = 10;
   ascii(4, "Exif");
@@ -41,14 +41,18 @@ function exif(date: string, little: boolean, fraction = "") {
   view.setUint16(start + 8, 1, little);
   view.setUint16(start + 10, 0x8769, little);
   view.setUint32(start + 18, 26, little);
-  view.setUint16(start + 26, 2, little);
+  view.setUint16(start + 26, 3, little);
   view.setUint16(start + 28, 0x9003, little);
   view.setUint32(start + 32, 20, little);
-  view.setUint32(start + 36, 60, little);
+  view.setUint32(start + 36, 70, little);
   view.setUint16(start + 40, 0x9291, little);
   view.setUint32(start + 44, 4, little);
   ascii(start + 48, fraction);
-  ascii(start + 60, date);
+  view.setUint16(start + 52, 0x9011, little);
+  view.setUint32(start + 56, offset.length, little);
+  view.setUint32(start + 60, 92, little);
+  ascii(start + 70, date);
+  ascii(start + 92, offset);
   return view.buffer;
 }
 function create(options = {}) {
@@ -83,6 +87,16 @@ describe("uploads of many photos", () => {
     expect(await api.takenAt(file("a.jpg", 1, exif("0000:00:00 unknown!", true)))).toBeNull();
     expect(await api.takenAt(file("a.jpg", 1, exif("2026", true).slice(0, 30)))).toBeNull();
     expect(await api.takenAt(file("a.jpg", 1))).toBeNull();
+  });
+
+  it("knows the time zone if the photo names it", async () => {
+    const taken = (time: string, offset: string, fraction = "") =>
+      api.takenAt(file("a.jpg", 1, exif(`2026:10:25 ${time}`, true, fraction, offset)));
+    // The night in which the clocks go back
+    expect(await taken("02:55:00", "+02:00")).toBe(Date.UTC(2026, 9, 25, 0, 55));
+    expect(await taken("02:05:00", "+01:00", "5")).toBe(Date.UTC(2026, 9, 25, 1, 5) + 500);
+    expect(await taken("20:00:00", "-03:30")).toBe(Date.UTC(2026, 9, 25, 23, 30));
+    expect(await taken("20:00:00", "   :  ")).toBe(new Date(2026, 9, 25, 20).getTime());
   });
 
   it("sorts the photos and sends two at a time, each with a key of its own", async () => {

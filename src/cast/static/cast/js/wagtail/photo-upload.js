@@ -57,7 +57,13 @@ window.castPhotos = (function() {
         if (!match) return null;
         var part = match.map(Number);
         var fraction = Number('0.' + (text(entry(details, 0x9291)).match(/^\d+/) || '0'));
-        return new Date(part[1], part[2] - 1, part[3], part[4], part[5], part[6]).getTime() + fraction * 1000;
+        var time = [part[1], part[2] - 1, part[3], part[4], part[5], part[6]];
+        // Without an offset from UTC it is the time of the clock on the wall, wherever that was.
+        var offset = text(entry(details, 0x9011)).match(/^([+-])(\d\d):(\d\d)/);
+        var seconds = offset
+            ? Date.UTC(...time) - Number(offset[1] + '1') * (offset[2] * 60 + Number(offset[3])) * 60000
+            : new Date(...time).getTime();
+        return seconds + fraction * 1000;
     }
 
     /* When the photo was taken, in milliseconds, or null. */
