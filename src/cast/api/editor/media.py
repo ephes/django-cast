@@ -300,6 +300,11 @@ class EditorMediaListMixin:
         return queryset
 
 
+def _uploaded_files(request: Request) -> list[Any]:
+    """Every file of the request, whatever its field is called."""
+    return [upload for _field, uploads in request.FILES.lists() for upload in uploads]
+
+
 def _refuse_several_files(uploads: Sequence[Any], message: str) -> None:
     """Refuse a request with more files than one object can take, instead of storing only one of them."""
     if len(uploads) > 1:
@@ -326,7 +331,7 @@ class EditorImageListCreateView(EditorMediaListMixin, EditorAPIView):
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
         _refuse_several_files(
-            [upload for _field, uploads in request.FILES.lists() for upload in uploads],
+            _uploaded_files(request),
             "Submit only one image per request; nothing was saved.",
         )
         collection = _resolve_collection(request, _usable_image_collections(request.user))
@@ -376,11 +381,8 @@ def _validate_diarization_mode(request: Request) -> None:
 
 
 def _submitted_audio_files(request: Request) -> list[str]:
-    submitted_files = [field for field in AUDIO_FILE_FIELDS if field in request.FILES]
-    _refuse_several_files(
-        [upload for field in submitted_files for upload in request.FILES.getlist(field)], "Submit only one audio file."
-    )
-    return submitted_files
+    _refuse_several_files(_uploaded_files(request), "Submit only one audio file.")
+    return [field for field in AUDIO_FILE_FIELDS if field in request.FILES]
 
 
 def _audio_ingest_error_response(exc: MediaIngestError | FileReplacementConflict, audio: Audio) -> Response:
@@ -591,8 +593,11 @@ class EditorVideoListCreateView(EditorMediaListMixin, EditorAPIView):
         return self._paginate(queryset.order_by("-created", "-id"), request)
 
     def post(self, request: Request, *args: Any, **kwargs: Any) -> Response:
-        for field, uploads in request.FILES.lists():
-            _refuse_several_files(uploads, f"Submit only one file as '{field}'; nothing was saved.")
+        posters = request.FILES.getlist("poster")
+        _refuse_several_files(posters, "Submit only one poster per request; nothing was saved.")
+        # Whatever is no poster counts as a video, also under an unknown name.
+        videos = [upload for upload in _uploaded_files(request) if upload not in posters]
+        _refuse_several_files(videos, "Submit only one video per request; nothing was saved.")
         return _with_upload_lock(request.user, lambda: self._post_locked(request))
 
     def _post_locked(self, request: Request) -> Response:

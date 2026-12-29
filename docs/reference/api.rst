@@ -1702,7 +1702,7 @@ Audio uploads accept ``title``, ``subtitle``, ``transcript_diarization_mode``
 
 Send one request per image, audio or video. A request with more files answers ``400`` with
 ``non_field_errors`` ``too_many_files``, and nothing is saved; this includes several files under
-the same name.
+the same name and files under names that are not listed here. Only a video may come with its ``poster``.
 
 ``transcript_diarization_mode`` is validated before the file requirement, so a
 client can feature-detect ``enabled`` support without uploading: a file-less

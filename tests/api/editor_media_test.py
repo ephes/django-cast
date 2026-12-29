@@ -665,8 +665,10 @@ class TestEditorMediaEndpoints:
             ("editor_media_images", ("file", "file")),
             ("editor_media_images", ("file", "file2")),
             ("editor_media_audios", ("mp3", "mp3")),
+            ("editor_media_audios", ("m4a", "m4a2")),
             ("editor_media_videos", ("original", "original")),
             ("editor_media_videos", ("poster", "poster")),
+            ("editor_media_videos", ("original", "poster", "original2")),
         ],
     )
     def test_upload_refuses_several_files_instead_of_dropping_one(
