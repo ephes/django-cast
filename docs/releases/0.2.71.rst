@@ -859,6 +859,8 @@ Fixes
 Internal
 ~~~~~~~~
 
+- ``pytest -n`` no longer fails at the start when none of the selected tests uses the
+  database and the test databases of an earlier run still exist.
 - The coverage of a parallel test run no longer drops to 99% in some random orders. Tests replaced
   ``cast.checks.__file__``, which coverage.py reads to decide whether to measure a module.
 - The repository-local Playwright skill (``.claude/skills/playwright``)

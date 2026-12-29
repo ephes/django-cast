@@ -88,6 +88,19 @@ def _sqlite_db_has_tables(db_path):
     return count > 0
 
 
+def _test_db_is_set_up():
+    """Whether the default connection reaches a database with tables.
+
+    The worker's file from an earlier run is not enough: when no collected test
+    uses the database, pytest-django does not switch the connection of an xdist
+    worker to that file, and it still points to the one without the suffix.
+    """
+    db_path = _reusable_test_db_path()
+    if db_path is None:
+        return True
+    return Path(connection.settings_dict["NAME"]) == db_path and _sqlite_db_has_tables(db_path)
+
+
 def _schema_fingerprint():
     """Hash what the test database schema is built from.
 
@@ -298,8 +311,7 @@ def ensure_wagtail_roots(django_db_setup, django_db_blocker):
     database at all, so there is no schema to bootstrap into - and nothing that
     would need the roots. Skip instead of failing on the missing tables.
     """
-    db_path = _reusable_test_db_path()
-    if db_path is not None and not _sqlite_db_has_tables(db_path):
+    if not _test_db_is_set_up():
         return
     with django_db_blocker.unblock():
         language_code = getattr(django_settings, "LANGUAGE_CODE", "en")
@@ -377,8 +389,7 @@ def ensure_wagtail_roots(django_db_setup, django_db_blocker):
 def baseline_site_root_paths_cache(django_db_setup, django_db_blocker):
     # When the collected tests don't use the database, pytest-django sets up
     # no database at all - an empty baseline is fine for such a session.
-    db_path = _reusable_test_db_path()
-    if db_path is not None and not _sqlite_db_has_tables(db_path):
+    if not _test_db_is_set_up():
         return []
     with django_db_blocker.unblock():
         root_paths = Site.get_site_root_paths()
