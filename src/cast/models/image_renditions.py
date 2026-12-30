@@ -5,6 +5,7 @@ from contextlib import nullcontext, suppress
 from functools import partial
 from pathlib import Path
 from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
+from threading import Lock
 from typing import TYPE_CHECKING, TypeAlias, cast
 from uuid import uuid4
 
@@ -18,6 +19,10 @@ from ..file_replacement import claim_row_write
 from ..renditions import ImageType, RenditionFilters, get_srgb_counterpart_filter_spec, shared_original
 
 logger = logging.getLogger(__name__)
+
+# Scaling a photo of a phone takes some hundred megabytes. Without a worker it happens in the web process, where
+# several uploads at the same time would add up until the server kills it.
+one_image_at_a_time = Lock()
 
 ImageIdSet = set[int]
 RenditionStringsByImageId = dict[int, set[str]]
@@ -324,7 +329,8 @@ def _generate_absent_renditions(
     # Several specs of an SVG share one cleaned filter.
     filters = {cleaned.spec: cleaned for cleaned in (clean_filter(Filter(spec)) for spec in filter_specs)}
     stored = set(image.renditions.using(using).filter(filter_spec__in=filters).values_list("filter_spec", flat=True))
-    with shared_original(image):
+    # Finished files of the conversion service are only stored.
+    with one_image_at_a_time if results is None else nullcontext(), shared_original(image):
         return [_generate_rendition(image, filters[spec], written, results) for spec in filters.keys() - stored]
 
 

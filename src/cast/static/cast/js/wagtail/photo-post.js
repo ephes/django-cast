@@ -36,6 +36,12 @@
 
     function isLocked() { return Boolean(order) && order.state !== 'stopped'; }
 
+    /* Safari drops a click if the text of the button is replaced between pressing and releasing the mouse, and
+       this happens with every bit of progress. So leave a text alone that is right already. */
+    function label(element, text) {
+        if (element.textContent !== text) element.textContent = text;
+    }
+
     /* What the person has written, and where it goes. */
     function written() {
         return {parent: Number(fields.blog.value), title: fields.title.value, text: fields.text.value};
@@ -124,7 +130,7 @@
     function showProgress(pending) {
         var count = uploader.items.length;
         var done = uploader.having('done').length;
-        part('picker').textContent = count ? texts.add : part('picker').dataset.first;
+        label(part('picker'), count ? texts.add : part('picker').dataset.first);
         part('summary').hidden = !count;
         part('count').textContent = pending ? counted('uploading', pending)
             : done === count ? counted('uploaded', count) : counted('missing', count - done);
@@ -164,7 +170,7 @@
         var state = order ? order.state : '';
         var underway = state === 'waiting' || state === 'sending';
         Object.keys(buttons).forEach(kind => {
-            buttons[kind].textContent = without ? counted(kind + '_without', missing) : texts[kind];
+            label(buttons[kind], without ? counted(kind + '_without', missing) : texts[kind]);
             buttons[kind].hidden = underway;
         });
         buttons.publish.hidden = buttons.publish.hidden || !allowed;

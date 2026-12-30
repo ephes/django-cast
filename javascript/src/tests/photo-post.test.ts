@@ -94,6 +94,15 @@ describe("the page that posts photos", () => {
     expect(part("title").readOnly).toBe(true);
   });
 
+  it("leaves the text of the buttons alone while photos upload, or Safari would drop the click", async () => {
+    await choose("a.jpg", "b.jpg");
+    const shown = [part("publish"), part("draft"), part("picker")].map((element) => element.firstChild);
+    running()[0].upload.dispatchEvent(new ProgressEvent("progress", { loaded: 1, total: 2 }));
+    [part("publish"), part("draft"), part("picker")].forEach((element, index) => {
+      expect(element.firstChild).toBe(shown[index]);
+    });
+  });
+
   it("does not forget photos that it is still reading", async () => {
     const reading = choose("a.jpg");
     part("draft").click();

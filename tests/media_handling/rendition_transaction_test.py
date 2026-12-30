@@ -564,3 +564,22 @@ def test_sync_retirement_rechecks_file_references_after_commit(
     for callback in callbacks:
         callback()
     assert not old.file.storage.exists(old.file.name)
+
+
+@pytest.mark.django_db
+def test_only_one_image_at_a_time_is_scaled(disk_image, mocker):
+    """Each needs some hundred megabytes, and without a worker the uploads scale them in the web process."""
+    from cast.models import image_renditions
+
+    generate = image_renditions._generate_rendition
+    locked = []
+
+    def look(*args, **kwargs):
+        locked.append(image_renditions.one_image_at_a_time.locked())
+        return generate(*args, **kwargs)
+
+    mocker.patch.object(image_renditions, "_generate_rendition", look)
+    image_renditions.create_missing_renditions_for_images({disk_image.pk: {"width-1", "height-1"}})
+
+    assert locked == [True, True]
+    assert not image_renditions.one_image_at_a_time.locked()

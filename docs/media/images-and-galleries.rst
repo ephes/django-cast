@@ -77,7 +77,9 @@ wait until it has been tried again or the person goes on without it. Whoever sav
 
 If :ref:`CAST_RENDITION_TASK_BACKEND <cast_rendition_task_backend>` names a worker, it makes the smaller
 versions of each photo while the others are still uploading. Without a worker the upload of each photo
-takes longer instead, so that the post itself is published quickly. With the conversion service
+takes longer instead, so that the post itself is published quickly. A process scales one photo at a time, because
+each needs some hundred megabytes. Linux gives them back after each photo if the process runs with
+``MALLOC_MMAP_THRESHOLD_=131072`` in its environment; otherwise it may keep them. With the conversion service
 (:ref:`conversion_service`) the page tells after publishing how many photos wait, are ready or have failed. Both need Wagtail's own image model.
 With an image model of its own a site does not get the menu item.
 :ref:`CAST_POST_PHOTOS <cast_post_photos>` turns the page and the button in galleries off.
