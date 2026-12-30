@@ -17,15 +17,17 @@ Upgrade actions
   database backend in ``CAST_RENDITION_TASK_BACKEND``. Restart the workers together with the web processes. If you turn it
   on and your site decides itself who may load a media file, add ``VideoRendition.file`` there first. If you ran a
   development version, remove ``CAST_VIDEO_CONVERTER``, ``CAST_VIDEO_TASK_BACKEND`` and ``CAST_VIDEO_TIME_LIMIT``:
-  they have no effect anymore. To go back to an earlier release, run
-  ``python manage.py migrate cast 0109`` first: without it that release cannot delete a video that has a
-  converted version. This removes the list of the converted versions, and their files stay in the storage.
+  they have no effect anymore. To go back to an earlier release, stop the web
+  processes and workers, because this release does not run on an older database, and run
+  ``python manage.py migrate cast 0109`` before you start the earlier one: without it that release cannot delete a
+  video that has a converted version. This removes the list of the converted versions, and their files stay in the storage.
 - ``cast.0111`` adds the table for the page *Post photos* (see Features). Run ``collectstatic``: the page and the
   editor load new scripts. If a menu of your own lists the items it shows, add ``photos``. If your code
   exports or deletes the data of a user or site table by table, ``cast.UploadReceipt`` is new there and need not be
   exported. ``cast.0112`` adds a column to this table; between two versions of the development branch run
-  ``migrate`` and ``collectstatic`` again and load pages that are open in a browser once more. To go back to an earlier release, run ``python manage.py migrate cast 0110`` first: without it that
-  release cannot delete a user, a post or an image that has such a receipt.
+  ``migrate`` and ``collectstatic`` again and load pages that are open in a browser once more. To go back to an earlier release,
+  run ``python manage.py migrate cast 0110``, also with everything stopped: without it that release cannot delete a
+  user, a post or an image that has such a receipt.
 - ``cast.0114`` adds two empty columns for replaced recordings (see Features). Existing transcripts and chapter marks
   count as fitting, so nothing changes for them. An earlier release runs with the columns, but cannot restore a
   previous version of a transcript that this release kept while it was outdated. If you replaced audio files
