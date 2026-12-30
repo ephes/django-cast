@@ -16,6 +16,7 @@ from django.db.models import FileField, Q
 from wagtail.images.models import AbstractRendition, Filter, Image, Rendition
 
 from ..file_replacement import claim_row_write
+from ..parallel import run_parallel
 from ..renditions import ImageType, RenditionFilters, get_srgb_counterpart_filter_spec, shared_original
 
 logger = logging.getLogger(__name__)
@@ -329,9 +330,12 @@ def _generate_absent_renditions(
     # Several specs of an SVG share one cleaned filter.
     filters = {cleaned.spec: cleaned for cleaned in (clean_filter(Filter(spec)) for spec in filter_specs)}
     stored = set(image.renditions.using(using).filter(filter_spec__in=filters).values_list("filter_spec", flat=True))
-    # Finished files of the conversion service are only stored.
-    with one_image_at_a_time if results is None else nullcontext(), shared_original(image):
-        return [_generate_rendition(image, filters[spec], written, results) for spec in filters.keys() - stored]
+    absent = [filters[spec] for spec in filters.keys() - stored]
+    if results is not None:
+        # Finished files of the conversion service are only stored.
+        return run_parallel(lambda filter: _generate_rendition(image, filter, written, results), absent)
+    with one_image_at_a_time, shared_original(image):
+        return [_generate_rendition(image, filter, written) for filter in absent]
 
 
 def create_missing_renditions_for_images(

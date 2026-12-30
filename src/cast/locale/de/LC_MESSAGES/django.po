@@ -1289,10 +1289,8 @@ msgstr "%(format)s-Audio"
 
 #: media_validation.py
 #, python-format
-msgid ""
-"Transcript file is too large. The maximum allowed size is %(max_size)s bytes."
-msgstr ""
-"Die Transkriptdatei ist zu groß. Erlaubt sind höchstens %(max_size)s Bytes."
+msgid "Transcript file is too large. The maximum allowed size is %(max_size)s."
+msgstr "Die Transkriptdatei ist zu groß. Erlaubt sind höchstens %(max_size)s."
 
 #: media_validation.py
 #, python-format
@@ -1301,10 +1299,8 @@ msgstr "%(label)s: Die Datei muss eine dieser Endungen haben: %(extensions)s."
 
 #: media_validation.py
 #, python-format
-msgid ""
-"%(label)s file is too large. The maximum allowed size is %(max_size)s bytes."
-msgstr ""
-"%(label)s: Die Datei ist zu groß. Erlaubt sind höchstens %(max_size)s Bytes."
+msgid "%(label)s file is too large. The maximum allowed size is %(max_size)s."
+msgstr "%(label)s: Die Datei ist zu groß. Erlaubt sind höchstens %(max_size)s."
 
 #: media_validation.py
 #, python-format

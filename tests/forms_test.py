@@ -8,6 +8,7 @@ import pytest
 from django.contrib.auth.models import Group, Permission
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.template.defaultfilters import filesizeformat
 from wagtail.models import Collection, GroupCollectionPermission
 
 from cast.forms import AudioForm, ChapterMarkForm, FFProbeStartField, TranscriptForm, get_video_form
@@ -472,6 +473,9 @@ class TestTranscriptForm:
 
         assert form.is_valid() is False
         assert form.errors.as_data()[field_name][0].code == "file_too_large"
+        assert form.errors[field_name] == [
+            f"Transcript file is too large. The maximum allowed size is {filesizeformat(len(content))}."
+        ]
 
     def test_load_json_handles_seek_failure_in_finally(self):
         class FlakySeek(io.BytesIO):

@@ -32,6 +32,7 @@ from django_tasks import task
 from . import appsettings
 from .mediahelm import MediahelmClient, MediahelmError, is_configured
 from .models.conversion_job import ConversionJob
+from .parallel import run_parallel
 
 logger = logging.getLogger(__name__)
 
@@ -304,12 +305,12 @@ def _open_at(storage: Storage, name: str, offset: int) -> Iterator[Any]:
 
 
 def _fetch(client: MediahelmClient, job: ConversionJob, kind: Kind, outputs: list[dict[str, Any]]) -> None:
-    files: list[IO[bytes]] = []
+    # Without a name in the file system, so that nothing is left if the worker dies.
+    files: list[IO[bytes]] = [SpooledTemporaryFile(MEMORY_BYTES, dir=settings.FILE_UPLOAD_TEMP_DIR) for _ in outputs]
     try:
-        for number, output in enumerate(outputs):
-            # Without a name in the file system, so that nothing is left if the worker dies.
-            files.append(SpooledTemporaryFile(MEMORY_BYTES, dir=settings.FILE_UPLOAD_TEMP_DIR))
-            client.fetch(job.remote_id, number, output, files[-1])
+        run_parallel(
+            lambda number: client.fetch(job.remote_id, number, outputs[number], files[number]), range(len(files))
+        )
         kind.store(job, outputs, files)
     finally:
         for file in files:

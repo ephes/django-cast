@@ -4,10 +4,13 @@ import json
 import logging
 from datetime import timedelta
 from io import BytesIO, StringIO
+from threading import Barrier, Event
+from time import sleep
 
 import pytest
 from django.core.cache import cache
 from django.core.files.base import ContentFile
+from django.core.files.storage import Storage
 from django.core.management import call_command
 from django.db import DatabaseError, transaction
 from django.test import TestCase
@@ -17,7 +20,7 @@ from django_tasks.backends.immediate import ImmediateBackend
 from PIL import Image as PillowImage
 from wagtail.images.models import Image, Rendition
 
-from cast import conversion
+from cast import conversion, image_conversion
 from cast.conversion import look_after_jobs, resume
 from cast.image_conversion import ADMIN_THUMBNAIL, get_job, get_request, get_state_text, is_waiting, order_renditions
 from cast.models import ConversionJob, NewsletterIssue
@@ -334,7 +337,7 @@ def test_a_worker_leaves_the_jobs_that_another_one_has(service, monkeypatch):
     assert conversion._claim(ConversionJob.objects.get(object_id=second.pk).pk, "default") is None
 
 
-def test_results_that_arrive_twice_are_stored_once(service):
+def test_results_that_arrive_twice_are_stored_once(service, monkeypatch):
     """Storing took so long that a second worker began as well."""
     image = make_image()
     order(image)
@@ -345,24 +348,64 @@ def test_results_that_arrive_twice_are_stored_once(service):
         ConversionJob.objects.update(not_before=None)
         conversion._work(ConversionJob.objects.get().run, "default", 0)
 
-    # In the thread of the server the test database cannot be used, so the second worker comes in here.
-    fetch = conversion.MediahelmClient.fetch
+    # In the threads of the server and of the downloads the test database cannot be used, so the second
+    # worker comes in here.
+    store = image_conversion.store
 
-    def fetch_twice(self, *arguments):
-        conversion.MediahelmClient.fetch = fetch
+    def store_twice(*arguments):
+        monkeypatch.setattr(image_conversion, "store", store)
         download()
-        return fetch(self, *arguments)
+        store(*arguments)
 
-    conversion.MediahelmClient.fetch = fetch_twice
-    try:
-        service.settle()
-    finally:
-        conversion.MediahelmClient.fetch = fetch
+    monkeypatch.setattr(image_conversion, "store", store_twice)
+    service.settle()
     assert Rendition.objects.count() == 2
     assert service.jobs == {} and not ConversionJob.objects.exists()
 
 
 # Errors
+
+
+def test_the_sizes_of_a_photo_are_downloaded_and_stored_at_the_same_time(service, monkeypatch):
+    """One after the other, the way to the service and to the storage takes seconds for each photo."""
+    image = make_image()
+    order(image, "width-320|format-avif", "width-640|format-avif", "width-960|format-avif")
+    service.run()
+    together = Barrier(4, timeout=10)  # with the thumbnail of the CMS
+    service.on_download = together.wait
+    save = Storage.save
+
+    def save_together(self, *args, **kwargs):
+        together.wait()
+        return save(self, *args, **kwargs)
+
+    monkeypatch.setattr(Storage, "save", save_together)
+    service.settle()
+    assert Rendition.objects.count() == 4
+    for rendition in Rendition.objects.exclude(filter_spec=ADMIN_THUMBNAIL):
+        assert rendition.filter_spec == f"width-{rendition.width}|format-avif"
+
+
+def test_a_size_that_cannot_be_stored_leaves_no_files(service, monkeypatch):
+    image = make_image()
+    order(image, "width-320|format-avif", "width-640|format-avif", "width-960|format-avif")
+    service.run()
+    storage = Rendition._meta.get_field("file").storage
+    save, saved, others_begin = Storage.save, [], Event()
+
+    def save_some(self, name, *args, **kwargs):
+        if "width-640" in name:
+            others_begin.set()
+            raise OSError("full")
+        assert others_begin.wait(10)
+        sleep(0.05)  # still busy when the other one has failed
+        saved.append(save(self, name, *args, **kwargs))
+        return saved[-1]
+
+    monkeypatch.setattr(Storage, "save", save_some)
+    service.settle()
+    assert saved and not any(storage.exists(name) for name in saved)
+    assert not Rendition.objects.exists() and ConversionJob.objects.get().tries == 1
 
 
 def test_a_job_that_expired_is_sent_again(service):
@@ -562,13 +605,13 @@ def test_a_photo_that_was_replaced_during_the_download_is_not_shown(service, mon
     image = make_image()
     order(image)
     service.run()
-    fetch = conversion.MediahelmClient.fetch
+    store = image_conversion.store
 
-    def fetch_and_replace(self, *arguments):
-        fetch(self, *arguments)
+    def replace_and_store(*arguments):
         replace(image)
+        store(*arguments)
 
-    monkeypatch.setattr(conversion.MediahelmClient, "fetch", fetch_and_replace)
+    monkeypatch.setattr(image_conversion, "store", replace_and_store)
     service.settle()
     assert not Rendition.objects.exists() and service.jobs == {}
 

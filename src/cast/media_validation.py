@@ -5,6 +5,7 @@ from typing import IO, Any
 
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
+from django.template.defaultfilters import filesizeformat
 from django.utils.translation import gettext_lazy as _
 
 from cast import appsettings
@@ -113,9 +114,9 @@ def validate_transcript_upload(uploaded_file: UploadedFile | IO[bytes], *, max_b
             pass
     if len(content) > max_bytes:
         raise ValidationError(
-            _("Transcript file is too large. The maximum allowed size is %(max_size)s bytes."),
+            _("Transcript file is too large. The maximum allowed size is %(max_size)s."),
             code="file_too_large",
-            params={"max_size": max_bytes},
+            params={"max_size": filesizeformat(max_bytes)},
         )
 
 
@@ -161,9 +162,9 @@ def validate_media_upload(
     size = _get_uploaded_file_size(uploaded_file)
     if size is not None and size > max_bytes:
         raise ValidationError(
-            _("%(label)s file is too large. The maximum allowed size is %(max_size)s bytes."),
+            _("%(label)s file is too large. The maximum allowed size is %(max_size)s."),
             code="file_too_large",
-            params={"label": media_label, "max_size": max_bytes},
+            params={"label": media_label, "max_size": filesizeformat(max_bytes)},
         )
 
     content_type = str(getattr(uploaded_file, "content_type", "") or "").split(";", 1)[0].strip().lower()

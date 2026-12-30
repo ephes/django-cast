@@ -48,6 +48,9 @@ results are there, stores them and deletes the job at the service. Between two l
 other tasks. Images are looked after every second at first, videos every ten seconds, and less often the longer
 nothing happens: every two minutes at the latest.
 
+Up to four sizes of a photo are fetched and stored at the same time. With an object storage such as S3 this takes
+about 60 MB more memory in the worker.
+
 **Waiting is normal.** If the service or all its machines are switched off, the jobs stay, for days and across restarts.
 They finish by themselves once a machine is there. Until then:
 
